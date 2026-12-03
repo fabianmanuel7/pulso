@@ -59,6 +59,7 @@ import {
 import { equipment as equipmentSignal, exercises, settings as settingsSignal } from '@/state/store';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { ExerciseGuidePreview } from './ExerciseGuidePreview';
+import { FocusedWorkout } from './FocusedWorkout';
 import { HelpBtn } from './HelpModal';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -174,24 +175,6 @@ function RestStrip() {
         {info.over ? 'descanso terminado' : `siguiente: ${info.label || 'descanso'}`}
       </span>
       <Ring frac={info.frac} size={46} width={4.5} over={info.over} />
-    </div>
-  );
-}
-
-/** Descanso en una fila para la pantalla de sesión focal. */
-function SimpleRest() {
-  const left = restSeconds.value;
-  const info = restView(rest.value, Date.now());
-  return (
-    <div class={`simple-rest${info.over ? ' done' : ''}`}>
-      <b>Descanso</b>
-      <strong class="num">{fmtMmss(left).padStart(5, '0')}</strong>
-      <button type="button" class="btn sm" onClick={() => addRestSeconds(15)}>
-        +15 s
-      </button>
-      <button type="button" class="btn sm" onClick={stopRestTimer}>
-        {info.over ? 'Seguir' : 'Saltar'}
-      </button>
     </div>
   );
 }
@@ -1019,6 +1002,7 @@ function EntryList(props: {
   highlight: number | null;
   onPlates: (index: number) => void;
   onComplete: (index: number) => void;
+  preferred?: number | null;
   simple?: boolean;
 }) {
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -1027,7 +1011,9 @@ function EntryList(props: {
     if (props.highlight !== null) setExpanded(props.highlight);
   }, [props.highlight]);
   const entries = props.session.entries;
-  const autoFocus = Math.max(
+  const autoFocus = props.preferred !== null && props.preferred !== undefined && entries[props.preferred]
+    ? props.preferred
+    : Math.max(
     0,
     entries.findIndex((entry) => entry.sets.some((set) => !set.done || !validSetReps(set.reps))),
   );
@@ -1099,7 +1085,9 @@ type Message = { text: string; tone: 'ok' | 'warn' };
 export function SessionCard() {
   const s = settingsSignal.value;
   const session = active.value;
-  const simpleSession = Boolean(session && s.simpleWorkoutMode);
+  const [details, setDetails] = useState<{ sessionId: string; entryIndex: number | null } | null>(null);
+  const focused = Boolean(session && s.simpleWorkoutMode);
+  const showingDetails = details !== null && details.sessionId === session?.id;
   const [view, setView] = useState<'rest' | 'summary'>('rest');
   const [renaming, setRenaming] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -1110,7 +1098,7 @@ export function SessionCard() {
   /* índice del último ejercicio añadido (señal compartida: RoutinesView también la usa) */
   const highlight = justAdded.value;
   const resting = rest.value.running;
-  const docked = useDock(!simpleSession && (Boolean(session) || resting));
+  const docked = useDock((!focused || showingDetails) && (Boolean(session) || resting));
   const sessionId = session?.id ?? null;
   const previousId = useRef(sessionId);
 
@@ -1229,50 +1217,55 @@ export function SessionCard() {
     }
   };
 
+  const pickExercise = pickerOpen ? (
+        <ExercisePickerModal
+          exclude={session.entries.map((en) => en.exId)}
+          onClose={() => setPickerOpen(false)}
+          onPick={(ids) => {
+            setPickerOpen(false);
+            const added = addExercises(ids);
+            setMessage(
+              added === null
+                ? { text: 'Ese ejercicio ya está en la sesión.', tone: 'warn' }
+                : {
+                    text: `${fmtN(ids.length, 0)} ${ids.length === 1 ? 'ejercicio añadido' : 'ejercicios añadidos'}.`,
+                    tone: 'ok',
+                  },
+            );
+          }}
+        />
+  ) : null;
+
+  if (focused && !showingDetails) {
+    return (
+      <>
+        <FocusedWorkout
+          key={session.id}
+          session={session}
+          message={message ? <p class={`tiny ${message.tone}`} role="status">{message.text}</p> : null}
+          onFinish={finish}
+          onDetails={(entryIndex) => {
+            setDetails({ sessionId: session.id, entryIndex });
+            window.scrollTo(0, 0);
+          }}
+          onAdd={() => setPickerOpen(true)}
+        />
+        {pickExercise}
+      </>
+    );
+  }
   return (
-    <div class={s.simpleWorkoutMode ? 'simple-workout' : 'session-card-wrap'}>
-      <div
-        class={`${s.simpleWorkoutMode ? 'simple-session-summary' : 'card accent'} dockable${resting && !simpleSession ? ' rest-card' : ''}${docked ? ' is-docked' : ''}`}
-      >
-        {s.simpleWorkoutMode ? (
-          <>
-            <div class="simple-session-top">
-              <button
-                type="button"
-                class="simple-brand"
-                aria-label="Abrir Ajustes de entreno"
-                title="Ajustes de entreno"
-                onClick={() => go('ajustes', 'entreno')}
-              >
-                Pulso
-              </button>
-              <button type="button" class="simple-finish" onClick={finish}>
-                Finalizar
-              </button>
-            </div>
-            <div class="simple-session-heading">
-              <div class="simple-title-row">
-                <h1>{session.name || 'Entrenamiento'}</h1>
-              </div>
-              <div class="simple-progress-copy">
-                {fmtN(prog.done)} de {fmtN(prog.total)} series
-              </div>
-              <div class="simple-progress-line">
-                <i style={`width:${(prog.pct * 100).toFixed(0)}%`} />
-              </div>
-              <span class="simple-progress-pct">{Math.round(prog.pct * 100)}%</span>
-            </div>
-            {message ? (
-              <div
-                class={`tiny ${message.tone} mt-s`}
-                role="status"
-                aria-live={message.tone === 'warn' ? 'assertive' : 'polite'}
-              >
-                {message.text}
-              </div>
-            ) : null}
-          </>
-        ) : resting && view === 'rest' ? (
+    <div class="session-card-wrap">
+      {focused ? (
+        <div class="fw-return">
+          <button type="button" class="btn" onClick={() => {
+            setDetails(null);
+            window.scrollTo(0, 0);
+          }}><Icon name="chev-l" /> Volver a una serie a la vez</button>
+        </div>
+      ) : null}
+      <div class={`card accent dockable${resting ? ' rest-card' : ''}${docked ? ' is-docked' : ''}`}>
+        {resting && view === 'rest' ? (
           <RestBox />
         ) : (
           <>
@@ -1334,15 +1327,14 @@ export function SessionCard() {
             ) : null}
           </>
         )}
-        {!s.simpleWorkoutMode && resting && view === 'rest' ? (
+        {resting && view === 'rest' ? (
           <button class="btn sm quiet mt-s" onClick={() => setView('summary')}>
             <Icon name="list" />
             Resumen
           </button>
         ) : null}
       </div>
-      {s.simpleWorkoutMode && resting ? <SimpleRest /> : null}
-      <section class={s.simpleWorkoutMode ? 'simple-exercises' : 'card tight'}>
+      <section class="card tight">
         <div class="col" style="gap:10px">
           {session.entries.length ? (
             <EntryList
@@ -1350,7 +1342,7 @@ export function SessionCard() {
               highlight={highlight}
               onPlates={setPlatesFor}
               onComplete={completeEntry}
-              simple={s.simpleWorkoutMode}
+              preferred={focused && showingDetails ? details.entryIndex : null}
             />
           ) : (
             <div class="empty">
@@ -1359,21 +1351,18 @@ export function SessionCard() {
             </div>
           )}
         </div>
-        <div class={s.simpleWorkoutMode ? 'simple-add-actions' : 'grid c2 mt-s'}>
+        <div class="grid c2 mt-s">
           <button type="button" class="btn" onClick={() => setPickerOpen(true)}>
             <Icon name="plus" />
-            {s.simpleWorkoutMode ? 'Añadir ejercicio' : 'Añadir ejercicio…'}
+            Añadir ejercicio…
           </button>
-          {!s.simpleWorkoutMode ? (
-            <button type="button" class="btn" onClick={() => setRoutinesOpen(true)}>
-              <Icon name="list" />
-              Añadir rutina
-            </button>
-          ) : null}
+          <button type="button" class="btn" onClick={() => setRoutinesOpen(true)}>
+            <Icon name="list" />
+            Añadir rutina
+          </button>
         </div>
       </section>{' '}
-      {!s.simpleWorkoutMode ? (
-        <section class="card tight">
+      <section class="card tight">
           {prog.total > 0 && prog.done === prog.total ? (
             <div class="tiny ok mb-s">¡Todas las series marcadas! Pulsa Finalizar.</div>
           ) : null}
@@ -1423,26 +1412,8 @@ export function SessionCard() {
             {s.autoRest ? 'Descanso automático al marcar serie' : 'Descanso automático apagado'} ·
             RPE {s.showRpe ? 'on' : 'off'}
           </div>
-        </section>
-      ) : null}
-      {pickerOpen ? (
-        <ExercisePickerModal
-          exclude={session.entries.map((en) => en.exId)}
-          onClose={() => setPickerOpen(false)}
-          onPick={(ids) => {
-            setPickerOpen(false);
-            const added = addExercises(ids);
-            setMessage(
-              added === null
-                ? { text: 'Ese ejercicio ya está en la sesión.', tone: 'warn' }
-                : {
-                    text: `${fmtN(ids.length, 0)} ${ids.length === 1 ? 'ejercicio añadido' : 'ejercicios añadidos'}.`,
-                    tone: 'ok',
-                  },
-            );
-          }}
-        />
-      ) : null}
+      </section>
+      {pickExercise}
       {routinesOpen ? (
         <RoutinePickerModal
           onClose={() => setRoutinesOpen(false)}
@@ -1474,9 +1445,9 @@ export function SessionCard() {
           }}
         />
       ) : null}
-      {!s.simpleWorkoutMode && resting ? (
+      {resting ? (
         <RestDock show={docked} />
-      ) : !s.simpleWorkoutMode ? (
+      ) : (
         <SessionDock
           show={docked}
           name={session.name}
@@ -1485,7 +1456,7 @@ export function SessionCard() {
           volume={prog.volume}
           pct={prog.pct}
         />
-      ) : null}
+      )}
     </div>
   );
 }

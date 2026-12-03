@@ -1,0 +1,493 @@
+import type { ComponentChildren } from 'preact';
+import { useRef, useState } from 'preact/hooks';
+
+import { go } from '@/app/router';
+import { groupLabel } from '@/domain/data';
+import { fmtMmss, inputNum } from '@/domain/format';
+import { num } from '@/domain/num';
+import { suggestPlateMode } from '@/domain/plates';
+import { remainingSec } from '@/domain/rest';
+import { progress, validSetReps } from '@/domain/session';
+import { supersetPosition } from '@/domain/supersets';
+import type { ActiveEntry, ActiveSession, ActiveSet, Unit } from '@/domain/types';
+import {
+  active,
+  addRestSeconds,
+  applyPlateWeight,
+  editSet,
+  rest,
+  restSeconds,
+  setRpe,
+  stopRestTimer,
+  subRestSeconds,
+  toggleSetAt,
+} from '@/state/session';
+import { equipment, exercises, settings } from '@/state/store';
+
+import { ExerciseGuidePreview } from './ExerciseGuidePreview';
+import { Icon } from './Icon';
+import { Modal } from './Modal';
+import { PlatesModal } from './PlatesModal';
+import { markedForFocus, nextFocusExercise, nextFocusStep, type FocusStep } from './workout-focus';
+
+import '../styles/workout-focus.css';
+
+const FOCUS_FORM = 'focused-workout-series';
+
+function FocusRest() {
+  const state = rest.value;
+  const seconds = restSeconds.value;
+  if (!state.running) return null;
+  return (
+    <section class="fw-rest" aria-label="Descanso">
+      <span class="fw-rest-icon">
+        <Icon name="timer" />
+      </span>
+      <div class="fw-rest-reading">
+        <span aria-label={seconds ? 'Tiempo de descanso restante' : 'Descanso completado'}>
+          <strong class="num">{fmtMmss(seconds)}</strong>
+          <span class="fw-rest-caption">{seconds ? 'Descanso' : 'Completado'}</span>
+        </span>
+        {state.label ? <span class="fw-rest-label">{state.label}</span> : null}
+      </div>
+      <div class="fw-rest-actions">
+        <button type="button" class="btn" disabled={!seconds} onClick={() => subRestSeconds(15)}>
+          −15 s
+        </button>
+        <button type="button" class="btn" onClick={() => addRestSeconds(15)}>
+          +15 s
+        </button>
+        <button type="button" class="btn quiet" onClick={stopRestTimer}>
+          {seconds ? 'Saltar' : 'Seguir'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function FocusFooter({
+  step,
+  set,
+  entry,
+  unit,
+}: {
+  step: FocusStep;
+  set: ActiveSet;
+  entry: ActiveEntry;
+  unit: Unit;
+}) {
+  const waiting = rest.value.running && restSeconds.value > 0;
+  const count = step.setIndex + 1;
+  // Keep the main action under the thumb; skip and mark are always separate taps.
+  return (
+    <div class="fw-footer">
+      <div class="fw-footer-hint">
+        <span>
+          Serie {count} de {entry.sets.length}
+        </span>
+        <span>
+          {inputNum(set.weight) !== '' ? `${inputNum(set.weight)} ${unit} · ` : ''}
+          {inputNum(set.reps) || '—'} reps
+        </span>
+      </div>
+      {!waiting ? (
+        <button key="register" class="btn primary lg block" type="submit" form={FOCUS_FORM}>
+          <Icon name="check" /> Registrar serie {count}
+        </button>
+      ) : (
+        <button
+          key="skip"
+          type="button"
+          class="btn lg block"
+          onClick={(event) => {
+            // The action switches synchronously when clearing rest. Do not let
+            // the browser reuse this click to submit the new series button.
+            event.preventDefault();
+            stopRestTimer();
+          }}
+        >
+          Saltar descanso
+        </button>
+      )}
+    </div>
+  );
+}
+
+function FocusEntry({
+  sessionId,
+  entry,
+  step,
+  unit,
+  group,
+  total,
+  nextName,
+  onDetails,
+}: {
+  sessionId: string;
+  entry: ActiveEntry;
+  step: FocusStep;
+  unit: Unit;
+  group: ReturnType<typeof supersetPosition>;
+  total: number;
+  nextName: string | null;
+  onDetails: () => void;
+}) {
+  const [missingReps, setMissingReps] = useState(false);
+  const [choice, setChoice] = useState<'notes' | 'plates' | null>(null);
+  const weight = useRef<HTMLInputElement>(null);
+  const reps = useRef<HTMLInputElement>(null);
+  const rpeInput = useRef<HTMLInputElement>(null);
+  const current = entry.sets[step.setIndex];
+  const exercise = exercises.value.find((item) => item.id === entry.exId);
+  const cue = entry.cue?.trim() || exercise?.tips?.trim() || '';
+  const plateMode = suggestPlateMode(exercise ?? { name: entry.name }, {
+    saved: settings.value.plateModes[entry.exId],
+    hasAdjustableDumbbells: equipment.value.mancuernas_ajustables === true,
+    hasBarbell: equipment.value.barra_olimpica === true,
+  });
+  const showRpe = settings.value.showRpe;
+  const completed = entry.sets.filter(markedForFocus).length;
+  // Keep at most one neighbor each side. All other series remain in Ver rutina.
+  const from = Math.max(0, step.setIndex - 1);
+  const to = Math.min(entry.sets.length, step.setIndex + 2);
+  const label = (field: 'weight' | 'reps') => (field === 'weight' ? 'Peso' : 'Repeticiones');
+
+  function readLive(): ActiveSet | undefined {
+    const session = active.peek();
+    if (session?.id !== sessionId || session.entries[step.entryIndex]?.exId !== entry.exId) return;
+    const selected = nextFocusStep(session.entries);
+    if (selected?.entryIndex !== step.entryIndex || selected.setIndex !== step.setIndex) return;
+    return session.entries[step.entryIndex].sets[step.setIndex];
+  }
+
+  function writeIfChanged(field: 'weight' | 'reps', input: HTMLInputElement | null): void {
+    const live = readLive();
+    if (!live || !input || markedForFocus(live)) return;
+    const value = input.value === '' ? '' : num(input.value);
+    if (live[field] !== value) editSet(step.entryIndex, step.setIndex, field, value);
+  }
+
+  function writeRpeIfChanged(input: HTMLInputElement | null): void {
+    const live = readLive();
+    if (!live || !input) return;
+    const value = input.value === '' ? '' : num(input.value);
+    if ((live.rpe ?? '') !== value) setRpe(step.entryIndex, step.setIndex, value);
+  }
+
+  function mark(event: SubmitEvent): void {
+    event.preventDefault();
+    if (remainingSec(rest.peek(), Date.now()) > 0) return;
+    const live = readLive();
+    if (!live || markedForFocus(live)) return;
+    // On Enter the edited value may not yet have fired change.
+    writeIfChanged('weight', weight.current);
+    writeIfChanged('reps', reps.current);
+    if (!validSetReps(readLive()?.reps)) {
+      setMissingReps(true);
+      reps.current?.focus();
+      return;
+    }
+    setMissingReps(false);
+    writeRpeIfChanged(rpeInput.current);
+    toggleSetAt(step.entryIndex, step.setIndex, true);
+  }
+
+  return (
+    <>
+      <section class="card fw-entry" aria-labelledby="focus-exercise">
+        <div class="fw-entry-top">
+          <span class="fw-active-tag" aria-live="polite">
+            Ahora{group ? ` · Superserie ${group.letter} · ${group.position}/${group.size}` : ''}
+          </span>
+          <span>
+            Ejercicio {step.entryIndex + 1} de {total}
+          </span>
+        </div>
+        <div class="fw-exercise-heading">
+          <div>
+            <h2 id="focus-exercise">{entry.name}</h2>
+            <p class="sub">
+              {exercise ? `${groupLabel(exercise.group)} · ` : ''}
+              {completed} de {entry.sets.length} series
+            </p>
+          </div>
+          <ExerciseGuidePreview exerciseId={entry.exId} name={entry.name} cue={cue} />
+        </div>
+        {settings.value.showExerciseCue && cue ? <p class="fw-cue sub">{cue}</p> : null}
+        {settings.value.showExerciseRest ? (
+          <p class="fw-cue sub">
+            <Icon name="timer" /> Descanso del ejercicio:{' '}
+            {entry.restSec ?? settings.value.restDefault} s
+          </p>
+        ) : null}
+        <form id={FOCUS_FORM} onSubmit={mark} noValidate>
+          <div class="fw-set-row fw-set-head" aria-hidden="true">
+            <span>#</span>
+            <span>Peso ({unit})</span>
+            <span>Reps</span>
+            <span>Estado</span>
+          </div>
+          {entry.sets.slice(from, to).map((set, offset) => {
+            const index = from + offset;
+            const selected = index === step.setIndex;
+            const done = markedForFocus(set);
+            return (
+              <div class={`fw-set-row${selected ? ' selected' : ''}`} key={index}>
+                <span>{index + 1}</span>
+                {selected ? (
+                  (['weight', 'reps'] as const).map((field) => (
+                    <input
+                      key={field}
+                      ref={field === 'weight' ? weight : reps}
+                      type="number"
+                      class="input num"
+                      inputmode={field === 'weight' ? 'decimal' : 'numeric'}
+                      min={field === 'weight' ? 0 : 1}
+                      max={field === 'weight' ? 999 : 99}
+                      step={field === 'weight' ? 'any' : 1}
+                      value={inputNum(set[field])}
+                      aria-label={`${label(field)} de la serie ${index + 1}`}
+                      aria-invalid={field === 'reps' && missingReps ? 'true' : undefined}
+                      aria-describedby={
+                        field === 'reps' && missingReps ? 'focus-reps-error' : undefined
+                      }
+                      onChange={(event) => {
+                        writeIfChanged(field, event.currentTarget);
+                        if (field === 'reps' && missingReps && validSetReps(readLive()?.reps)) {
+                          setMissingReps(false);
+                        }
+                      }}
+                    />
+                  ))
+                ) : (
+                  <>
+                    <span class="num">{inputNum(set.weight) || '—'}</span>
+                    <span class="num">{inputNum(set.reps) || '—'}</span>
+                  </>
+                )}
+                <span class={done ? 'ok' : selected ? 'accent' : 'muted'}>
+                  {selected ? 'Ahora' : done ? '✓ Hecha' : 'Pendiente'}
+                </span>
+              </div>
+            );
+          })}
+          {missingReps ? (
+            <div id="focus-reps-error" class="tiny warn fw-cue" role="alert">
+              Escribe al menos una repetición para registrar la serie.
+            </div>
+          ) : null}
+          {showRpe ? (
+            <label class="fw-rpe">
+              <span>RPE (esfuerzo de 1 a 10)</span>
+              <input
+                class="input num"
+                type="number"
+                inputmode="decimal"
+                min="1"
+                max="10"
+                step=".5"
+                ref={rpeInput}
+                value={inputNum(current.rpe)}
+                placeholder="—"
+                onChange={(event) => writeRpeIfChanged(event.currentTarget)}
+              />
+            </label>
+          ) : null}
+        </form>
+        <div class="fw-entry-actions">
+          <button type="button" onClick={() => setChoice('notes')}>
+            <Icon name="pencil" /> Consejo y notas
+          </button>
+          {plateMode !== 'none' ? (
+            <button type="button" onClick={() => setChoice('plates')}>
+              <Icon name="plate" /> Discos
+            </button>
+          ) : null}
+        </div>
+      </section>
+      <div class="card fw-next">
+        {nextName ? (
+          <div>
+            <span class="tiny muted">Siguiente ejercicio</span>
+            <strong>{nextName}</strong>
+          </div>
+        ) : null}
+        <button type="button" class="btn quiet" onClick={onDetails}>
+          Ver rutina <Icon name="chev-r" />
+        </button>
+      </div>
+      {choice === 'notes' ? (
+        <Modal
+          title="Consejo y notas"
+          sub={entry.name}
+          onClose={() => setChoice(null)}
+          foot={
+            <button type="button" class="btn" onClick={onDetails}>
+              Editar en la rutina
+            </button>
+          }
+        >
+          <p class="sub">{cue || 'No hay consejo guardado para este ejercicio.'}</p>
+          {entry.notes.trim() ? <p>{entry.notes}</p> : null}
+        </Modal>
+      ) : null}
+      {choice === 'plates' ? (
+        <PlatesModal
+          entry={entry}
+          onClose={() => setChoice(null)}
+          onUse={(kg) => {
+            if (readLive()) applyPlateWeight(step.entryIndex, kg);
+            setChoice(null);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function FocusedWorkout({
+  session,
+  message,
+  onFinish,
+  onDetails,
+  onAdd,
+}: {
+  session: ActiveSession;
+  message: ComponentChildren;
+  onFinish: () => void;
+  onDetails: (entryIndex: number | null) => void;
+  onAdd: () => void;
+}) {
+  const [options, setOptions] = useState(false);
+  const step = nextFocusStep(session.entries);
+  const stats = progress(session);
+  const pct = Math.round(stats.pct * 100);
+  const entry = step ? session.entries[step.entryIndex] : null;
+  const upcoming = step ? nextFocusExercise(session.entries, step) : null;
+  const showDetails = () => onDetails(step?.entryIndex ?? null);
+  const finishEarly = () => {
+    if (
+      stats.done &&
+      stats.done < stats.total &&
+      !window.confirm(
+        `Quedan ${stats.total - stats.done} series sin registrar. ¿Guardar solo las completadas?`,
+      )
+    )
+      return;
+    setOptions(false);
+    onFinish();
+  };
+
+  return (
+    <div class="fw">
+      <header class="fw-nav">
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label="Salir del enfoque sin cerrar la sesión"
+          onClick={() => go('rutinas')}
+        >
+          <Icon name="chev-l" />
+        </button>
+        <span class="fw-brand">
+          <Icon name="dumbbell" /> <b>Pulso</b>
+          <span>Entreno en curso</span>
+        </span>
+        <button
+          class="icon-btn"
+          type="button"
+          aria-label="Opciones de entrenamiento"
+          aria-haspopup="dialog"
+          onClick={() => setOptions(true)}
+        >
+          ···
+        </button>
+      </header>
+      <section class="fw-summary" aria-labelledby="focus-workout-title">
+        <h1 id="focus-workout-title">{session.name || 'Entrenamiento'}</h1>
+        <p class="sub">
+          {session.entries.length} {session.entries.length === 1 ? 'ejercicio' : 'ejercicios'}
+        </p>
+        <div class="fw-progress-label">
+          <span>
+            <b>
+              {stats.done} de {stats.total}
+            </b>{' '}
+            series
+          </span>
+          <span>{pct} %</span>
+        </div>
+        {stats.total > 0 ? (
+          <div
+            class="fw-progress"
+            role="progressbar"
+            aria-label="Series completadas"
+            aria-valuenow={stats.done}
+            aria-valuemax={stats.total}
+          >
+            <i style={{ width: `${stats.pct * 100}%` }} />
+          </div>
+        ) : null}
+      </section>
+      <FocusRest />
+      {message}
+      {entry && step ? (
+        <>
+          <FocusEntry
+            key={`${session.id}:${step.entryIndex}:${entry.exId}:${step.setIndex}`}
+            sessionId={session.id}
+            entry={entry}
+            step={step}
+            unit={session.unit}
+            group={supersetPosition(session.entries, step.entryIndex)}
+            total={session.entries.length}
+            nextName={upcoming === null ? null : session.entries[upcoming].name}
+            onDetails={showDetails}
+          />
+          <FocusFooter
+            step={step}
+            set={entry.sets[step.setIndex]}
+            entry={entry}
+            unit={session.unit}
+          />
+        </>
+      ) : (
+        <>
+          <section class="card fw-idle">
+            <h2>{stats.done > 0 ? 'Todas las series registradas' : 'Añade tu primer ejercicio'}</h2>
+            <button type="button" class="btn quiet" onClick={showDetails}>
+              Ver rutina
+            </button>
+          </section>
+          <div class="fw-footer">
+            <button
+              type="button"
+              class="btn primary lg block"
+              onClick={stats.done > 0 ? onFinish : onAdd}
+            >
+              <Icon name={stats.done > 0 ? 'check' : 'plus'} />{' '}
+              {stats.done > 0 ? 'Finalizar sesión' : 'Añadir ejercicio'}
+            </button>
+          </div>
+        </>
+      )}
+      {options ? (
+        <Modal title="Opciones de entrenamiento" onClose={() => setOptions(false)}>
+          <div class="col">
+            <button type="button" class="btn" onClick={showDetails}>
+              Ver y editar rutina
+            </button>
+            <button type="button" class="btn" onClick={() => go('ajustes', 'entreno')}>
+              Ajustes de entreno
+            </button>
+            {stats.done ? (
+              <button type="button" class="btn ghost" onClick={finishEarly}>
+                Finalizar sesión
+              </button>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}

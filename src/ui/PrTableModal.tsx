@@ -21,11 +21,17 @@ import { Sparkline } from './charts';
 import { Modal } from './Modal';
 import { prRows } from './progress-helpers';
 
-export function PrTableModal({ onClose }: { onClose: () => void }) {
+export function PrTableModal({
+  onClose,
+  onPick = pickExercise,
+}: {
+  onClose: () => void;
+  onPick?: (exId: string) => void;
+}) {
   const rows = prRows(sessions.value);
   const pick = (exId: string): void => {
-    pickExercise(exId);
     onClose();
+    onPick(exId);
   };
 
   return (
@@ -72,14 +78,14 @@ export function PrTableModal({ onClose }: { onClose: () => void }) {
 }
 
 /** El botón «Ver tabla completa» de debajo del top-6 (`prExtra` de los gráficos). */
-export function PrTableButton() {
+export function PrTableButton({ onPick }: { onPick?: (exId: string) => void } = {}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" class="btn ghost block mt-s" onClick={() => setOpen(true)}>
         Ver tabla completa
       </button>
-      {open ? <PrTableModal onClose={() => setOpen(false)} /> : null}
+      {open ? <PrTableModal onClose={() => setOpen(false)} onPick={onPick} /> : null}
     </>
   );
 }

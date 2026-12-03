@@ -335,6 +335,41 @@ describe('compareExerciseSessions', () => {
     expect(compareExerciseSessions([older, latest], 'dominadas')?.latest.date).toBe('2026-09-22');
     expect(compareExerciseSessions([sesion('2026-09-24', [entrada('press', [])])], 'press')).toBeNull();
   });
+
+  it('no compara series de posiciones distintas aunque coincidan cantidad y peso', () => {
+    const older = sesion('2026-09-20', [entrada('press', [
+      { ...serie(25, 8), setIndex: 0 },
+      { ...serie(25, 7), setIndex: 2 },
+    ])]);
+    const latest = sesion('2026-09-24', [entrada('press', [
+      { ...serie(25, 9), setIndex: 1 },
+      { ...serie(25, 8), setIndex: 2 },
+    ])]);
+    expect(compareExerciseSessions([older, latest], 'press')).toMatchObject({
+      repsDelta: null,
+      previous: { sets: [{ setIndex: 0 }, { setIndex: 2 }] },
+      latest: { sets: [{ setIndex: 1 }, { setIndex: 2 }] },
+    });
+  });
+
+  it('conserva el orden real y cada ocurrencia al comparar el mismo ejercicio por bloques', () => {
+    const older = sesion('2026-09-20', [
+      entrada('press', [{ ...serie(30, 7), setIndex: 1 }, { ...serie(25, 8), setIndex: 0 }]),
+      entrada('press', [{ ...serie(20, 10), setIndex: 0 }]),
+    ]);
+    const latest = sesion('2026-09-24', [
+      entrada('press', [{ ...serie(25, 9), setIndex: 0 }, { ...serie(30, 7), setIndex: 1 }]),
+      entrada('press', [{ ...serie(20, 9), setIndex: 0 }]),
+    ]);
+    expect(compareExerciseSessions([older, latest], 'press')?.repsDelta).toEqual([1, 0, -1]);
+  });
+
+  it('solo asume carga corporal sin lastre si es un ejercicio conocido de peso corporal', () => {
+    const older = sesion('2026-09-20', [entrada('dominadas', [serie(null, 6)])]);
+    const latest = sesion('2026-09-24', [entrada('dominadas', [serie(0, 8)])]);
+    expect(compareExerciseSessions([older, latest], 'dominadas')?.repsDelta).toBeNull();
+    expect(compareExerciseSessions([older, latest], 'dominadas', true)?.repsDelta).toEqual([2]);
+  });
 });
 
 describe('topExercises', () => {

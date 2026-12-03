@@ -244,13 +244,21 @@ export interface ExerciseSessionReps {
   id: string;
   date: string;
   unit: Session['unit'];
-  sets: { weight: number | null; reps: number }[];
+  sets: ExerciseComparisonSet[];
+}
+
+export interface ExerciseComparisonSet {
+  weight: number | null;
+  reps: number;
+  /** Occurrence of the exercise and original set position, both zero-based. */
+  occurrence: number;
+  setIndex: number;
 }
 
 export interface ExerciseSessionComparison {
   latest: ExerciseSessionReps;
   previous: ExerciseSessionReps | null;
-  /** Per-set delta, only when count and normalized loads match. */
+  /** Per-set delta, only when completed positions and known loads match. */
   repsDelta: number[] | null;
 }
 
@@ -258,14 +266,23 @@ export interface ExerciseSessionComparison {
 export function compareExerciseSessions(
   sessions: readonly Session[],
   exId: string,
+  bodyweight = false,
 ): ExerciseSessionComparison | null {
   const matching = sessions
     .map((session) => {
       const sets = session.entries
         .filter((entry) => entry.exId === exId)
-        .flatMap((entry) => entry.sets)
-        .filter((set) => set.done && set.reps > 0)
-        .map((set) => ({ weight: set.weight, reps: set.reps }));
+        .flatMap((entry, occurrence) => entry.sets.flatMap((set, index) =>
+          set.done && set.reps > 0
+            ? [{
+                weight: typeof set.weight === 'number' && Number.isFinite(set.weight) ? set.weight : null,
+                reps: set.reps,
+                occurrence,
+                setIndex: Number.isInteger(set.setIndex) && (set.setIndex ?? -1) >= 0 ? (set.setIndex ?? index) : index,
+              }]
+            : [],
+        ));
+      sets.sort((a, b) => a.occurrence - b.occurrence || a.setIndex - b.setIndex);
       return { session, sets };
     })
     .filter(({ sets }) => sets.length > 0)
@@ -291,8 +308,14 @@ export function compareExerciseSessions(
   const sameLoadPattern = latest.sets.length === previous.sets.length &&
     latest.sets.every((set, index) => {
       const old = previous.sets[index];
-      if (!old) return false;
-      if (set.weight === null || old.weight === null) return set.weight === old.weight;
+      const priorSet = latest.sets[index - 1];
+      if (
+        !old || set.occurrence !== old.occurrence || set.setIndex !== old.setIndex ||
+        (priorSet?.occurrence === set.occurrence && priorSet.setIndex === set.setIndex)
+      ) return false;
+      if (set.weight === null || old.weight === null) {
+        return bodyweight && (set.weight ?? 0) === 0 && (old.weight ?? 0) === 0;
+      }
       return Math.abs(toKg(set.weight, latest.unit) - toKg(old.weight, previous.unit)) < 0.01;
     });
   return {

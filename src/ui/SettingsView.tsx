@@ -556,7 +556,7 @@ function SecEntreno() {
         />
         <SwitchRow
           label="Modo súper simple"
-          hint="Cambia la presentación de la sesión activa para mostrar solo lo esencial"
+          hint="Una serie a la vez y un botón grande para registrarla. «Ver rutina» abre todos los ejercicios y controles."
           value={st.simpleWorkoutMode}
           onChange={(v) => setSettingsPath('simpleWorkoutMode', v)}
         />

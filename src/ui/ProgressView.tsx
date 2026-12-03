@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import { go } from '@/app/router';
 import { sessionDate } from '@/domain/analytics';
@@ -6,6 +6,7 @@ import { resolveExercise } from '@/domain/data';
 import { addDays, label as dateLabel, startOfWeek, today } from '@/domain/dates';
 import { fmtN, fmtVol } from '@/domain/format';
 import { norm } from '@/domain/text';
+import type { Session, Unit } from '@/domain/types';
 import { fromKg, toKg, unitLabel } from '@/domain/units';
 import { demoMode, exercises, sessions, settings } from '@/state/store';
 import { pickExercise, pickedExercise } from '@/state/progress';
@@ -22,6 +23,8 @@ import {
   exerciseProgressSummary,
   historyExerciseIds,
   latestRecords,
+  type ExerciseSessionComparison,
+  type ExerciseComparisonSet,
 } from './progress-helpers';
 
 import '../styles/progreso.css';
@@ -36,8 +39,15 @@ function exerciseName(id: string): string {
   return id;
 }
 
-function setLabel(set: { weight: number | null; reps: number }, sourceUnit: 'kg' | 'lb' = 'kg'): string {
-  return `${set.weight === null || set.weight === 0 ? 'Peso corporal' : `${fmtN(fromKg(toKg(set.weight, sourceUnit), settings.value.units))} ${unitLabel(settings.value.units)}`} × ${fmtN(set.reps, 0)}`;
+function loadLabel(weight: number | null, source: Unit, units: Unit, bodyweight: boolean): string {
+  if (bodyweight && (weight === null || weight === 0)) return 'Peso corporal';
+  if (weight === null) return 'Sin carga registrada';
+  return `${fmtN(fromKg(toKg(weight, source), units))} ${unitLabel(units)}`;
+}
+
+function setLabel(set: { weight: number | null; reps: number }, source: Unit, units: Unit, bodyweight: boolean) {
+  const load = loadLabel(set.weight, source, units, bodyweight);
+  return `${load} × ${fmtN(set.reps, 0)}`;
 }
 
 function EmptyAction() {
@@ -118,219 +128,304 @@ function RecentRecords({ onSelect }: { onSelect: (id: string) => void }) {
           Completa una serie con peso para registrar tu primer récord.
         </div>
       )}
-      <PrTableButton />
+      <PrTableButton onPick={onSelect} />
     </section>
+  );
+}
+
+function latestLoggedExercise(list: readonly Session[]): string | null {
+  let latest: { id: string; date: string; ms: number; sessionId: string } | undefined;
+  for (const session of list) {
+    const entry = session.entries.find((item) => item.sets.some((set) => set.done && set.reps > 0));
+    if (!entry) continue;
+    const date = sessionDate(session);
+    const ms = Date.parse(session.endedAt ?? session.startedAt) || 0;
+    if (!latest || date > latest.date || (date === latest.date &&
+      (ms > latest.ms || (ms === latest.ms && session.id > latest.sessionId)))) {
+      latest = { id: entry.exId, date, ms, sessionId: session.id };
+    }
+  }
+  return latest?.id ?? null;
+}
+
+type SetRow = {
+  key: string;
+  set: ExerciseComparisonSet;
+  previous?: ExerciseComparisonSet;
+  latest?: ExerciseComparisonSet;
+  delta?: number;
+};
+
+function comparisonRows({ latest, previous, repsDelta }: ExerciseSessionComparison): SetRow[] {
+  const rows = new Map<string, SetRow>();
+  const add = (sets: ExerciseComparisonSet[], side: 'previous' | 'latest') => {
+    const duplicates = new Map<string, number>();
+    for (const [index, set] of sets.entries()) {
+      const position = `${set.occurrence}:${set.setIndex}`;
+      const ordinal = duplicates.get(position) ?? 0;
+      duplicates.set(position, ordinal + 1);
+      const key = `${position}:${ordinal}`;
+      const row = rows.get(key) ?? { key, set };
+      row[side] = set;
+      if (side === 'latest' && repsDelta) row.delta = repsDelta[index];
+      rows.set(key, row);
+    }
+  };
+  add(previous?.sets ?? [], 'previous');
+  add(latest.sets, 'latest');
+  return [...rows.values()].sort((a, b) =>
+    a.set.occurrence - b.set.occurrence || a.set.setIndex - b.set.setIndex,
+  );
+}
+
+function signed(value: number): string {
+  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${fmtN(Math.abs(value), 0)}`;
+}
+
+function ExerciseComparison({
+  comparison,
+  bodyweight,
+  units,
+}: {
+  comparison: ExerciseSessionComparison;
+  bodyweight: boolean;
+  units: Unit;
+}) {
+  const { latest, previous, repsDelta } = comparison;
+  const total = repsDelta?.reduce((sum, value) => sum + value, 0);
+  const first = latest.sets[0];
+  const uniform = first && latest.sets.every(({ weight }) =>
+    bodyweight && (first.weight ?? 0) === 0
+      ? (weight ?? 0) === 0
+      : weight !== null && first.weight !== null &&
+        Math.abs(toKg(weight, latest.unit) - toKg(first.weight, latest.unit)) < 0.01,
+  );
+  const headline = !previous ? 'Primera sesión' : total === undefined ? 'Sin cambio comparable' :
+    total === 0 ? 'Mismas reps' : `${signed(total)} reps`;
+  const detail = !previous
+    ? 'Repite este ejercicio para poder comparar.'
+    : repsDelta
+      ? uniform && first ? `Misma carga · ${loadLabel(first.weight, latest.unit, units, bodyweight)}` : 'Misma carga por serie'
+      : 'Cambió la carga o las series registradas, o falta un dato de carga.';
+  const rows = comparisonRows(comparison);
+  const repeat = rows.some(({ set }) => set.occurrence > 0);
+  const cell = (set: ExerciseComparisonSet | undefined, unit: Unit) => {
+    if (!set) return <span aria-label="Sin serie registrada">—</span>;
+    return <>
+      {!repsDelta || !uniform ? <small>{loadLabel(set.weight, unit, units, bodyweight)}</small> : null}
+      <span>{fmtN(set.reps, 0)}{!repsDelta || !uniform ? ' reps' : ''}</span>
+    </>;
+  };
+  return (
+    <>
+      <div class="pg2-comparison-lead">
+        <div>
+          <div class="pg2-comparison-eyebrow">{previous ? 'Últimas dos sesiones' : 'Última sesión'}</div>
+          <div aria-live="polite" aria-atomic="true">
+            <strong class={total !== undefined && total > 0 ? 'pg2-gain' : undefined}>{headline}</strong>
+            <p>{detail}</p>
+          </div>
+        </div>
+        <span class="pg2-comparison-icon" aria-hidden="true"><Icon name="chart" /></span>
+      </div>
+      <table class="pg2-comparison-series" aria-label="Repeticiones por serie">
+        <thead>
+          <tr>
+            <th scope="col">Serie</th>
+            {previous ? <th scope="col">Anterior<time dateTime={previous.date}>{dateLabel(previous.date, 'medium')}</time></th> : null}
+            <th scope="col">Última<time dateTime={latest.date}>{dateLabel(latest.date, 'medium')}</time></th>
+            {repsDelta ? <th scope="col">Cambio</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ key, set, previous: before, latest: now, delta }) => (
+            <tr key={key}>
+              <th scope="row">
+                {repeat ? <small>Bloque {set.occurrence + 1}</small> : null}
+                S{set.setIndex + 1}
+              </th>
+              {previous ? <td>{cell(before, previous.unit)}</td> : null}
+              <td class="pg2-comparison-today">{cell(now, latest.unit)}</td>
+              {delta !== undefined ? <td><span class={delta > 0 ? 'pg2-comparison-change pg2-gain' : 'pg2-comparison-change'}>{signed(delta)}</span></td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
 function ExerciseProgress() {
-  const ids = historyExerciseIds(sessions.value);
-  const rawOptions = ids.map((id) => ({ id, name: exerciseName(id) }));
-  const options = rawOptions.map((option) => ({
-    ...option,
-    label:
-      rawOptions.filter((other) => norm(other.name) === norm(option.name)).length > 1
-        ? `${option.name} · ${option.id}`
-        : option.name,
-  }));
-  const mostRecentWithSets =
-    [...sessions.value]
-      .sort((a, b) => {
-        const ta = Date.parse(a.endedAt ?? a.startedAt);
-        const tb = Date.parse(b.endedAt ?? b.startedAt);
-        return (
-          (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0) ||
-          sessionDate(b).localeCompare(sessionDate(a))
-        );
-      })
-      .flatMap((session) =>
-        session.entries
-          .filter((entry) => entry.sets.some((set) => set.done && set.reps > 0))
-          .map((entry) => entry.exId),
-      )[0] ?? null;
-  const chosenId =
-    pickedExercise.value && ids.includes(pickedExercise.value)
-      ? pickedExercise.value
-      : mostRecentWithSets;
-  const chosen = options.find((item) => item.id === chosenId) ?? null;
-  const [query, setQuery] = useState(chosen?.name ?? '');
-  useEffect(() => {
-    const picked = options.find((item) => item.id === pickedExercise.value);
-    if (picked) setQuery(picked.name);
-  }, [pickedExercise.value]);
-  const shown = options.filter((item) => !query || norm(item.name).includes(norm(query)));
-  const exactMatches = options.filter((item) => norm(item.name) === norm(query));
-  const exactQuery =
-    exactMatches.length === 1
-      ? exactMatches[0]
-      : exactMatches.find((item) => item.id === pickedExercise.value);
-  const selected = exactQuery ?? (query ? null : chosen);
-  const stats = selected ? exerciseProgressSummary(sessions.value, selected.id) : null;
-  const comparison = selected ? compareExerciseSessions(sessions.value, selected.id) : null;
-  const repsDeltaTotal = comparison?.repsDelta?.reduce((total, value) => total + value, 0) ?? 0;
-  const uniformComparisonLoad = comparison?.latest.sets.every((set) => {
-    const first = comparison.latest.sets[0];
-    if (!first) return true;
-    if (set.weight === null || first.weight === null || set.weight === 0 || first.weight === 0)
-      return (set.weight === null || set.weight === 0) && (first.weight === null || first.weight === 0);
-    return Math.abs(toKg(set.weight, comparison.latest.unit) - toKg(first.weight, comparison.latest.unit)) < 0.01;
-  }) ?? false;
-  const repsOnly = Boolean(stats && stats.best.e1rm <= 0);
+  const list = sessions.value;
+  const library = exercises.value;
+  const units = settings.value.units;
+  const selectId = useId();
+  const options = useMemo(() => {
+    const byId = new Map(library.map((exercise) => [exercise.id, exercise]));
+    const savedNames = new Map<string, string>();
+    for (const session of list) {
+      for (const entry of session.entries) {
+        if (entry.name && !savedNames.has(entry.exId)) savedNames.set(entry.exId, entry.name);
+      }
+    }
+    const names = new Map<string, number>();
+    const items = historyExerciseIds(list).map((id) => {
+      const exercise = byId.get(id);
+      const name = exercise?.name ?? resolveExercise(library, id)?.name ?? savedNames.get(id) ?? id;
+      const nameKey = norm(name);
+      names.set(nameKey, (names.get(nameKey) ?? 0) + 1);
+      return { id, name, nameKey, bodyweight: exercise?.bw === true };
+    });
+    return items
+      .map((item) => ({ ...item, label: (names.get(item.nameKey) ?? 0) > 1 ? `${item.name} · ${item.id}` : item.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es') || a.id.localeCompare(b.id));
+  }, [list, library]);
+  const recent = useMemo(() => latestLoggedExercise(list), [list]);
+  const selected = options.find(({ id }) => id === pickedExercise.value) ??
+    options.find(({ id }) => id === recent) ?? options[0];
+  const stats = useMemo(() => selected ? exerciseProgressSummary(list, selected.id) : null, [list, selected]);
+  const comparison = useMemo(
+    () => selected ? compareExerciseSessions(list, selected.id, selected.bodyweight) : null,
+    [list, selected],
+  );
+  const repsOnly = stats ? stats.best.e1rm <= 0 : false;
   const chartPoints = repsOnly
-    ? (stats?.repsTrend ?? [])
-        .slice(-8)
-        .map((point) => ({ label: dateLabel(point.date, 'short'), value: point.reps }))
-    : (stats?.trend ?? [])
-        .filter((point) => point.e1rm > 0)
-        .slice(-8)
-        .map((point) => ({ label: dateLabel(point.date, 'short'), value: point.e1rm }));
-  const estimable = chartPoints.length > 0;
-  const showOptions = shown.length > 0 && (!query || exactMatches.length > 1 || !exactQuery);
-
-  const choose = (id: string): void => {
-    const item = options.find((option) => option.id === id);
-    if (!item) return;
-    pickExercise(id);
-    setQuery(item.name);
-  };
+    ? (stats?.repsTrend ?? []).slice(-8).map((point) => ({ label: dateLabel(point.date, 'short'), value: point.reps }))
+    : (stats?.trend ?? []).filter((point) => point.e1rm > 0).slice(-8)
+        .map((point) => ({ label: dateLabel(point.date, 'short'), value: fromKg(point.e1rm, units) }));
 
   return (
-    <section class="card pg2-exercise" id="pg2-exercise-progress" tabIndex={-1}>
-      <label class="pg2-label" for="pg2-exercise-search">
-        Progreso por ejercicio
-      </label>
-      <input
-        id="pg2-exercise-search"
-        class="input pg2-exercise-search"
-        type="search"
-        aria-label="Buscar ejercicio en el historial"
-        autocomplete="off"
-        placeholder="Buscar ejercicio"
-        value={query}
-        onInput={(event) => {
-          const value = event.currentTarget.value;
-          setQuery(value);
-          const matches = options.filter((item) => norm(item.name) === norm(value));
-          if (matches.length === 1) pickExercise(matches[0].id);
-        }}
-      />
-      {showOptions ? (
-        <div class="pg2-exercise-options" aria-label="Coincidencias de ejercicios">
-          {shown.slice(0, 6).map((item) => (
-            <button type="button" key={item.id} onClick={() => choose(item.id)}>
-              {item.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {query && !shown.length ? (
-        <div class="pg2-section-empty">Sin coincidencias en el historial.</div>
-      ) : null}
-      {!ids.length ? (
-        <div class="pg2-section-empty">
-          El historial de ejercicios aparecerá aquí cuando completes entrenamientos.
-        </div>
-      ) : null}
-      {ids.length && !selected ? (
-        <div class="pg2-section-empty">Elige un ejercicio del historial para ver su evolución.</div>
-      ) : null}
+    <>
+      <section class="card pg2-comparison">
+        {options.length ? <>
+          <label class="pg2-comparison-label" for={selectId}>Comparar ejercicio</label>
+          <div class="pg2-comparison-select">
+            <select
+              id={selectId}
+              class="input"
+              data-progress-picker
+              value={selected?.id ?? ''}
+              onChange={(event) => pickExercise(event.currentTarget.value)}
+            >
+              {options.map(({ id, label }) => <option value={id} key={id}>{label}</option>)}
+            </select>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+          </div>
+        </> : <h2>Comparar ejercicio</h2>}
+        {selected && comparison
+          ? <ExerciseComparison comparison={comparison} bodyweight={selected.bodyweight} units={units} />
+          : <div class="pg2-section-empty" role="status">Aún no hay series registradas para comparar.</div>}
+      </section>
       {selected && stats ? (
-        <div class="pg2-exercise-result" aria-live="polite">
-          {comparison ? (
-            <div class="pg2-session-compare">
-              <div class="tiny muted pg2-trend-heading">Repeticiones por serie · últimas sesiones</div>
-              {comparison.previous && comparison.repsDelta && uniformComparisonLoad ? (
-                <div class="pg2-compare-compact">
-                  <strong>{setLabel(comparison.latest.sets[0] ?? { weight: null, reps: 0 }, comparison.latest.unit).replace(/ × .*/, '')}</strong>
-                  <span>{comparison.previous.sets.map((set) => set.reps).join('/')} → {comparison.latest.sets.map((set) => set.reps).join('/')}</span>
-                  <b class={repsDeltaTotal > 0 ? 'ok' : ''}>{repsDeltaTotal > 0 ? '+' : ''}{repsDeltaTotal} reps</b>
-                </div>
-              ) : (
-                <div class="pg2-compare-sessions">
-                  {[comparison.previous, comparison.latest].filter(Boolean).map((session, index) => session ? (
-                    <div class="pg2-compare-session" key={session.id}>
-                      <span class="tiny muted">{comparison.previous ? (index === 0 ? 'Anterior' : 'Última') : 'Última'} · {dateLabel(session.date, 'medium')}</span>
-                      <div class="tiny">{session.sets.map((set, i) => `S${i + 1} ${setLabel(set, session.unit)}`).join(' · ')}</div>
-                    </div>
-                  ) : null)}
-                  {!comparison.previous ? <div class="tiny muted">Solo hay una sesión con series registradas.</div> : null}
-                  {comparison.previous && !comparison.repsDelta ? <div class="tiny muted">Cambió el peso o el número de series; se muestran ambas sesiones por separado.</div> : null}
-                </div>
-              )}
-            </div>
-          ) : <div class="pg2-section-empty">Aún no hay series registradas para comparar.</div>}
-          <div class="pg2-exercise-stats">
+        <section class="card pg2-comparison-trend">
+          <div class="pg2-comparison-trend-head">
             <div>
-              <span>Última · {dateLabel(stats.date, 'medium')}</span>
-              <strong>{setLabel(stats.latest)}</strong>
+              <h2>Evolución</h2>
+              <span>{repsOnly ? 'Reps por sesión' : `1RM estimado · ${unitLabel(units)}`}</span>
             </div>
-            <div>
-              <span>Mejor marca</span>
-              <strong>
-                {stats.best.weight === null
-                  ? `${fmtN(stats.best.reps, 0)} reps`
-                  : `${fmtN(stats.best.weight)} kg × ${fmtN(stats.best.reps, 0)}`}
-              </strong>
+            <div class="pg2-comparison-personal">
+              <span>Mejor serie</span>
+              <strong>{setLabel(stats.best, 'kg', units, selected.bodyweight)}</strong>
             </div>
           </div>
-          <div class="tiny muted pg2-trend-heading">
-            {repsOnly ? 'Repeticiones · últimas sesiones' : '1RM estimado · últimas sesiones con carga'}
-          </div>
-          {estimable ? (
+          {stats.latest.weight !== stats.best.weight || stats.latest.reps !== stats.best.reps ? (
+            <div class="pg2-comparison-latest tiny muted">
+              Mejor serie de la última sesión: {setLabel(stats.latest, 'kg', units, selected.bodyweight)}
+            </div>
+          ) : null}
+          {chartPoints.length ? (
             <LineChart
-              series={[
-                {
-                  name: repsOnly ? 'Repeticiones' : '1RM estimado',
-                  color: 'var(--accent)',
-                  points: chartPoints,
-                },
-              ]}
+              series={[{ name: repsOnly ? 'Repeticiones' : '1RM estimado', color: 'var(--accent)', points: chartPoints }]}
               format={repsOnly ? 'n' : 'w'}
-              height={126}
-              ariaLabel={`${repsOnly ? 'Evolución de repeticiones' : 'Tendencia de 1RM estimado'} de ${selected.name}`}
+              height={112}
+              ariaLabel={`Evolución de ${selected.name}`}
             />
-          ) : (
-            <div class="pg2-section-empty">Sin datos para mostrar la evolución.</div>
-          )}
-        </div>
+          ) : <div class="pg2-section-empty">Sin datos para mostrar la evolución.</div>}
+        </section>
       ) : null}
-    </section>
+    </>
   );
 }
 
+const PROGRESS_TABS = [
+  { id: 'exercise', label: 'Por ejercicio' },
+  { id: 'week', label: 'Esta semana' },
+  { id: 'history', label: 'Historial' },
+] as const;
+type ProgressTab = (typeof PROGRESS_TABS)[number]['id'];
+
 export function ProgressView() {
+  const [activeTab, setActiveTab] = useState<ProgressTab>('exercise');
+  const scope = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   if (demoMode.value) return <DemoDataPanel />;
 
   const selectRecord = (id: string): void => {
     pickExercise(id);
-    requestAnimationFrame(() => {
-      const section = document.getElementById('pg2-exercise-progress');
-      section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      section?.focus({ preventScroll: true });
-    });
+    setActiveTab('exercise');
+    requestAnimationFrame(() => root.current?.querySelector<HTMLSelectElement>('[data-progress-picker]')?.focus());
   };
 
-  if (!sessions.value.length) {
-    return <><DemoDataPanel /><EmptyAction /></>;
-  }
+  if (!sessions.value.length) return <><DemoDataPanel /><EmptyAction /></>;
 
   return (
-    <div class="pg2-view">
-      <DemoDataPanel />
-      <WeekCard />
-      <RecentRecords onSelect={selectRecord} />
-      <ExerciseProgress />
-      <details class="card pg2-statistics">
-        <summary>Ver estadísticas</summary>
-        <div class="pg2-statistics-body">
-          <div class="tiny muted">
-            Elige un periodo para consultar volumen, sesiones, grupos musculares, progresión y
-            consistencia.
-          </div>
-          <ProgressCharts groupExtra={<LastStimulus />} prExtra={<PrTableButton />} />
+    <div class="pg2-view" ref={root}>
+      <div class="pg2-progress-tabs" role="tablist" aria-label="Vistas de progreso">
+        {PROGRESS_TABS.map(({ id, label }, index) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`${scope}-tab-${id}`}
+            aria-selected={id === activeTab}
+            aria-controls={`${scope}-panel-${id}`}
+            tabIndex={id === activeTab ? 0 : -1}
+            ref={(button) => { buttons.current[index] = button; }}
+            onClick={() => setActiveTab(id)}
+            onKeyDown={(event) => {
+              const length = PROGRESS_TABS.length;
+              const next = event.key === 'ArrowRight' ? (index + 1) % length
+                : event.key === 'ArrowLeft' ? (index + length - 1) % length
+                : event.key === 'Home' ? 0 : event.key === 'End' ? length - 1 : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              setActiveTab(PROGRESS_TABS[next].id);
+              buttons.current[next]?.focus();
+            }}
+          >{label}</button>
+        ))}
+      </div>
+      {PROGRESS_TABS.map(({ id }) => (
+        <div
+          role="tabpanel"
+          key={id}
+          id={`${scope}-panel-${id}`}
+          aria-labelledby={`${scope}-tab-${id}`}
+          hidden={id !== activeTab}
+          class="pg2-progress-panel"
+        >
+          {activeTab !== id ? null : id === 'exercise' ? <ExerciseProgress />
+            : id === 'history' ? <>
+                <SessionHistory />
+                <a class="btn ghost pg2-history-export" href="#/ajustes/datos">Exportar datos</a>
+              </>
+              : <>
+                <WeekCard />
+                <RecentRecords onSelect={selectRecord} />
+                <details class="card pg2-statistics">
+                  <summary>Ver estadísticas</summary>
+                  <div class="pg2-statistics-body">
+                    <div class="tiny muted">
+                      Elige un periodo para consultar volumen, sesiones, grupos musculares, progresión y consistencia.
+                    </div>
+                    <ProgressCharts groupExtra={<LastStimulus />} prExtra={<PrTableButton onPick={selectRecord} />} />
+                  </div>
+                </details>
+                <DemoDataPanel />
+              </>}
         </div>
-      </details>
-      <SessionHistory />
+      ))}
     </div>
   );
 }

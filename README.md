@@ -72,10 +72,9 @@ pantalla completa y funciona offline).
 - Al pulsar **Finalizar sesión**, el resumen confirma series, duración y récords nuevos. **Ver detalle**
   despliega volumen, RPE, series por ejercicio y nota; **Listo** cierra la hoja y **Ver progreso** abre
   las estadísticas. Calendario y Repetir quedan como accesos secundarios.
-- **Modo súper simple** (_Ajustes → Entreno_). Muestra la sesión activa en negro y lima, con **Finalizar**
-  arriba, el progreso y el descanso a la vista, y una tabla para apuntar peso, repeticiones y series.
-  Toca **Pulso** para volver a Ajustes sin cerrar la sesión. El modo se guarda por perfil y viene
-  apagado de fábrica. En la vista habitual puedes editar el RPE y borrar series.
+- **Modo súper simple** (_Ajustes → Entreno_). Destaca la serie que toca, deja peso, repeticiones y el
+  botón de registro a mano y mantiene visible el progreso. **Ver rutina** abre la vista completa sin
+  perder lo registrado ni cambiar el ajuste. El modo se guarda por perfil y viene apagado de fábrica.
 - **Guías visuales**. En la vista habitual y en modo súper simple, expande cualquiera de los **24
   ejercicios** de la biblioteca predeterminada y toca su miniatura para ver las posturas de inicio y
   final, que se alternan manualmente. **Plancha** muestra una sola postura estática. La sesión y el
@@ -92,8 +91,8 @@ pantalla completa y funciona offline).
   guardar cómo te sentiste. En _Ajustes → Entreno_ puedes dejar visibles el consejo y el descanso
   configurado para cada ejercicio.
 - **Temporizador de descanso**. En la vista habitual, **Resumen / Descanso** alterna entre el progreso
-  y la cuenta atrás, con `−15 s`, `+15 s` y **Saltar**. En el modo súper simple, el resumen sigue
-  visible y el descanso tiene su propia fila con `+15 s` y **Saltar**. Puedes seguir viendo la cuenta
+  y la cuenta atrás, con `−15 s`, `+15 s` y **Saltar**. En el modo súper simple, el progreso sigue
+  visible y el descanso ocupa una fila compacta. Puedes seguir viendo la cuenta
   al desplazarte o cambiar de pestaña. El temporizador calcula el tiempo restante a partir de la hora
   de fin, incluso al volver del segundo plano o desbloquear el móvil.
 - **El descanso solo arranca cuando tiene sentido**: no salta al marcar la **última** serie de un
@@ -207,12 +206,12 @@ pantalla completa y funciona offline).
   de demostración no se mezclan con tu historial guardado ni se sincronizan; salir de la demostración vuelve a tus
   datos reales. También puedes generar otra muestra desde el panel.
 - KPIs: volumen total y semanal (con % vs semana previa), sesiones, series, tiempo, racha actual y mejor racha.
-- La tarjeta **Esta semana** resume sesiones, series y volumen; **Últimos récords** muestra las marcas
-  mejoradas recientemente y permite abrir la tabla completa.
-- Busca un ejercicio en el historial para ver su última sesión, mejor marca y curva de 1RM estimado.
-- Al elegir ejercicio, compara las reps serie a serie de las dos últimas sesiones con la misma carga y número de series; si alguno cambia, muestra las dos sesiones por separado. Convierte las cargas entre kg y lb y contempla ejercicios con peso corporal.
-- **Ver estadísticas** despliega los gráficos y sus filtros. El historial se lista en la misma vista;
-  **Ver todo** abre la lista completa y cada fila abre su detalle, desde donde puedes repetir la sesión.
+- **Por ejercicio** abre la comparación de las dos últimas sesiones, con fechas, repeticiones por
+  serie y la curva de 1RM estimado. Solo se muestra una diferencia de reps cuando coinciden las series
+  registradas y la carga; si cambian, se muestran los datos de ambas sesiones sin sugerir una mejora.
+- **Esta semana** reúne sesiones, series, volumen y récords, desde donde se abre la tabla completa.
+  **Ver estadísticas** muestra los gráficos y sus filtros.
+- **Historial** abre las sesiones registradas. Cada fila abre su detalle, desde donde puedes repetirla.
 - Gráficos SVG propios (sin librerías): volumen por semana, sesiones, series, minutos, donut de reparto
   por grupo muscular, barras por grupo, frecuencia por día de la semana, heatmap de consistencia.
 - Progresión por ejercicio: 1RM estimado en el tiempo, récord, volumen acumulado, comparativa vs primera sesión.
