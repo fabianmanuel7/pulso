@@ -444,7 +444,7 @@ describe('detalle extra que ve el coach', () => {
     expect(text).toContain('(primer ejercicio)');
     expect(text).toContain('(sin descanso entre ambos)');
     expect(text).toContain('· foco: Pecho');
-    expect(text).toContain('· notas: Rutina de prueba con superserie');
+    expect(text).toContain('· notas de rutina: Rutina de prueba con superserie');
   });
 
   it('muestra el RPE de la sesión y de sus series en el HISTORIAL', () => {
@@ -476,7 +476,7 @@ describe('detalle extra que ve el coach', () => {
     const text = context({ sessions: [parcial], active: ACTIVA });
     expect(text).toContain('[PARCIAL · bloque suelto]');
     expect(text).toContain('RPE 6');
-    expect(text).toContain('notas: Me quedé a medias');
+    expect(text).not.toContain('Me quedé a medias');
     expect(text).toContain('=== SESIÓN EN CURSO');
     expect(text).toContain('Empuje A · 2026-09-24');
     expect(text).toContain('Press de banca: 2/4 hechas (2 pendientes)');
@@ -509,6 +509,68 @@ describe('detalle extra que ve el coach', () => {
     expect(historial).not.toContain(exId);
     expect(rutinas).toContain('Press de banca con barra');
     expect(rutinas).not.toContain(exId);
+  });
+
+  it('solo comparte la nota personal cuando la sesión conserva consentimiento explícito', () => {
+    const session: Session = {
+      ...SESION,
+      id: 's-feedback',
+      entries: [
+        {
+          exId: 'ex-press',
+          personalNote: 'dolor privado',
+          notes: 'nota antigua privada',
+          coachNoteShared: false,
+          sets: [{ weight: 75, reps: 6, done: true }],
+        },
+        {
+          exId: 'ex-dominadas',
+          personalNote: 'la carga estuvo bien',
+          coachNoteShared: true,
+          sets: [{ weight: null, reps: 8, done: true }],
+        },
+      ],
+    };
+    const text = context({ sessions: [session] });
+    expect(text).not.toContain('dolor privado');
+    expect(text).not.toContain('nota antigua privada');
+    expect(text).toContain('[feedback compartido: la carga estuvo bien]');
+  });
+
+  it('distingue preferencias aportadas de patrones y reporta la carga local frente al resultado', () => {
+    const memory = [
+      '## Preferencias',
+      '- Prefiere barra libre',
+      '',
+      '## Patrones aprendidos',
+      '- A menudo deja una serie sin marcar',
+      '',
+      '## Nota antigua',
+      'Texto personalizado que se conserva',
+    ].join('\n');
+    const session: Session = {
+      ...SESION,
+      id: 's-adapt',
+      entries: [
+        {
+          exId: 'ex-press',
+          adaptation: {
+            recommended: { sets: [{ weight: 75, reps: 8 }, { weight: 75, reps: 8 }] },
+            feedback: 'difficulty',
+          },
+          sets: [
+            { weight: 75, reps: 8, done: true, setIndex: 1 },
+          ],
+        },
+      ],
+    };
+    const text = context({ sessions: [session], settings: { ...AJUSTES, ai: { ...AJUSTES.ai, memory } } });
+    expect(text).toContain('Aportes de las secciones editables');
+    expect(text).toContain('## Preferencias\n- Prefiere barra libre');
+    expect(text).toContain('hipótesis que no equivalen a preferencias confirmadas');
+    expect(text).toContain('## Patrones aprendidos\n- A menudo deja una serie sin marcar');
+    expect(text).toContain('Texto personalizado que se conserva');
+    expect(text).toContain('recomendación local: 75 kg×8, 75 kg×8 · 1/1 series registradas coinciden · dificultad reportada');
   });
 });
 

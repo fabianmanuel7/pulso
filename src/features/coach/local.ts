@@ -40,6 +40,14 @@ export interface SuggestExercise {
   weight: number | null;
   /** motivo del peso sugerido, para que la tarjeta de sesión conserve su origen */
   basis?: string;
+  /** objetivo exacto por serie del planificador local. */
+  targetReps?: number[];
+  /** snapshot de cargas/reps calculado localmente, en la unidad de la propuesta. */
+  recommendation?: {
+    sets: { weight: number | null; reps: number }[];
+    fromWeight?: number | null;
+    jump?: boolean;
+  };
   rest: number;
   notes: string;
 }
@@ -118,6 +126,15 @@ function toSuggestExercises(items: readonly PlanExercise[]): SuggestExercise[] {
        persistirlo como prescripción se inicia como 0 kg en vez de vacío. */
     weight: item.weightAvailable ? item.weight : null,
     basis: item.basis,
+    ...(item.targetReps ? { targetReps: [...item.targetReps] } : {}),
+    ...(item.recommendation
+      ? {
+          recommendation: {
+            ...item.recommendation,
+            sets: item.recommendation.sets.map((set) => ({ ...set })),
+          },
+        }
+      : {}),
     rest: item.rest,
     notes: item.notes,
   }));

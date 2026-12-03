@@ -49,6 +49,8 @@ export interface CreationState extends AIExerciseProposal {
 export interface ChatLine {
   role: 'user' | 'model' | 'sys';
   text: string;
+  /** origen estructurado de la propuesta: solo los resultados locales llevan adaptación confiable. */
+  origin?: 'model' | 'local';
   /** ISO local (el mismo `ts` que ponía `U.d.nowTs()` ) */
   ts?: string;
   /** razonamiento del modelo, si `includeThoughts` está activo */
@@ -114,6 +116,7 @@ export function asChatLines(value: unknown): ChatLine[] {
     const text = asString(raw.text);
     if (!text) continue;
     const line: ChatLine = { role, text };
+    if (raw.origin === 'model' || raw.origin === 'local') line.origin = raw.origin;
     if (typeof raw.ts === 'string' && raw.ts) line.ts = raw.ts;
     if (asString(raw.thoughts)) line.thoughts = asString(raw.thoughts);
     if (asString(raw.notes)) line.notes = asString(raw.notes);

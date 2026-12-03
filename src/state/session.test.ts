@@ -140,6 +140,7 @@ describe('repeatSession', () => {
           { weight: 40, reps: 8, done: true },
           { weight: 42.5, reps: 6, done: true },
         ],
+        adaptation: { recommended: { sets: [{ weight: 35, reps: 10 }, { weight: 35, reps: 10 }] } },
       },
     ],
   };
@@ -151,6 +152,10 @@ describe('repeatSession', () => {
       { weight: 40, reps: 8, done: false },
       { weight: 42.5, reps: 6, done: false },
     ]);
+    expect(started?.entries[0]?.adaptation?.recommended.sets).toEqual([
+      { weight: 40, reps: 8 },
+      { weight: 42.5, reps: 6 },
+    ]);
   });
 
   it('devuelve null y conserva la sesión activa en vez de fingir una repetición', () => {
@@ -158,6 +163,33 @@ describe('repeatSession', () => {
     expect(session.repeatSession(savedSession)).toBeNull();
     expect(session.active.value?.id).toBe(current.id);
     expect(session.active.value?.name).toBe('En curso');
+  });
+});
+
+describe('feedback adaptativo del resumen', () => {
+  it('escribe o quita la respuesta opcional en la sesión persistida', () => {
+    const saved: Session = {
+      id: 'summary-feedback',
+      date: '2026-09-28',
+      startedAt: '2026-09-28T10:00:00.000Z',
+      unit: 'kg',
+      entries: [
+        {
+          exId: firstId(),
+          adaptation: { recommended: { sets: [{ weight: 20, reps: 10 }, { weight: 20, reps: 10 }] } },
+          sets: [{ weight: 20, reps: 10, done: true, setIndex: 0 }],
+        },
+      ],
+    };
+    expect(store.commitSession(saved)).toBe(true);
+
+    session.setSavedAdaptiveFeedback(saved.id, 0, 'time');
+    expect(store.sessions.value[0]?.entries[0]?.adaptation?.feedback).toBe('time');
+    const persisted = JSON.parse(mem.get(store.STATE_KEY) ?? '{}') as { sessions?: Session[] };
+    expect(persisted.sessions?.[0]?.entries[0]?.adaptation?.feedback).toBe('time');
+
+    session.setSavedAdaptiveFeedback(saved.id, 0, null);
+    expect(store.sessions.value[0]?.entries[0]?.adaptation?.feedback).toBeUndefined();
   });
 });
 

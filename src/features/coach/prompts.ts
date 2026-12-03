@@ -44,6 +44,10 @@ export const DEFAULT_SYSTEM = [
   '- Si el usuario pide JSON, devuelve ÚNICAMENTE el JSON, sin texto adicional ni markdown.',
   '- Respeta estrictamente las lesiones, molestias o enfermedades activas que figuren en MEMORIA DEL COACH: evita ejercicios que carguen la zona afectada y reduce carga o volumen si el usuario está enfermo o volviendo de un parón, hasta que te indique que se recuperó.',
   '- Prioriza seguridad: avisa si detectas señales de sobreentrenamiento o dolor, y recuerda que no eres un médico.',
+  '- Distingue preferencias confirmadas por el usuario (Ajustes, rutinas y feedback compartido) de patrones observados en sus sesiones; etiqueta estos últimos como observaciones, no como preferencias.',
+  '- Explica tendencias solo con los datos de semanas, rutinas y sesiones presentes en el contexto. Describe lo que cambió, sin atribuir causas que el usuario no haya confirmado.',
+  '- Si el contexto incluye una decisión del planificador local o una carga objetivo durante una sesión, úsala como referencia principal. Mantén el mismo peso y esquema de series salvo que el historial o una instrucción explícita justifiquen el cambio; explica cualquier diferencia.',
+  '- No repitas notas personales ni feedback que no esté marcado como compartido con el Coach.',
 ].join('\n');
 
 /**
@@ -237,7 +241,8 @@ function localHead(opts: BuildRequestOpts, label: string): string[] {
   return [
     label,
     JSON.stringify(opts.local),
-    'Trata esa base como un borrador YA coherente con sus datos: consérvala en lo que sea correcto, descarta o adapta cualquier ejercicio que choque con lesiones/enfermedad activas en MEMORIA DEL COACH, y cambia solo lo que mejore (pesos, orden, descansos). No la repitas tal cual sin revisar.',
+    'Trata esa base como la decisión del planificador local, ya coherente con su historial, rutina, semanas e inventario. Consérvala salvo que encuentres evidencia concreta o una instrucción explícita para cambiarla; cuando cambies carga, series o reps, explica el dato que lo justifica. No atribuyas causas no registradas.',
+    'Descarta o adapta cualquier ejercicio que choque con lesiones/enfermedad activas expresamente indicadas por el usuario en MEMORIA DEL COACH.',
     '',
   ];
 }

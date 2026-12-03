@@ -498,6 +498,7 @@ function EntryCard(props: {
   const { entry: en, index: i, total, unit, onPlates } = props;
   const [notesOpen, setNotesOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
+  const [shareNoteDraft, setShareNoteDraft] = useState(false);
   const [cueOpen, setCueOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const [restDraft, setRestDraft] = useState('');
@@ -547,11 +548,12 @@ function EntryCard(props: {
 
   const cancelNotes = () => {
     setNotesDraft(en.notes);
+    setShareNoteDraft(en.coachNoteShared === true);
     setNotesOpen(false);
     menuButton.current?.focus();
   };
   const saveNotes = () => {
-    setNotes(i, notesDraft);
+    setNotes(i, notesDraft, shareNoteDraft);
     setNotesOpen(false);
     menuButton.current?.focus();
   };
@@ -716,6 +718,7 @@ function EntryCard(props: {
                     cancelNotes();
                   } else {
                     setNotesDraft(en.notes);
+                    setShareNoteDraft(en.coachNoteShared === true);
                     setNotesOpen(true);
                   }
                   setMenuOpen(false);
@@ -863,6 +866,16 @@ function EntryCard(props: {
                   }
                 }}
               />
+              <label class="row tiny muted" style="gap:8px; margin:8px 0">
+                <input
+                  type="checkbox"
+                  checked={shareNoteDraft}
+                  onChange={(event: Event) =>
+                    setShareNoteDraft((event.currentTarget as HTMLInputElement).checked)
+                  }
+                />
+                Compartir esta nota con el Coach
+              </label>
               <div class="row wrap" style="gap:6px">
                 <button type="button" class="btn sm primary" onClick={saveNotes}>
                   Guardar

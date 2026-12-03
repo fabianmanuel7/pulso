@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 
 import { proposalToDraft } from '@/domain/ai-exercise';
 import type { AIExerciseProposal } from '@/domain/ai-exercise';
+import { asChatLines } from '@/state/chat';
 import type { CoachOutcome } from '@/state/coach';
 import { ICONS } from '@/ui/icons';
 import {
@@ -72,16 +73,51 @@ describe('chips rápidos', () => {
 });
 
 describe('peso de una tarjeta al iniciar o guardar', () => {
+  it('persiste el origen local de una propuesta para filtrar snapshots adaptativos', () => {
+    const local: CoachOutcome = {
+      origin: 'local',
+      text: 'Entreno local',
+      payload: { exercises: [] },
+      memoryAdded: [],
+      consulted: [],
+      creations: [],
+      ms: 1,
+    };
+    const model: CoachOutcome = { ...local, origin: 'model' };
+    const localLine = resultLine('suggest', local, 'gemini-test', 'kg', '2026-12-03');
+    const modelLine = resultLine('suggest', model, 'gemini-test', 'kg', '2026-12-03');
+    expect(asChatLines([localLine])[0]?.origin).toBe('local');
+    expect(asChatLines([modelLine])[0]?.origin).toBe('model');
+  });
+
   it('convierte desde la unidad capturada al perfil actual y conserva el peso físico', () => {
     const payload = {
       exercises: [
-        { name: 'Press', sets: 3, weight: 20 },
+        {
+          name: 'Press',
+          sets: 3,
+          weight: 20,
+          targetReps: [10, 9, 8],
+          recommendation: {
+            sets: [
+              { weight: 25, reps: 10 },
+              { weight: 25, reps: 9 },
+              { weight: 25, reps: 8 },
+            ],
+            fromWeight: 22.5,
+            jump: true,
+          },
+        },
         { name: 'Accesorio', sets: 2, weight: '2,5' },
       ],
       title: 'Empuje',
     };
     const converted = payloadInCurrentUnit(payload, 'lb', 'kg') as typeof payload;
     expect(converted.exercises[0]?.weight).toBe(9.07);
+    expect(converted.exercises[0]?.recommendation?.sets[0]?.weight).toBe(11.34);
+    expect(converted.exercises[0]?.recommendation?.fromWeight).toBe(10.21);
+    expect(converted.exercises[0]?.recommendation?.sets[0]?.reps).toBe(10);
+    expect(converted.exercises[0]?.targetReps).toEqual([10, 9, 8]);
     expect(converted.exercises[1]?.weight).toBe(1.13);
     expect(payload.exercises[0]?.weight).toBe(20);
   });

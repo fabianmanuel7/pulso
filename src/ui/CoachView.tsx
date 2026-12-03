@@ -184,10 +184,32 @@ export function payloadInCurrentUnit(
     return entries.map((entry) => {
       if (!isPlain(entry)) return entry;
       const weight = decimalNumber(entry.weight);
-      if (weight === null) return entry;
+      const recommendation = isPlain(entry.recommendation) ? entry.recommendation : null;
+      const recommendationSets: unknown = recommendation?.sets;
+      const recommendedSets = recommendation && Array.isArray(recommendationSets)
+        ? recommendationSets.map((candidate: unknown) => {
+            if (!isPlain(candidate) || candidate.weight === null) return candidate;
+            const setWeight = decimalNumber(candidate.weight);
+            return setWeight === null
+              ? candidate
+              : { ...candidate, weight: round(fromKg(toKg(setWeight, sourceUnit), targetUnit), 2) };
+          })
+        : undefined;
+      const fromWeight = recommendation ? decimalNumber(recommendation.fromWeight) : null;
       return {
         ...entry,
-        weight: round(fromKg(toKg(weight, sourceUnit), targetUnit), 2),
+        ...(weight !== null ? { weight: round(fromKg(toKg(weight, sourceUnit), targetUnit), 2) } : {}),
+        ...(recommendation && recommendedSets
+          ? {
+              recommendation: {
+                ...recommendation,
+                sets: recommendedSets,
+                ...(fromWeight !== null
+                  ? { fromWeight: round(fromKg(toKg(fromWeight, sourceUnit), targetUnit), 2) }
+                  : {}),
+              },
+            }
+          : {}),
       };
     });
   };
@@ -234,6 +256,7 @@ export function resultLine(
   const line: ChatLine = {
     role: 'model',
     text: out.text || '(respuesta vacía)',
+    origin: out.origin,
     ts: timestamp,
     notes,
     task,
@@ -1224,7 +1247,9 @@ export function CoachView() {
         const name = asText(entry.name ?? entry.exercise ?? entry.exId);
         return !discarded.has(norm(name));
       });
-      const { items, unresolved } = resolveCoachItems(kept);
+      const { items, unresolved } = resolveCoachItems(kept, {
+        preserveAdaptive: line.origin === 'local',
+      });
       const keptPayload = {
         ...(isPlain(sessionPayload) ? sessionPayload : payload),
         ...(Array.isArray(payload.exercises) ? { exercises: kept } : {}),

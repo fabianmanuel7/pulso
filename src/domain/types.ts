@@ -178,6 +178,8 @@ export interface SetLog {
   weight: number | null;
   reps: number;
   done: boolean;
+  /** posición original en la prescripción; ausente en sesiones anteriores. */
+  setIndex?: number;
   ts?: string;
   /** 1-10, solo si el usuario lo apunta (`settings.showRpe`). */
   rpe?: number | null;
@@ -192,6 +194,17 @@ export interface SessionEntry {
   restSec?: number;
   /** Nota personal del usuario durante la sesión (nueva propiedad). */
   personalNote?: string;
+  /** Consentimiento explícito para compartir esta nota concreta con el Coach. */
+  coachNoteShared?: boolean;
+  /** Snapshot de la recomendación inicial y contexto opcional del resultado. */
+  adaptation?: {
+    recommended: {
+      sets: { weight: number | null; reps: number }[];
+      fromWeight?: number | null;
+      jump?: boolean;
+    };
+    feedback?: 'time' | 'difficulty';
+  };
   /** Notas legacy; las sesiones nuevas ya no las usan para notas personales. */
   notes?: string;
   /** Consejo que acompañó esta entrada; facilita repetir/cerrar ejercicios parciales. */
@@ -273,6 +286,17 @@ export interface ActiveEntry {
   sets: ActiveSet[];
   /** Nota personal del usuario durante la sesión. */
   notes: string;
+  /** Consentimiento explícito, ligado a la nota personal de esta entrada. */
+  coachNoteShared?: boolean;
+  /** Snapshot inmutable de la recomendación con la que comenzó este ejercicio. */
+  adaptation?: {
+    recommended: {
+      sets: { weight: number | null; reps: number }[];
+      fromWeight?: number | null;
+      jump?: boolean;
+    };
+    feedback?: 'time' | 'difficulty';
+  };
   /** Consejo copiado de la rutina/plan al crear la entrada. */
   cue?: string;
   /** explicación legible de la sugerencia, repetición exacta o peso prescrito */
@@ -373,6 +397,14 @@ export interface PlanItem {
   weight?: number | null;
   /** motivo del peso propuesto; si falta y hay peso, se muestra «prescrito» */
   basis?: string;
+  /** objetivo de repeticiones por serie elegido por el planificador local. */
+  targetReps?: number[];
+  /** recomendación exacta de series/cargas, capturada al crear la propuesta. */
+  recommendation?: {
+    sets: { weight: number | null; reps: number }[];
+    fromWeight?: number | null;
+    jump?: boolean;
+  };
   /** Series guardadas al repetir una sesión; no forma parte de planes normales. */
   repeatSets?: { weight: number | null; reps: number }[];
   /** Unidad en que se registraron las series repetidas. */

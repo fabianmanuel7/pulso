@@ -47,8 +47,10 @@ vi.stubGlobal('localStorage', {
 
 const store = await import('./store');
 const coach = await import('./coach');
+const sessionState = await import('./session');
 const create = await import('./exercise-create');
 const routinesHelpers = await import('@/ui/routines-helpers');
+const localPlanner = await import('@/features/coach/local');
 
 const NOMBRE = 'Press de Piso con Mancuernas';
 const FECHA_SESION = '2026-09-20';
@@ -185,7 +187,8 @@ describe('runCoachTask', () => {
     const sug = gen.mock.calls[0]?.[0].prompt ?? '';
     expect(sug).toContain('Propuesta generada en el dispositivo');
     /* la base no es un adorno: el prompt dice explícitamente qué hacer con ella */
-    expect(sug).toContain('borrador YA coherente');
+    expect(sug).toContain('decisión del planificador local');
+    expect(sug).toContain('evidencia concreta');
 
     const plan = gen.mock.calls[1]?.[0].prompt ?? '';
     expect(plan).toContain('Base generada en el dispositivo');
@@ -730,6 +733,79 @@ describe('runCoachTask', () => {
 });
 
 describe('applySuggestionAsRoutine', () => {
+  it('local → tarjeta → resolver → sesión conserva 10/9/8/9 y snapshot recomendado', () => {
+    const libraryExercise = store.exercises.value.find((exercise) => exercise.id === pressId());
+    if (!libraryExercise) throw new Error('falta el ejercicio de prueba');
+    const localExercise = {
+      ...libraryExercise,
+      sets: 4,
+      repMin: 8,
+      repMax: 12,
+      equip: '',
+    };
+    const settings = { ...store.settings.value, goal: 'hipertrofia' as const, units: 'kg' as const };
+    const targetReps = [10, 9, 8, 9];
+    const local = localPlanner.localSuggest({
+      settings,
+      exercises: [localExercise],
+      equipment: {},
+      sessions: [],
+      todayIso: today(),
+      suggest: () => ({
+        weight: 27.5,
+        basis: 'salto desde 25 kg',
+        weightAvailable: true,
+        reps: 10,
+        targetReps,
+        recommendation: {
+          sets: targetReps.map((reps) => ({ weight: 27.5, reps })),
+          fromWeight: 25,
+          jump: true,
+        },
+      }),
+    });
+    const proposed = local.exercises.find(
+      (exercise) => (exercise as { exId?: string }).exId === pressId(),
+    );
+    expect(proposed).toMatchObject({
+      targetReps,
+      recommendation: { fromWeight: 25, jump: true, sets: targetReps.map((reps) => ({ weight: 27.5, reps })) },
+    });
+
+    const untrusted = coach.resolveCoachItems(proposed ? [proposed] : []);
+    expect(untrusted.items[0]?.recommendation).toBeUndefined();
+    expect(untrusted.items[0]?.targetReps).toBeUndefined();
+
+    const resolved = coach.resolveCoachItems(proposed ? [proposed] : [], {
+      preserveAdaptive: true,
+    });
+    expect(resolved.unresolved).toEqual([]);
+    expect(resolved.items[0]).toMatchObject({ targetReps, recommendation: { fromWeight: 25, jump: true } });
+
+    const started = sessionState.startFromPlan(resolved.items, { name: 'Local exacto' });
+    expect(started.entries[0]?.sets.map(({ weight, reps }) => ({ weight, reps }))).toEqual(
+      targetReps.map((reps) => ({ weight: 27.5, reps })),
+    );
+    expect(started.entries[0]?.adaptation?.recommended).toMatchObject({
+      fromWeight: 25,
+      jump: true,
+      sets: targetReps.map((reps) => ({ weight: 27.5, reps })),
+    });
+    expect(started.plan?.[0]).toMatchObject({ targetReps, recommendation: { fromWeight: 25, jump: true } });
+
+    sessionState.toggleSetAt(0, 0);
+    const finished = sessionState.finishSession();
+    expect(finished.ok).toBe(true);
+    if (finished.ok) {
+      expect(finished.session.entries[0]?.adaptation?.recommended).toMatchObject({
+        fromWeight: 25,
+        jump: true,
+        sets: targetReps.map((reps) => ({ weight: 27.5, reps })),
+      });
+      expect(finished.session.entries[0]?.sets[0]).toMatchObject({ setIndex: 0, weight: 27.5, reps: 10 });
+    }
+  });
+
   it('resolveCoachItems conserva el origen de peso de la propuesta local', () => {
     const basis = 'Repite 25 kg: cumpliste la serie prevista';
     const resolved = coach.resolveCoachItems([

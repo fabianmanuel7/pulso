@@ -21,8 +21,8 @@
  *
  * Todo es síncrono y sin `fetch`: este módulo no sabe qué es la red.
  */
-import { suggestWeight } from './analytics';
-import type { SuggestOptions, Suggestion } from './analytics';
+import { adaptiveLoadOptions, buildAdaptiveDecision } from './adaptive';
+import type { Suggestion } from './analytics';
 import { TEMPLATES, findExercise, groupLabel, isAvailable } from './data';
 import type { EquipmentMap } from './data';
 import { clamp, int, num } from './num';
@@ -98,6 +98,10 @@ export interface PlanExercise {
   /** de dónde sale el peso: «última vez 60 kg × 8 · hace 3 días» */
   basis: string;
   notes: string;
+  /** repeticiones por serie que propuso el planificador local. */
+  targetReps?: number[];
+  /** snapshot que se aplica al iniciar desde esta tarjeta. */
+  recommendation?: NonNullable<Suggestion['recommendation']>;
 }
 
 /**
@@ -109,7 +113,8 @@ export type SuggestFn = (
   exId: string,
   reps: number,
   sets?: number,
-) => Pick<Suggestion, 'weight' | 'basis' | 'weightAvailable'>;
+  prescription?: { repMin: number; repMax: number; weight?: number | null },
+) => Pick<Suggestion, 'weight' | 'basis'> & Partial<Pick<Suggestion, 'weightAvailable' | 'reps' | 'targetReps' | 'recommendation'>>;
 
 export interface RichOptions {
   /** motivo que se da cuando el peso NO viene de la sugerencia */
@@ -282,16 +287,31 @@ export function routineFromTemplate(
 function defaultSuggest(input: PlanInput): SuggestFn {
   const unit = input.settings.units;
   const inc = num(input.settings.increment, 0);
-  return (exId, reps, sets) => {
-    const opts: SuggestOptions = {
-      targetReps: reps,
-      ...(sets ? { targetSets: sets } : {}),
+  return (exId, reps, sets, prescription) => {
+    const ex = findExercise(input.exercises, exId);
+    const out = buildAdaptiveDecision({
+      sessions: input.sessions,
+      exId,
+      prescription: {
+        sets: sets ?? ex?.sets ?? 3,
+        repMin: prescription?.repMin ?? ex?.repMin ?? reps,
+        repMax: prescription?.repMax ?? ex?.repMax ?? reps,
+        ...(prescription?.weight !== undefined ? { weight: prescription.weight } : {}),
+      },
       unit,
-      exercise: findExercise(input.exercises, exId),
+      ...(inc > 0 ? { increment: inc } : {}),
+      plates: input.settings.plates,
+      bars: input.settings.bars,
+      ...adaptiveLoadOptions(ex, input.settings, input.equipment),
+    });
+    return {
+      weight: out.weight,
+      basis: out.basis,
+      weightAvailable: out.weightAvailable,
+      reps: out.reps,
+      targetReps: out.targetReps,
+      recommendation: out.recommendation,
     };
-    if (inc > 0) opts.increment = inc;
-    const out = suggestWeight(input.sessions, exId, opts);
-    return { weight: out.weight, basis: out.basis, weightAvailable: out.weightAvailable };
   };
 }
 
@@ -320,7 +340,7 @@ export function richItems(
     const sug =
       fixed !== null
         ? { weight: fixed, weightAvailable: true, basis: opts.basis ?? 'peso objetivo indicado' }
-        : suggest(ex.id, reps, int(item.sets, ex.sets));
+        : suggest(ex.id, reps, int(item.sets, ex.sets), { repMin, repMax });
     const weightAvailable = sug.weightAvailable ?? sug.weight > 0;
 
     out.push({
@@ -329,7 +349,7 @@ export function richItems(
       group: ex.group,
       type: ex.type,
       sets: int(item.sets, ex.sets),
-      reps,
+      reps: sug.reps ?? reps,
       repMin,
       repMax,
       weight: sug.weight,
@@ -338,6 +358,15 @@ export function richItems(
       rest: int(item.rest, ex.rest),
       basis: sug.basis,
       notes: item.notes ?? '',
+      ...(sug.targetReps ? { targetReps: [...sug.targetReps] } : {}),
+      ...(sug.recommendation
+        ? {
+            recommendation: {
+              ...sug.recommendation,
+              sets: sug.recommendation.sets.map((set) => ({ ...set })),
+            },
+          }
+        : {}),
     });
   }
   return out;

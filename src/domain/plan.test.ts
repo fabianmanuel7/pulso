@@ -569,6 +569,47 @@ describe('richItems', () => {
     });
   });
 
+  it('conserva la recomendación serie a serie devuelta por el motor adaptativo', () => {
+    const items = richItems(input(), [{ exId: 'press', sets: 4, repMin: 8, repMax: 12 }], {
+      suggest: (exId, reps, sets, prescription) => {
+        expect([exId, reps, sets, prescription?.repMin, prescription?.repMax]).toEqual([
+          'press', 10, 4, 8, 12,
+        ]);
+        return {
+          weight: 27.5,
+          basis: 'sube tras completar el rango',
+          reps: 10,
+          targetReps: [10, 9, 8, 9],
+          recommendation: {
+            sets: [
+              { weight: 27.5, reps: 10 },
+              { weight: 27.5, reps: 9 },
+              { weight: 27.5, reps: 8 },
+              { weight: 27.5, reps: 9 },
+            ],
+            fromWeight: 25,
+            jump: true,
+          },
+        };
+      },
+    });
+    expect(items[0]).toMatchObject({
+      weight: 27.5,
+      reps: 10,
+      targetReps: [10, 9, 8, 9],
+      recommendation: {
+        fromWeight: 25,
+        jump: true,
+        sets: [
+          { weight: 27.5, reps: 10 },
+          { weight: 27.5, reps: 9 },
+          { weight: 27.5, reps: 8 },
+          { weight: 27.5, reps: 9 },
+        ],
+      },
+    });
+  });
+
   it('sin `suggest` usa `analytics.suggestWeight` (0 sin historial)', () => {
     const items = richItems(input(), [{ exId: 'flex' }]);
     expect(items[0]?.weight).toBe(0);

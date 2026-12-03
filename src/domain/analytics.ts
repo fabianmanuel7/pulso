@@ -81,6 +81,12 @@ export interface Suggestion {
   basis: string;
   prev?: number;
   prevReps?: number;
+  targetReps?: number[];
+  recommendation?: {
+    sets: { weight: number | null; reps: number }[];
+    fromWeight?: number | null;
+    jump?: boolean;
+  };
 }
 
 /* ---------- primitivas por serie ---------- */

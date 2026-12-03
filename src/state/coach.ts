@@ -215,7 +215,15 @@ export interface CoachOutcome {
 export const CREABLE_REASON = 'no está en tu biblioteca';
 
 /** Item resuelto para aplicación o inicio directo, con motivo de peso opcional. */
-export type CoachResolvedItem = RoutineItem & { basis?: string };
+export type CoachResolvedItem = RoutineItem & {
+  basis?: string;
+  targetReps?: number[];
+  recommendation?: {
+    sets: { weight: number | null; reps: number }[];
+    fromWeight?: number | null;
+    jump?: boolean;
+  };
+};
 
 /* ---------- constantes ---------- */
 
@@ -295,7 +303,10 @@ function dayIsoOf(value: unknown): string {
  * matcher) y el candidato más parecido, para que quien aplique la propuesta
  * avise. Un solo fallo no debe borrar un ejercicio sin decir nada.
  */
-export function resolveCoachItems(list: unknown): {
+export function resolveCoachItems(
+  list: unknown,
+  opts: { preserveAdaptive?: boolean } = {},
+): {
   items: CoachResolvedItem[];
   unresolved: UnresolvedName[];
 } {
@@ -385,6 +396,56 @@ export function resolveCoachItems(list: unknown): {
         ? { superset: normalized.superset }
         : {}),
     };
+    const targetReps = opts.preserveAdaptive && Array.isArray(raw.targetReps) && raw.targetReps.length === normalized.prescription.sets
+      ? raw.targetReps.map((value) => Number(value))
+      : [];
+    if (
+      targetReps.length &&
+      targetReps.every(
+        (reps) =>
+          Number.isFinite(reps) &&
+          Math.round(reps) >= normalized.prescription.repMin &&
+          Math.round(reps) <= normalized.prescription.repMax,
+      )
+    ) {
+      item.targetReps = targetReps.map(Math.round);
+    }
+    if (opts.preserveAdaptive && isPlainRecord(raw.recommendation) && Array.isArray(raw.recommendation.sets)) {
+      const source = raw.recommendation.sets;
+      if (source.length === normalized.prescription.sets) {
+        const sets = source.map((candidate) => {
+          if (!isPlainRecord(candidate)) return null;
+          const reps = Number(candidate.reps);
+          const rawWeight = candidate.weight;
+          const weight = rawWeight === null ? null : Number(rawWeight);
+          if (
+            !Number.isFinite(reps) ||
+            Math.round(reps) < normalized.prescription.repMin ||
+            Math.round(reps) > normalized.prescription.repMax ||
+            (weight !== null && (!Number.isFinite(weight) || weight < 0 || weight > WEIGHT_MAX))
+          ) {
+            return null;
+          }
+          return { weight, reps: Math.round(reps) };
+        });
+        const validSets = sets.filter(
+          (set): set is { weight: number | null; reps: number } => set !== null,
+        );
+        if (validSets.length === sets.length) {
+          const fromWeight = raw.recommendation.fromWeight;
+          const validFromWeight =
+            typeof fromWeight === 'number' &&
+            Number.isFinite(fromWeight) &&
+            fromWeight >= 0 &&
+            fromWeight <= WEIGHT_MAX;
+          item.recommendation = {
+            sets: validSets,
+            ...(fromWeight === null ? { fromWeight: null } : validFromWeight ? { fromWeight } : {}),
+            ...(typeof raw.recommendation.jump === 'boolean' ? { jump: raw.recommendation.jump } : {}),
+          };
+        }
+      }
+    }
     const basis = firstString(raw, ['basis']);
     if (basis) item.basis = basis;
     items.push(item);
@@ -910,6 +971,8 @@ export function applySuggestionAsRoutine(sug: unknown): SuggestionOutcome {
   const routineItems: RoutineItem[] = items.map((item) => {
     const clean = { ...item };
     delete clean.basis;
+    delete clean.targetReps;
+    delete clean.recommendation;
     return clean;
   });
 

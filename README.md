@@ -190,6 +190,14 @@ pantalla completa y funciona offline).
 - Botón de prueba de conexión con diagnóstico de errores.
 - **Todo funciona sin IA**: el planificador local cubre sugerencias y plan semanal sin key. Las propuestas locales
   se identifican como generadas en el dispositivo y pueden aplicarse sin conectar el coach.
+- La progresión local usa el snapshot de la prescripción y sesiones comparables para decidir carga y reps
+  por serie. Si conoce el modo y hay discos activos, calcula saltos montables; si no, conserva el incremento
+  habitual. Tras dos fallos completos del mismo salto consolida la carga de origen y reintenta con RPE menor
+  a iguales reps/carga o después de dos sesiones completas al tope en el origen. El feedback de falta de
+  tiempo no cuenta como fallo. Cuando hay una sesión activa, el coach ve esa base; también ve decisiones locales para las
+  rutinas próximas, su resultado registrado y el feedback adaptativo explícito. Las tendencias semanales se
+  describen con cifras y sin atribuir causas no registradas. Las preferencias guardadas se distinguen de los
+  patrones observados, que no se tratan como preferencias confirmadas.
 
 ### Progreso (estadísticas)
 
@@ -252,7 +260,9 @@ pantalla completa y funciona offline).
 - Los datos se guardan en `localStorage`. Si vinculas otro dispositivo, Pulso sincroniza una copia
   cifrada mediante el Worker. La API key se excluye de la sincronización.
 - Cuando usas el coach en línea, Pulso envía el contexto descrito abajo a Gemini con tu API key.
-  Las notas personales nuevas por ejercicio se guardan aparte, fuera de ese contexto.
+  Las notas personales de sesión quedan fuera salvo que marques **Compartir con el Coach** para esa nota.
+  Se envían las notas de rutina y las indicaciones de prescripción porque forman parte del plan de
+  entrenamiento; las notas generales de la sesión no se envían.
 - Exporta una copia desde _Ajustes → Datos_ de vez en cuando: borrar los datos del navegador borra la app.
 
 ## Modelos y thinking
@@ -292,6 +302,12 @@ plan semanal y análisis):
    ejercicios ya realizados cada día.
 9. En el plan semanal y en la sesión de hoy, además se envía la propuesta local generada en el dispositivo
    como base para que el modelo la corrija o mejore.
+10. **Decisiones adaptativas locales** para las rutinas relevantes: carga y reps por serie, explicación del
+    motor, y comparación entre la recomendación guardada y las series registradas. El feedback de dificultad
+    o falta de tiempo se incluye si el usuario lo indicó. También se incluyen preferencias de las secciones
+    editables de memoria, patrones aprendidos rotulados como observaciones, notas de rutina y solo feedback
+    personal compartido de forma explícita. Texto de memoria personalizado se conserva con procedencia sin
+    clasificar.
 
 Con eso el modelo sabe qué entrenaste —y qué no— tanto en tu semana en curso como a nivel global, y de ahí
 sale la recomendación de la próxima rutina. La petición sale solo hacia la API de Gemini con tu key; nada

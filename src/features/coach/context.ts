@@ -41,6 +41,7 @@ import { fmtDur, fmtN, fmtVol } from '@/domain/format';
 import { int, num, sum } from '@/domain/num';
 import { maxLoadable } from '@/domain/plates';
 import { supersetPosition } from '@/domain/supersets';
+import { adaptiveLoadOptions, buildAdaptiveDecision } from '@/domain/adaptive';
 import { fromKg, toKg, unitLabel } from '@/domain/units';
 import type { Exercise, Session, Unit } from '@/domain/types';
 import { consolidatedHistory } from './history';
@@ -127,8 +128,42 @@ function sessionLine(
         ` · descanso ${int(item.rest, 90)}s · cumple ${cumplidas}/${done.length}]`;
       if (done.length < goalSets) target += ` (series ${done.length}/${goalSets})`;
     }
-    const notes = entry.notes?.trim() ? ` (${entry.notes.trim()})` : '';
-    parts.push(`${nameOf(entry.exId, entry.name)}: ${detail}${notes}${target}`);
+    const sharedNote =
+      entry.coachNoteShared === true
+        ? String(entry.personalNote ?? entry.notes ?? '').trim()
+        : '';
+    const notes = sharedNote ? ` [feedback compartido: ${sharedNote}]` : '';
+    const adaptive = entry.adaptation as
+      | { recommended?: { sets?: { weight?: number | null; reps?: number }[] }; feedback?: string }
+      | undefined;
+    const recommendedSets = Array.isArray(adaptive?.recommended?.sets)
+      ? adaptive.recommended.sets
+      : [];
+    const feedbackLabel =
+      adaptive?.feedback === 'time'
+        ? 'tiempo insuficiente reportado'
+        : adaptive?.feedback === 'difficulty'
+          ? 'dificultad reportada'
+          : '';
+    const comparedSets = done
+      .map((actual) => ({ actual, index: Number((actual as { setIndex?: unknown }).setIndex) }))
+      .map(({ actual, index }, fallbackIndex) => ({
+        actual,
+        recommended: recommendedSets[Number.isInteger(index) && index >= 0 ? index : fallbackIndex],
+      }))
+      .filter((pair) => pair.recommended !== undefined);
+    const compared = comparedSets.length;
+    const matched = comparedSets.filter(({ actual, recommended }) => {
+      const recommendedWeight = recommended.weight ?? null;
+      return actual.weight === recommendedWeight && num(actual.reps) === num(recommended.reps);
+    }).length;
+    const adaptiveText = recommendedSets.length
+      ? ` [recomendación local: ${recommendedSets
+          .map((set) => `${set.weight === null ? 'sin peso' : `${fmtN(fromKg(toKg(set.weight ?? 0, session.unit), displayUnit), 1)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps ?? 0)}`)
+          .join(', ')}${compared ? ` · ${matched}/${compared} series registradas coinciden` : ''}${feedbackLabel ? ` · ${feedbackLabel}` : ''}]`
+      : '';
+    const cue = entry.cue?.trim() ? ` [consejo de rutina: ${entry.cue.trim()}]` : '';
+    parts.push(`${nameOf(entry.exId, entry.name)}: ${detail}${notes}${target}${cue}${adaptiveText}`);
   });
 
   /* Ejercicios que estaban en el plan y no llegaron a hacerse (ninguna serie
@@ -151,7 +186,6 @@ function sessionLine(
   const flags: string[] = [];
   if (session.partial === true) flags.push('[PARCIAL · bloque suelto]');
   if (session.rpe != null) flags.push(`RPE ${fmtN(session.rpe, 1)}`);
-  if (session.notes?.trim()) flags.push(`notas: ${session.notes.trim()}`);
   return (
     `${dateLabel(sessionDate(session), 'medium')} · ${session.name || 'Sesión'}` +
     (flags.length ? ` ${flags.join(' · ')}` : '') +
@@ -259,15 +293,41 @@ export function buildContext(params: BuildContextParams): string {
   if (active && active.entries.length) {
     out.push('=== SESIÓN EN CURSO (rutina abierta sin cerrar) ===');
     out.push(
-      `${active.name || 'Sesión'} · ${active.dayIso}` +
-        (active.notes?.trim() ? ` · notas: ${active.notes.trim()}` : ''),
+      `${active.name || 'Sesión'} · ${active.dayIso}`,
     );
     for (const entry of active.entries) {
       const done = entry.sets.filter((set) => set.done).length;
       const total = entry.sets.length;
+      const sharedNote = entry.coachNoteShared === true && entry.notes.trim()
+        ? ` · feedback compartido: ${entry.notes.trim()}`
+        : '';
       out.push(
         `- ${nameOf(entry.exId, entry.name)}: ${done}/${total} hechas` +
-          (done < total ? ` (${total - done} pendientes)` : ''),
+          (done < total ? ` (${total - done} pendientes)` : '') +
+          (entry.basis ? ` · base local: ${entry.basis}` : '') +
+          (entry.cue?.trim() ? ` · consejo de rutina: ${entry.cue.trim()}` : '') +
+          (() => {
+            const pending = entry.sets.filter((set) => !set.done);
+            const target = pending.find((set) => set.suggested) ?? pending[0];
+            const adaptation = entry.adaptation;
+            const recommended = adaptation?.recommended?.sets?.[done];
+            if (!target && !recommended) return '';
+            const weight = recommended
+              ? recommended.weight
+              : target?.weight === '' || !target
+                ? null
+                : Number(target.weight);
+            const reps = recommended?.reps ?? target?.target;
+            const loadText =
+              weight === null || weight === undefined
+                ? ''
+                : `${fmtN(fromKg(toKg(weight, active.unit), settings.units), 1)} ${unitLabel(settings.units)}`;
+            const repsText = typeof reps === 'number' && Number.isFinite(reps) ? `${fmtN(reps)} reps` : '';
+            const recommendation = [loadText, repsText].filter(Boolean).join(' × ');
+            return recommendation
+              ? ` · recomendación local actual: ${recommendation} (${pending.length} series pendientes)`
+              : ` · ${pending.length} series pendientes`;
+          })() + sharedNote,
       );
     }
     out.push('');
@@ -390,7 +450,7 @@ export function buildContext(params: BuildContextParams): string {
     const focus = routine.focus?.trim() ? ` · foco: ${routine.focus.trim().slice(0, 140)}` : '';
     const notes =
       typeof routine.notes === 'string' && routine.notes.trim()
-        ? ` · notas: ${routine.notes.trim().slice(0, 140)}`
+        ? ` · notas de rutina: ${routine.notes.trim().slice(0, 140)}`
         : '';
     out.push(
       `- ${routine.name} [${routine.source ?? 'manual'}]${focus}${notes}` +
@@ -399,10 +459,55 @@ export function buildContext(params: BuildContextParams): string {
   }
   out.push('');
 
+  /* ---------- decisiones adaptativas locales para rutinas relevantes ---------- */
+  out.push('=== DECISIONES LOCALES PARA LA PRÓXIMA SESIÓN ===');
+  const relevantIds = [
+    active?.routineId,
+    schedule[todayIso]?.routineId,
+    ...Array.from({ length: 7 }, (_, index) => schedule[addDays(todayIso, index)]?.routineId),
+  ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+  const relevantRoutines = relevantIds.length
+    ? sortedRoutines.filter((routine) => relevantIds.includes(routine.id)).slice(0, 2)
+    : sortedRoutines.slice(0, 1);
+  if (!relevantRoutines.length) {
+    out.push('Sin rutina guardada relevante para calcular una carga.');
+  } else {
+    for (const routine of relevantRoutines) {
+      out.push(`${routine.name} (mismo motor local que usa la sesión; respeta series/reps de la prescripción):`);
+      for (const item of routine.items.slice(0, 8)) {
+        const exercise = exercises.find((candidate) => candidate.id === item.exId);
+        const decision = buildAdaptiveDecision({
+          sessions,
+          exId: item.exId,
+          prescription: {
+            sets: int(item.sets, 3),
+            repMin: int(item.repMin, goalReps[0]),
+            repMax: int(item.repMax, goalReps[1]),
+            ...(item.weight !== undefined ? { weight: item.weight } : {}),
+          },
+          unit: settings.units,
+          increment: settings.increment,
+          plates: settings.plates,
+          bars: settings.bars,
+          ...adaptiveLoadOptions(exercise, settings, equipment),
+        });
+        const rec = decision.recommendation.sets
+          .map(
+            (set) =>
+              `${set.weight === null ? 'sin peso fijado' : `${fmtN(set.weight, 1)} ${unitLabel(settings.units)}`}×${fmtN(set.reps)}`,
+          )
+          .join(', ');
+        out.push(`- ${nameOf(item.exId)}: ${rec} · ${decision.basis}`);
+      }
+    }
+  }
+  out.push('');
+
   /* ---------- volumen semanal ---------- */
   out.push('=== VOLUMEN POR SEMANA (últimas 8) ===');
+  const weeks = weeklySeries(sessions, 8, todayIso);
   out.push(
-    weeklySeries(sessions, 8, todayIso)
+    weeks
       .map(
         (week) =>
           `${week.label}: ${fmtVol(week.volume)} kg, ${week.sessions} ses,` +
@@ -410,6 +515,16 @@ export function buildContext(params: BuildContextParams): string {
       )
       .join(' | '),
   );
+  if (weeks.length >= 2) {
+    const current = weeks[weeks.length - 1];
+    const previous = weeks[weeks.length - 2];
+    const delta = (value: number): string => `${value > 0 ? '+' : ''}${value}`;
+    out.push(
+      `Cambio observado frente a la semana anterior (semana actual parcial hasta ${todayIso}; sin inferir causas): ` +
+        `${delta(Math.round(current.volume - previous.volume))} kg de volumen, ` +
+        `${delta(current.sets - previous.sets)} series, ${delta(current.sessions - previous.sessions)} sesiones.`,
+    );
+  }
   out.push('');
 
   /* ---------- plan semanal ---------- */
@@ -504,7 +619,37 @@ export function buildContext(params: BuildContextParams): string {
 
   /* ---------- memoria (nuevo en v2) ---------- */
   out.push('=== MEMORIA DEL COACH ===');
-  out.push(String(settings.ai.memory ?? '').trim() || '(sin memoria todavía)');
+  const memory = String(settings.ai.memory ?? '').trim();
+  if (!memory) {
+    out.push('(sin memoria todavía)');
+  } else {
+    const sections = memory.split(/(?=^##\s)/m);
+    const confirmed: string[] = [];
+    const observed: string[] = [];
+    const unclassified: string[] = [];
+    for (const section of sections) {
+      const headingText = section.match(/^##\s+([^\n]+)/)?.[1]?.trim();
+      const heading = headingText?.toLowerCase();
+      const body = headingText ? section.replace(/^##\s+[^\n]+\n?/, '').trim() : section.trim();
+      if (!body) continue;
+      if (heading === 'patrones aprendidos') observed.push(`## ${headingText}\n${body}`);
+      else if (heading && ['perfil', 'preferencias', 'qué le funciona', 'qué falla'].includes(heading))
+        confirmed.push(`## ${headingText}\n${body}`);
+      else unclassified.push(section.trim());
+    }
+    if (confirmed.length) {
+      out.push('Aportes de las secciones editables Perfil/Preferencias/Qué le funciona/Qué falla (procedencia aportada; no extraigas causas adicionales):');
+      out.push(...confirmed);
+    }
+    if (observed.length) {
+      out.push('Patrones observados por el coach (hipótesis que no equivalen a preferencias confirmadas):');
+      out.push(...observed);
+    }
+    if (unclassified.length) {
+      out.push('Texto de memoria personalizado o de formato antiguo (conserva la redacción; procedencia no clasificada):');
+      out.push(...unclassified);
+    }
+  }
 
   if (opts.extra) {
     out.push('');

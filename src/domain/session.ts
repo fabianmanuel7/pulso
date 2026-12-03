@@ -86,7 +86,7 @@ export interface StartOptions {
    * ellas se pide el peso, igual que hacía `T.prefill`
    * (`trainer.js:30`), que nunca preguntaba por un peso «a secas».
    */
-  suggest: (exId: string, reps?: number, sets?: number) => Suggestion;
+  suggest: (exId: string, reps?: number, sets?: number, prescription?: { repMin: number; repMax: number; weight?: number | null }) => Suggestion;
   routine?: { id: string; name?: string; items: readonly RoutineItem[] } | null;
   exIds?: readonly string[];
   plan?: readonly PlanItem[];
@@ -160,19 +160,24 @@ export function newEntry(opts: NewEntryOptions): ActiveEntry {
  * lo trae, se aplica después (`startSession`): manda sobre el historial.
  */
 export function prefill(entry: ActiveEntry, suggestion: Suggestion): ActiveEntry {
-  const sets = entry.sets.map((set) => {
+  const sets = entry.sets.map((set, index) => {
     const next = { ...set };
     if (next.weight === '' || next.weight === null || next.weight === undefined) {
       next.weight = suggestion.weight ? suggestion.weight : '';
       next.suggested = suggestion.weight > 0;
     }
     if (next.reps === '' || next.reps === null || next.reps === undefined) {
-      next.reps = suggestion.reps || entry.repMin;
+      next.reps = suggestion.targetReps?.[index] ?? (suggestion.reps || entry.repMin);
     }
     next.done = !!next.done;
     return next;
   });
-  return { ...entry, sets, basis: suggestion.basis };
+  return {
+    ...entry,
+    sets,
+    basis: suggestion.basis,
+    ...(suggestion.recommendation ? { adaptation: { recommended: suggestion.recommendation } } : {}),
+  };
 }
 
 /**
@@ -186,6 +191,8 @@ interface PlanExtras {
   basis?: string;
   reps?: number;
   notes?: string;
+  targetReps?: number[];
+  recommendation?: NonNullable<PlanItem['recommendation']>;
   superset?: string | null;
   repeatSets?: { weight: number | null; reps: number }[];
   sourceUnit?: Unit;
@@ -241,6 +248,15 @@ function resolvePlan(
       ...(extra.notes ? { notes: extra.notes } : {}),
       ...(extra.basis ? { basis: extra.basis } : {}),
       ...(extra.reps ? { reps: extra.reps } : {}),
+      ...(Array.isArray(item.targetReps) ? { targetReps: [...item.targetReps] } : {}),
+      ...(item.recommendation
+        ? {
+            recommendation: {
+              ...item.recommendation,
+              sets: item.recommendation.sets.map((set) => ({ ...set })),
+            },
+          }
+        : {}),
       ...(extra.superset ? { superset: extra.superset } : {}),
       ...(Array.isArray(extra.repeatSets) ? { repeatSets: extra.repeatSets } : {}),
       ...(extra.sourceUnit === 'kg' || extra.sourceUnit === 'lb'
@@ -263,8 +279,10 @@ function resolvePlan(
 function fromPlanItem(entry: ActiveEntry, item: ResolvedPlanItem, unit: Unit): ActiveEntry {
   const reps = int(item.reps, Math.round((entry.repMin + entry.repMax) / 2));
   const replay = validRepeatSets(item.repeatSets) ? item.repeatSets : null;
-  const sets = replay
-    ? replay.map((set, index) => {
+  const recommended = item.recommendation?.sets;
+  const exactSets = replay ?? recommended ?? null;
+  const sets = exactSets
+    ? exactSets.map((set, index) => {
         const blank = entry.sets[index] ?? entry.sets[entry.sets.length - 1];
         const weight: ActiveSet['weight'] =
           set.weight === null
@@ -275,17 +293,36 @@ function fromPlanItem(entry: ActiveEntry, item: ResolvedPlanItem, unit: Unit): A
         return {
           ...(blank ?? { weight: '', reps: '', done: false, ts: null, rpe: null }),
           weight,
-          reps: int(set.reps, reps),
+          reps: int(item.targetReps?.[index] ?? set.reps, reps),
           done: false,
           ts: null,
           rpe: null,
-          suggested: false,
+          suggested: !replay && set.weight !== null,
         };
       })
     : entry.sets.map((set) => ({ ...set, reps }));
   return {
     ...entry,
     sets,
+    ...(replay
+      ? {
+          adaptation: {
+            recommended: {
+              sets: replay.map((set) => ({
+                weight:
+                  set.weight === null
+                    ? null
+                    : (item.sourceUnit ?? unit) === unit
+                      ? num(set.weight)
+                      : round(fromKg(toKg(set.weight, item.sourceUnit ?? 'kg'), unit), 2),
+                reps: int(set.reps, reps),
+              })),
+            },
+          },
+        }
+      : item.recommendation
+        ? { adaptation: { recommended: item.recommendation } }
+        : {}),
     ...(item.basis
       ? { basis: item.basis }
       : item.weight !== null && item.weight !== undefined
@@ -327,13 +364,23 @@ function validRepeatSets(value: unknown): value is { weight: number | null; reps
 export function startSession(opts: StartOptions): ActiveSession {
   /* `reps` = reps de la prescripción con las que se pide el peso: si no las trae
      el plan, la media del rango (antes `T.prefill`, `trainer.js:30`). */
-  const make = (o: NewEntryOptions, reps?: number): ActiveEntry => {
+  const make = (o: NewEntryOptions, reps?: number, weight?: number | null, adaptive = true): ActiveEntry => {
     const entry = newEntry(o);
     const target = int(reps, Math.round((entry.repMin + entry.repMax) / 2));
-    return prefill(entry, opts.suggest(o.exId, target, entry.sets.length));
+    if (!adaptive) {
+      return prefill(entry, {
+        weight: 0,
+        reps: target,
+        kg: 0,
+        basis: 'prescripción confirmada',
+      });
+    }
+    return prefill(entry, opts.suggest(o.exId, target, entry.sets.length, {
+      repMin: entry.repMin, repMax: entry.repMax, weight,
+    }));
   };
   const withWeight = (entry: ActiveEntry, weight?: number | null): ActiveEntry =>
-    weight !== undefined && weight !== null
+    weight !== undefined && weight !== null && !entry.adaptation
       ? {
           ...entry,
           sets: entry.sets.map((s) => ({ ...s, weight: num(weight), suggested: false })),
@@ -355,7 +402,7 @@ export function startSession(opts: StartOptions): ActiveSession {
           rest: item.rest,
           superset: item.superset,
           library: opts.exercises,
-        }),
+        }, undefined, item.weight),
         item.weight,
       ),
       /* Consejo e indicaciones de rutina separados de la nota personal. */
@@ -390,6 +437,8 @@ export function startSession(opts: StartOptions): ActiveSession {
               library: opts.exercises,
             },
             item.reps,
+            item.weight,
+            item.weight == null && !item.basis && !item.repeatSets && !item.recommendation,
           ),
           item.weight,
         ),
@@ -731,10 +780,19 @@ export function setEntryNotes(
   session: ActiveSession,
   entryIndex: number,
   notes: string,
+  coachNoteShared?: boolean,
 ): ActiveSession {
   return {
     ...session,
-    entries: session.entries.map((en, i) => (i === entryIndex ? { ...en, notes } : en)),
+    entries: session.entries.map((en, i) =>
+      i === entryIndex
+        ? {
+            ...en,
+            notes,
+            coachNoteShared: notes.trim() && coachNoteShared === true ? true : false,
+          }
+        : en,
+    ),
   };
 }
 
@@ -757,7 +815,7 @@ export function setEntryNotes(
  */
 export function entriesFromRoutine(
   routine: { items: readonly RoutineItem[] },
-  suggest: (exId: string, reps: number, sets?: number) => Suggestion,
+  suggest: (exId: string, reps: number, sets?: number, prescription?: { repMin: number; repMax: number; weight?: number | null }) => Suggestion,
   library: readonly Exercise[],
 ): ActiveEntry[] {
   const out: ActiveEntry[] = [];
@@ -769,9 +827,10 @@ export function entriesFromRoutine(
     const reps = Math.round((repMin + repMax) / 2);
     const fixedWeight = item.weight !== null && item.weight !== undefined;
     const weight = fixedWeight ? num(item.weight) : 0;
-    const suggestion: Suggestion = fixedWeight
+    const adaptive: Suggestion = suggest(ex.id, reps, item.sets, { repMin, repMax, weight: item.weight });
+    const suggestion: Suggestion = fixedWeight && !adaptive.recommendation
       ? { weight, reps, kg: weight, basis: 'peso prescrito en la rutina' }
-      : suggest(ex.id, reps, item.sets);
+      : adaptive;
     const entry = prefill(
       newEntry({
         exId: ex.id,
@@ -786,10 +845,10 @@ export function entriesFromRoutine(
     );
     out.push({
       ...entry,
-      sets: entry.sets.map((set) => ({
+      sets: entry.sets.map((set, index) => ({
         ...set,
-        reps,
-        ...(fixedWeight ? { weight, suggested: false } : {}),
+        reps: suggestion.targetReps?.[index] ?? reps,
+        ...(fixedWeight && !suggestion.recommendation ? { weight, suggested: false } : {}),
       })),
       notes: '',
       cue: item.notes ?? '',
@@ -875,7 +934,7 @@ export interface FinishOptions {
  */
 function logEntry(entry: ActiveEntry, rpes: number[]): SessionEntry | null {
   const sets: SetLog[] = [];
-  for (const set of entry.sets) {
+  for (const [setIndex, set] of entry.sets.entries()) {
     if (!set.done) continue;
     const reps = num(set.reps);
     if (!reps) continue;
@@ -885,6 +944,7 @@ function logEntry(entry: ActiveEntry, rpes: number[]): SessionEntry | null {
       weight: empty ? null : num(set.weight),
       reps,
       done: true,
+      setIndex,
       ts: set.ts ?? undefined,
       rpe: set.rpe ? num(set.rpe) : null,
     });
@@ -897,6 +957,18 @@ function logEntry(entry: ActiveEntry, rpes: number[]): SessionEntry | null {
     restSec: entry.restSec ?? undefined,
     cue: entry.cue ?? '',
     ...(entry.notes ? { personalNote: entry.notes } : {}),
+    ...(entry.notes?.trim() && entry.coachNoteShared ? { coachNoteShared: true } : {}),
+    ...(entry.adaptation
+      ? {
+          adaptation: {
+            ...entry.adaptation,
+            recommended: {
+              ...entry.adaptation.recommended,
+              sets: entry.adaptation.recommended.sets.map((set) => ({ ...set })),
+            },
+          },
+        }
+      : {}),
     ...(entry.superset ? { superset: entry.superset } : {}),
     sets,
   };
@@ -933,7 +1005,7 @@ export function finishEntry(
   if (!entry) return null;
   const rpes: number[] = [];
   const log = logEntry(entry, rpes);
-  if (!log) return null;
+  if (!log || !log.sets.length) return null;
 
   const now = opts.now ?? new Date().toISOString();
   const dayIso = opts.dayIso ?? today();

@@ -34,6 +34,10 @@ describe('DEFAULT_SYSTEM', () => {
     expect(DEFAULT_SYSTEM).toContain('justifica brevemente');
     expect(DEFAULT_SYSTEM).toContain('ÚNICAMENTE el JSON');
     expect(DEFAULT_SYSTEM).toContain('no eres un médico');
+    expect(DEFAULT_SYSTEM).toContain('patrones observados en sus sesiones');
+    expect(DEFAULT_SYSTEM).toContain('sin atribuir causas');
+    expect(DEFAULT_SYSTEM).toContain('decisión del planificador local');
+    expect(DEFAULT_SYSTEM).toContain('marcado como compartido');
   });
 
   it('ya no exige la lista EN EXCLUSIVA: prefiere la lista y permite proponer nuevos', () => {
@@ -130,6 +134,13 @@ describe('buildRequest', () => {
     expect(req.system).toContain(DEFAULT_SYSTEM);
     expect(req.system).toContain(MEMORY_INSTRUCTION);
     expect(req.system.endsWith(`\n\nCONTEXTO DEL USUARIO:\n${context}`)).toBe(true);
+  });
+
+  it('pide mantener la carga local y justificar los cambios en sugerencias JSON', () => {
+    const req = buildRequest('suggest', { local: { exercises: [{ weight: 30 }] } });
+    expect(req.prompt).toContain('decisión del planificador local');
+    expect(req.prompt).toContain('explica el dato que lo justifica');
+    expect(req.prompt).toContain('30');
   });
 
   it('sin contexto no se añade la cabecera', () => {

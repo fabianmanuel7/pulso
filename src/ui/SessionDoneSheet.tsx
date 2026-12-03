@@ -22,6 +22,7 @@ import { label as dateLabel } from '@/domain/dates';
 import { resolveExercise } from '@/domain/data';
 import type { Session } from '@/domain/types';
 import { exercises } from '@/state/store';
+import { setSavedAdaptiveFeedback } from '@/state/session';
 
 import { Icon } from './Icon';
 import { Kpi } from './kit';
@@ -59,6 +60,15 @@ export function SessionDoneSheet({
   const { session, records } = summary;
   const delta = deltaText(summary);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [feedbacks, setFeedbacks] = useState<Record<number, 'time' | 'difficulty' | null>>({});
+  const incomplete = session.entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(
+      ({ entry }) =>
+        entry.adaptation?.recommended.sets.length &&
+        entry.sets.length > 0 &&
+        entry.sets.length < entry.adaptation.recommended.sets.length,
+    );
 
   return (
     <Modal
@@ -91,6 +101,46 @@ export function SessionDoneSheet({
           delta={summary.streak > 1 ? `racha de ${summary.streak} días` : 'sesión completada'}
         />
       </div>
+
+      {incomplete.length ? (
+        <div class="card tight mt">
+          <div class="h3">¿Qué hizo que quedaran series pendientes?</div>
+          <div class="tiny muted mt-s">Opcional. Solo se guarda la respuesta para este ejercicio.</div>
+          <div class="col mt-s" style="gap:10px">
+            {incomplete.map(({ entry, index }) => {
+              const name = resolveExercise(exercises.value, entry.exId)?.name ?? entry.name ?? entry.exId;
+              const selected = index in feedbacks ? feedbacks[index]! : entry.adaptation?.feedback ?? null;
+              const choose = (value: 'time' | 'difficulty' | null): void => {
+                setFeedbacks((current) => ({ ...current, [index]: value }));
+                setSavedAdaptiveFeedback(session.id, index, value);
+              };
+              return (
+                <div key={`${entry.exId}-${index}`}>
+                  <div class="tiny mb-s"><strong>{name}</strong></div>
+                  <div class="row wrap" style="gap:6px">
+                    <button
+                      type="button"
+                      class={`btn sm ${selected === 'time' ? 'primary' : 'ghost'}`}
+                      aria-pressed={selected === 'time'}
+                      onClick={() => choose(selected === 'time' ? null : 'time')}
+                    >
+                      Falta de tiempo
+                    </button>
+                    <button
+                      type="button"
+                      class={`btn sm ${selected === 'difficulty' ? 'primary' : 'ghost'}`}
+                      aria-pressed={selected === 'difficulty'}
+                      onClick={() => choose(selected === 'difficulty' ? null : 'difficulty')}
+                    >
+                      Dificultad
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {records.length ? (
         <div class="card tight accent mt">

@@ -32,6 +32,7 @@ import {
   removeEntry,
   removeSet,
   setRestSec,
+  setEntryNotes,
   setSet,
   startSession,
   toggleSet,
@@ -853,6 +854,43 @@ describe('finishSession', () => {
       name: 'Press de banca',
     });
   });
+
+  it('guarda snapshot recomendado, series parciales, feedback opcional y consentimiento solo para esa nota', () => {
+    const base = nuevaSesion({ exIds: [] });
+    const entrada = newEntry({ exId: 'press-banca', library: BIBLIOTECA });
+    const recommendation = {
+      recommended: { sets: [{ weight: 60, reps: 8 }, { weight: 60, reps: 8 }] },
+      feedback: 'difficulty' as const,
+    };
+    const initial = addEntry(base, {
+      ...entrada,
+      adaptation: recommendation,
+      sets: entrada.sets.map((set, i) => (i === 0 ? { ...set, weight: 55, reps: 7 } : set)),
+    });
+    const withSharedNote = setEntryNotes(initial, 0, 'Me costó la última repetición', true);
+    const saved = finishSession(marcar(withSharedNote, 0, 0)!.session, { id: 'adaptive' });
+    expect(saved?.entries[0]).toMatchObject({
+      personalNote: 'Me costó la última repetición',
+      coachNoteShared: true,
+      adaptation: {
+        recommended: { sets: [{ weight: 60, reps: 8 }, { weight: 60, reps: 8 }] },
+        feedback: 'difficulty',
+      },
+      sets: [{ weight: 55, reps: 7, done: true, setIndex: 0 }],
+    });
+    expect(saved?.entries[0]?.adaptation?.recommended.sets).not.toBe(
+      withSharedNote.entries[0]?.adaptation?.recommended.sets,
+    );
+
+    const privateNote = setEntryNotes(initial, 0, 'Molestia privada', false);
+    expect(finishSession(marcar(privateNote, 0, 0)!.session, { id: 'private' })?.entries[0])
+      .toMatchObject({ personalNote: 'Molestia privada' });
+    expect(
+      finishSession(marcar(privateNote, 0, 0)!.session, { id: 'private-2' })?.entries[0]
+        ?.coachNoteShared,
+    ).toBeUndefined();
+  });
+
 });
 
 /* ---------- añadir a una sesión en curso ---------- */

@@ -31,7 +31,8 @@
  */
 import { signal } from '@preact/signals';
 
-import { type Suggestion, suggestWeight } from '@/domain/analytics';
+import { type Suggestion } from '@/domain/analytics';
+import { adaptiveLoadOptions, buildAdaptiveDecision } from '@/domain/adaptive';
 import { today } from '@/domain/dates';
 import { fmtVol } from '@/domain/format';
 import type { UnresolvedName } from '@/domain/match';
@@ -86,6 +87,7 @@ import {
   commitSession,
   currentRestKey,
   discardActive,
+  equipment,
   exercises,
   findRoutine,
   onStateReplaced,
@@ -94,6 +96,7 @@ import {
   settings,
   writeActive,
   writeStored,
+  updateSession,
 } from '@/state/store';
 
 const NOW = (): number => Date.now();
@@ -155,18 +158,34 @@ function startSessionEffects(): void {
 }
 
 /**
- * Sugerencia de progresión con la que arrancan TODAS las sesiones: la unidad sale
- * de los ajustes y `reps` (si la trae la prescripción) se pasa como objetivo, que
- * es como pedía el peso antes (`T.prefill`, `trainer.js:30`). Sin `reps` se
- * comporta como antes: `suggestWeight` elige él.
+ * Sugerencia adaptativa de sesión: usa el snapshot de la prescripción real, el
+ * historial comparable y el inventario/modo conocido del ejercicio.
  */
-const suggestForStart = (exId: string, reps?: number, sets?: number): Suggestion =>
-  suggestWeight(sessions.value, exId, {
+const suggestForStart = (
+  exId: string,
+  reps?: number,
+  sets?: number,
+  prescription?: { repMin: number; repMax: number; weight?: number | null },
+): Suggestion => {
+  const ex = exercises.value.find((item) => item.id === exId);
+  const repMin = prescription?.repMin ?? (reps ? Math.min(reps, ex?.repMin ?? reps) : ex?.repMin ?? 8);
+  const repMax = prescription?.repMax ?? (reps ? Math.max(reps, ex?.repMax ?? reps) : ex?.repMax ?? 12);
+  return buildAdaptiveDecision({
+    sessions: sessions.value,
+    exId,
+    prescription: {
+      sets: sets ?? ex?.sets ?? 3,
+      repMin,
+      repMax,
+      ...(prescription?.weight !== undefined ? { weight: prescription.weight } : {}),
+    },
     unit: settings.value.units,
     ...(settings.value.increment > 0 ? { increment: settings.value.increment } : {}),
-    ...(reps ? { targetReps: reps } : {}),
-    ...(sets ? { targetSets: sets } : {}),
+    plates: settings.value.plates,
+    bars: settings.value.bars,
+    ...adaptiveLoadOptions(ex, settings.value, equipment.value),
   });
+};
 
 /**
  * Empieza una sesión. Si ya hay una en curso devuelve esa: es lo que hacía antes
@@ -299,13 +318,12 @@ export function clearJustAdded(): void {
 }
 
 /** Sugerencia de progresión con las reps que prescribe la rutina o el catálogo. */
-const suggestFor = (exId: string, reps: number, sets?: number): Suggestion =>
-  suggestWeight(sessions.value, exId, {
-    unit: settings.value.units,
-    ...(settings.value.increment > 0 ? { increment: settings.value.increment } : {}),
-    targetReps: reps,
-    ...(sets ? { targetSets: sets } : {}),
-  });
+const suggestFor = (
+  exId: string,
+  reps: number,
+  sets?: number,
+  prescription?: { repMin: number; repMax: number; weight?: number | null },
+): Suggestion => suggestForStart(exId, reps, sets, prescription);
 
 /**
  * Añade ejercicios al FINAL de la sesión (nunca toca los que ya están) y devuelve
@@ -377,8 +395,25 @@ export const removeSet = (index: number, setIndex: number): void =>
   update((s) => removeSetFrom(s, index, setIndex));
 export const setEntryRest = (index: number, sec: number): void =>
   update((s) => setRestSecOn(s, index, sec));
-export const setNotes = (index: number, notes: string): void =>
-  update((s) => setEntryNotes(s, index, notes));
+export const setNotes = (index: number, notes: string, coachNoteShared = false): void =>
+  update((s) => setEntryNotes(s, index, notes, coachNoteShared));
+export function setSavedAdaptiveFeedback(
+  sessionId: string,
+  entryIndex: number,
+  feedback: 'time' | 'difficulty' | null,
+): void {
+  const current = sessions.value.find((session) => session.id === sessionId);
+  const entry = current?.entries[entryIndex];
+  if (!current || !entry?.adaptation) return;
+  const adaptation = { ...entry.adaptation };
+  if (feedback) adaptation.feedback = feedback;
+  else delete adaptation.feedback;
+  const entries = current.entries.map((item, index) =>
+    index === entryIndex ? { ...item, adaptation } : item,
+  );
+  const saved = updateSession(sessionId, { entries });
+  if (saved && lastFinished.value?.id === sessionId) lastFinished.value = saved;
+}
 
 /** Edita peso o reps: escribe la serie y arrastra el valor hacia abajo. */
 export function editSet(

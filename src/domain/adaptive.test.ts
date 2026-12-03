@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+
+import { adaptiveLoadOptions, buildAdaptiveDecision } from './adaptive';
+import type { Exercise, Session, SessionEntry, SetLog } from './types';
+import { fromKg } from './units';
+
+const prescription = { exId: 'press', sets: 4, repMin: 8, repMax: 12 };
+const set = (weight: number | null, reps: number, rpe?: number): SetLog => ({
+  weight, reps, done: true, ts: '2026-09-01T10:00:00.000Z', rpe: rpe ?? null,
+});
+function session(date: string, reps: number[], weight = 20, rpe?: number, target = prescription): Session {
+  const entry: SessionEntry = {
+    exId: 'press',
+    sets: reps.map((count) => set(weight, count, rpe)),
+  };
+  return {
+    id: date, date, startedAt: `${date}T10:00:00.000Z`, unit: 'kg', entries: [entry],
+    plan: [{ exId: target.exId, sets: target.sets, repMin: target.repMin, repMax: target.repMax }],
+  };
+}
+
+function recommended(attempt: Session, weight: number, reps: number, fromWeight?: number): Session {
+  const entry = attempt.entries[0];
+  entry.adaptation = {
+    recommended: {
+      sets: Array.from({ length: 4 }, () => ({ weight, reps })),
+      ...(fromWeight !== undefined ? { fromWeight, jump: true } : { jump: false }),
+    },
+  };
+  return attempt;
+}
+
+const options = (sessions: Session[], extra: Record<string, unknown> = {}) => ({
+  sessions,
+  exId: 'press',
+  prescription,
+  unit: 'kg' as const,
+  ...extra,
+});
+
+function exercise(name: string, equip: string, bw = false): Exercise {
+  return {
+    id: 'press', name, equip, group: 'pecho', type: 'compuesto', sets: 4,
+    repMin: 8, repMax: 12, rest: 120, allowed: true, custom: false, bw,
+    tags: [], tips: '',
+  };
+}
+
+describe('progresión adaptativa', () => {
+  it('resuelve override, barra EZ, mancuerna, máquina y ausencia de inventario igual que la calculadora', () => {
+    const settings = {
+      plates: [{ w: 1.25, unit: 'kg' as const, discs: 4, on: true }],
+      bars: { olimpica: 20, ez: 8, mancuerna: 5 },
+      plateModes: {},
+    };
+    expect(adaptiveLoadOptions(exercise('Press banca con barra EZ', 'barra_ez'), settings, { barra_ez: true }))
+      .toEqual({ mode: 'bar', handleKg: 8 });
+    expect(adaptiveLoadOptions(exercise('Máquina', '', false), {
+      ...settings, plateModes: { press: 'db2' },
+    })).toEqual({ mode: 'db2', handleKg: 5 });
+    expect(adaptiveLoadOptions(exercise('Dominadas', '', true), settings)).toEqual({ mode: 'none' });
+    expect(adaptiveLoadOptions(exercise('Press banca con barra', 'barra_olimpica'), {
+      ...settings, plates: [],
+    })).toEqual({});
+  });
+
+  it('sube tras completar todas las series al máximo y usa un salto montable', () => {
+    const out = buildAdaptiveDecision(options([session('2026-09-01', [12, 12, 12, 12])], {
+      mode: 'bar', bars: { olimpica: 20, ez: 8, mancuerna: 5 },
+      plates: [{ w: 1.25, unit: 'kg', discs: 4, on: true }],
+    }));
+    expect(out.weight).toBe(22.5);
+    expect(out.recommendation.sets).toHaveLength(4);
+    expect(out.basis).toContain('salto montable');
+  });
+
+  it('convierte el salto montable de kg a lb en la carga mostrada', () => {
+    const last = session('2026-09-01', [12, 12, 12, 12], 20);
+    last.unit = 'lb';
+    for (const set of last.entries[0].sets) set.weight = fromKg(20, 'lb');
+    const out = buildAdaptiveDecision(options([last], {
+      unit: 'lb', increment: 5,
+      mode: 'bar', handleKg: 20,
+      plates: [{ w: 1.25, unit: 'kg', discs: 4, on: true }],
+    }));
+    expect(out.weight).toBeCloseTo(fromKg(22.5, 'lb'), 2);
+  });
+
+  it('mantiene la carga y suma una repetición a la última serie peorable', () => {
+    const out = buildAdaptiveDecision(options([session('2026-09-01', [10, 9, 8, 8]) ]));
+    expect(out.weight).toBe(20);
+    expect(out.targetReps).toEqual([10, 9, 8, 9]);
+    expect(out.targetSetIndex).toBe(3);
+  });
+
+  it('conserva el índice real y no evalúa como fallo una sesión parcial', () => {
+    const partial = session('2026-09-01', [9, 8]);
+    partial.entries[0].sets[0].setIndex = 1;
+    partial.entries[0].sets[1].setIndex = 3;
+    const out = buildAdaptiveDecision(options([partial]));
+    expect(out.weight).toBe(20);
+    expect(out.targetReps).toEqual([10, 9, 10, 9]);
+    expect(out.targetSetIndex).toBe(3);
+  });
+
+  it('baja un escalón montable tras dos fallos con esfuerzo alto a la misma carga', () => {
+    const out = buildAdaptiveDecision(options([
+      session('2026-09-02', [7, 7, 7, 7], 22.5, 9),
+      session('2026-09-01', [7, 7, 7, 7], 22.5, 9),
+    ], {
+      mode: 'bar', bars: { olimpica: 20, ez: 8, mancuerna: 5 },
+      plates: [{ w: 1.25, unit: 'kg', discs: 4, on: true }],
+    }));
+    expect(out.weight).toBe(20);
+    expect(out.basis).toContain('Baja a 20 kg');
+  });
+
+  it('permite 25 → 27,5 tras el tope y vuelve a 25 después de dos fallos; menor RPE frena la bajada', () => {
+    const plates = [
+      { w: 1.25, unit: 'kg' as const, discs: 12, on: true },
+      { w: 2.5, unit: 'kg' as const, discs: 12, on: true },
+    ];
+    const bars = { olimpica: 20, ez: 8, mancuerna: 5 };
+    const subir = buildAdaptiveDecision(options([session('2026-09-01', [12, 12, 12, 12], 25)], { mode: 'bar', bars, plates }));
+    expect(subir.weight).toBe(27.5);
+    const fallos = [
+      session('2026-09-03', [7, 7, 7, 7], 27.5, 9),
+      session('2026-09-02', [7, 7, 7, 7], 27.5, 9),
+      session('2026-09-01', [12, 12, 12, 12], 25),
+    ];
+    const bajar = buildAdaptiveDecision(options(fallos, { mode: 'bar', bars, plates }));
+    expect(bajar.weight).toBe(25);
+    const easier = buildAdaptiveDecision(options([
+      session('2026-09-03', [7, 7, 7, 7], 27.5, 7),
+      session('2026-09-02', [7, 7, 7, 7], 27.5, 9),
+    ], { mode: 'bar', bars, plates }));
+    expect(easier.weight).toBe(27.5);
+  });
+
+  it('recuerda dos fallos del salto 25→27,5 y consolida 25; reintenta con RPE menor o dos topes en origen', () => {
+    const failedLatest = recommended(session('2026-09-04', [7, 7, 7, 7], 27.5, 9), 27.5, 10, 25);
+    const failedPrior = recommended(session('2026-09-03', [7, 7, 7, 7], 27.5, 9), 27.5, 10, 25);
+    const source = recommended(session('2026-09-02', [12, 12, 12, 12], 25, 9), 25, 10);
+    const consolidate = buildAdaptiveDecision(options([failedLatest, failedPrior, source]));
+    expect(consolidate.weight).toBe(25);
+    expect(consolidate.basis).toContain('Consolida 25 kg');
+    expect(consolidate.recommendation.jump).toBeUndefined();
+
+    const oneTop = recommended(session('2026-09-05', [12, 12, 12, 12], 25), 25, 12);
+    const stillConsolidating = buildAdaptiveDecision(options([oneTop, failedLatest, failedPrior, source]));
+    expect(stillConsolidating.weight).toBe(25);
+    expect(stillConsolidating.basis).toContain('2 sesiones al tope');
+
+    const twoTop = recommended(session('2026-09-06', [12, 12, 12, 12], 25), 25, 12);
+    const retry = buildAdaptiveDecision(options([twoTop, oneTop, failedLatest, failedPrior, source]));
+    expect(retry.weight).toBe(27.5);
+
+    const improved = recommended(session('2026-09-05', [12, 12, 12, 12], 25, 7), 25, 12);
+    const retryWithLowerRpe = buildAdaptiveDecision(options([improved, failedLatest, failedPrior, source]));
+    expect(retryWithLowerRpe.weight).toBe(27.5);
+  });
+
+  it('un 4x10 exitoso en 27,5 cierra el ciclo de fallos previos y no vuelve a 25', () => {
+    const failedLatest = recommended(session('2026-09-04', [7, 7, 7, 7], 27.5, 9), 27.5, 10, 25);
+    const failedPrior = recommended(session('2026-09-03', [7, 7, 7, 7], 27.5, 9), 27.5, 10, 25);
+    const success = recommended(session('2026-09-05', [10, 10, 10, 10], 27.5, 7), 27.5, 10, 25);
+    const out = buildAdaptiveDecision(options([success, failedLatest, failedPrior]));
+    expect(out.weight).toBe(27.5);
+    expect(out.basis).not.toContain('Consolida');
+  });
+
+  it('no inventa esfuerzo cuando falta RPE ni combina fallos de cargas distintas', () => {
+    const noRpe = buildAdaptiveDecision(options([
+      session('2026-09-02', [7, 7, 7, 7]), session('2026-09-01', [7, 7, 7, 7]),
+    ]));
+    expect(noRpe.weight).toBe(20);
+    const changedWeight = buildAdaptiveDecision(options([
+      session('2026-09-02', [7, 7, 7, 7], 20, 9), session('2026-09-01', [7, 7, 7, 7], 22.5, 9),
+    ]));
+    expect(changedWeight.weight).toBe(20);
+    expect(changedWeight.basis).not.toContain('Baja a');
+  });
+
+  it('el feedback de tiempo evita contar un intento parcial; dificultad explícita sí cuenta', () => {
+    const timed = session('2026-09-02', [7, 7], 22.5, 9);
+    timed.entries[0].adaptation = { recommended: { sets: [] }, feedback: 'time' };
+    const noFailure = buildAdaptiveDecision(options([
+      timed, session('2026-09-01', [7, 7, 7, 7], 22.5, 9),
+    ]));
+    expect(noFailure.weight).toBe(22.5);
+    expect(noFailure.basis).toContain('falta de tiempo');
+
+    const difficult1 = session('2026-09-02', [7, 7, 7, 7], 22.5);
+    difficult1.entries[0].adaptation = { recommended: { sets: [] }, feedback: 'difficulty' };
+    const difficult2 = session('2026-09-01', [7, 7, 7, 7], 22.5);
+    difficult2.entries[0].adaptation = { recommended: { sets: [] }, feedback: 'difficulty' };
+    const lower = buildAdaptiveDecision(options([difficult1, difficult2]));
+    expect(lower.weight).toBe(20);
+    expect(lower.basis).toContain('reportaste dificultad');
+    expect(lower.basis).not.toContain('RPE');
+  });
+
+  it('usa histórico sin snapshot como referencia legacy sin contarlo como fallo', () => {
+    const out = buildAdaptiveDecision(options([
+      session('2026-09-02', [12, 12, 12, 12], 40, undefined, { ...prescription, repMax: 15 }),
+    ]));
+    expect(out.weight).toBe(42.5);
+    expect(out.basis).toContain('histórico sin snapshot comparable');
+  });
+});

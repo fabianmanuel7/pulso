@@ -4,7 +4,7 @@ Contexto para trabajar en esta app. Si el hilo se alarga o se pierde el contexto
 primero**: aquí está lo vital (stack, comandos, arquitectura, convenciones y las decisiones que no
 se deben "arreglar" sin querer).
 
-> Última actualización: 26-nov-2026 · navegación móvil, planificación con vista previa y guías visuales en rutinas.
+> Última actualización: 3-dic-2026 · progresión adaptativa, memoria del coach y consentimiento de notas.
 
 ---
 
@@ -153,11 +153,17 @@ router (`src/app/router.ts`) guarda `{tab, sub}` en un signal y escucha `hashcha
 ### Sesión activa
 
 `sessions` guarda lo terminado; `active` la sesión en curso (entradas con `sets` → `weight/reps/done`,
-más `basis`, `cue`, `notes`, `restSec` y supersets). Al empezar se prellena con `suggestWeight()`
-(progresión por conjunto de series: solo sube si se completan las series prescritas con las reps
-objetivo y sin RPE alto; si no, mantiene la carga. Considera pesos variables y usa una carga observada;
-la explicación `basis` cuenta series/reps/esfuerzo y respeta los pesos fijados por la rutina).
-**Sin historial el peso queda vacío**, no 0. Al terminar se guardan solo las
+más `basis`, `cue`, `notes`, `restSec` y supersets). Al empezar, `buildAdaptiveDecision()` compara
+el snapshot real de la prescripción con sesiones comparables. Propone reps concretas por serie dentro
+del rango; solo sube cuando todas las series llegan al máximo con una carga uniforme y esfuerzo no alto.
+Si los discos activos y el modo se conocen, el salto usa `solvePlates()` y el modo que comparte la
+calculadora; en máquinas, peso corporal o inventario desconocido usa el incremento habitual. Baja tras
+dos intentos completos bajo el mínimo a la misma carga y con RPE alto o dificultad reportada. Registra
+el origen de cada salto; tras dos fallos del mismo salto consolida la carga anterior. Reintenta al bajar
+el RPE a iguales carga/reps o después de dos sesiones completas al tope en el origen. El feedback de
+falta de tiempo no cuenta como intento completo. Históricos sin snapshot conservan el respaldo de
+`suggestWeight()` sin convertirse en fallos adaptativos. **Sin historial ni carga prescrita el peso
+queda vacío**, no 0. La decisión se guarda en `ActiveEntry.adaptation` y no modifica la rutina. Al terminar se guardan solo las
 series marcadas, se calcula el RPE medio y el día queda `done` en el calendario.
 
 - **Editar una serie se propaga hacia abajo** (`propagateSet`): el peso/reps de la serie N se copia a
@@ -191,7 +197,9 @@ series marcadas, se calcula el RPE medio y el día queda `done` en el calendario
   en el historial aunque el ejercicio ya no esté en la biblioteca.
 - **Consejo y nota personal**: la prescripción guarda el texto en `RoutineItem.notes` y lo copia a
   `ActiveEntry.cue`. `ActiveEntry.notes` es la nota personal y termina en `SessionEntry.personalNote`,
-  fuera del contexto del coach. Al repetir se usa el consejo del ejercicio o la copia del plan guardada
+  fuera del contexto del coach salvo que `coachNoteShared` sea `true` para esa nota concreta. Las notas
+  de sesión generales no se envían; las notas y consejos de rutina sí pueden enviarse porque describen
+  la prescripción. Al repetir se usa el consejo del ejercicio o la copia del plan guardada
   en la sesión. `normalizeActiveSession()` recupera el consejo antiguo cuando puede identificarlo y
   conserva como nota el texto ambiguo. Los interruptores `showExerciseCue` y `showExerciseRest` solo
   controlan qué se muestra en la tarjeta. El menú `⋯` del modo súper simple permite consultar el
@@ -263,6 +271,16 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
   Los omitidos explican si están vetados, falta material, chocan atributos o no existen. Solo los
   nombres inexistentes se pueden ofrecer para crear; vetados y no disponibles nunca se duplican.
 - **`applyWeek` descarta los días anteriores a hoy** (`skipped`); las fechas se comparan como ISO local.
+- **Progresión adaptativa local**: `domain/adaptive.ts` decide carga y reps por serie con la prescripción
+  y sesiones comparables; `adaptiveLoadOptions()` comparte la resolución de modo de la calculadora y usa
+  `solvePlates()` cuando hay inventario activo. Los saltos fallidos conservan su carga de origen; tras
+  dos intentos completos fallidos consolidan allí y esperan menor RPE con reps iguales o dos sesiones
+  completas al tope antes de reintentar. El feedback de falta de tiempo no se interpreta como fallo.
+  El snapshot en `ActiveEntry.adaptation` explica la recomendación frente al resultado y no cambia la rutina.
+  Contexto y prompts separan aportes explícitos editables de `settings.ai.memory` de
+  patrones observados, preservan texto personalizado y no atribuyen causas sin evidencia. Incluyen
+  tendencias numéricas semanales y feedback personal solo con `coachNoteShared === true`; el coach recibe
+  las notas/cues de prescripción, no las notas personales por defecto.
 - **Vista previa antes de aplicar**: la propuesta enseña el impacto por fechas y días antes de escribir
   el calendario. Solo «Aplicar al calendario» confirma los cambios; pedir otra propuesta o descartarla
   no altera el plan guardado. Local e IA usan la semana del cursor y se omiten fechas de respuesta que
@@ -328,3 +346,5 @@ cache-first congelaría versiones). Mismo SW para las notificaciones de descanso
 | 26-nov-2026 | Navegación inferior móvil con cinco accesos fijos y un modal compartido para Coach y Ajustes; se conserva el estado por ruta y el acceso a perfiles.                                                                                                                                                                                                                 | Los destinos principales caben en pantalla y Coach/Ajustes siguen disponibles sin perder los enlaces directos.                                                                   |
 | 26-nov-2026 | El cierre de sesión prioriza series, duración y récords con detalle plegable; las guías visuales se reutilizan desde el editor de rutinas. La planificación semanal muestra el impacto por fecha antes de aplicarse.                                                                                                                                                 | Confirmar lo guardado de un vistazo y revisar ejercicios y cambios del calendario antes de actuar.                                                                               |
 | 26-nov-2026 | Hoy y Calendario distinguen descanso con restauración del plan; Calendario usa filas compactas con un detalle compartido y edita ejercicios mediante borrador por fecha. Repetir recupera las series exactas y Progreso puede abrir una demostración temporal.                                                                                                       | Evitar que saltar o editar un día borre la planificación, y facilitar la revisión y repetición sin alterar datos reales.                                                         |
+| 2-dic-2026  | Coach: contexto con decisiones del motor adaptativo y contraste de recomendación/resultado, tendencias semanales sin causas inventadas, memoria rotulada por procedencia y notas personales solo con consentimiento explícito.                                                                                                   | Mantener consistencia entre la progresión local y lo que sugiere Gemini, distinguiendo preferencias aportadas de patrones observados y protegiendo feedback privado.          |
+| 3-dic-2026  | Motor de progresión local con reps por serie, resolución compartida del modo de discos, ciclos de salto fallido/reintento y feedback explícito de tiempo/dificultad.                                                                                                                       | Ajustar carga y reps al rendimiento comparable, conservar inventario montable y no reescribir la rutina.                                                          |
