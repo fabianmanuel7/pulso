@@ -11,6 +11,8 @@ import { PLATES_DEFAULT } from '@/domain/defaults';
 import type { Session } from '@/domain/types';
 
 const mem = new Map<string, string>();
+const savedKeys: string[] = [];
+let failingStorageKey: string | null = null;
 
 vi.mock('@/ui/toast', () => ({
   toast: vi.fn(() => ({ close: () => {} })),
@@ -19,7 +21,9 @@ vi.mock('@/ui/toast', () => ({
 vi.stubGlobal('localStorage', {
   getItem: (key: string): string | null => (mem.has(key) ? (mem.get(key) as string) : null),
   setItem: (key: string, value: string): void => {
+    if (key === failingStorageKey) throw new DOMException('Cuota excedida', 'QuotaExceededError');
     mem.set(key, String(value));
+    savedKeys.push(key);
   },
   removeItem: (key: string): void => {
     mem.delete(key);
@@ -45,6 +49,8 @@ const DEFAULT = {
 };
 
 function resetWorld(): void {
+  failingStorageKey = null;
+  savedKeys.length = 0;
   mem.clear();
   profiles.replaceProfiles([DEFAULT]);
   profiles.setActiveProfileId(profiles.DEFAULT_PROFILE_ID);
@@ -208,4 +214,45 @@ describe('backup conjunto', () => {
     expect(profiles.profiles.value.map((p) => p.id)).toEqual([profiles.DEFAULT_PROFILE_ID]);
     expect(mem.has(profiles.stateKeyFor(ana.id))).toBe(false);
   });
+
+  it.each([profiles.stateKeyFor('perfil-nuevo'), profiles.ACTIVE_PROFILE_KEY, profiles.PROFILES_KEY])(
+    'si falla %s tras el primer guardado, conserva los datos y el índice originales',
+    (failedKey) => {
+      const original = store.createProfile('No borrar');
+      expect(original).not.toBeNull();
+      store.patchSettings({ ai: { ...store.settings.value.ai, apiKey: 'mi-key' } });
+      const previous = new Map(mem);
+      const previousIndex = profiles.profiles.value;
+      const previousActive = profiles.activeProfileId.value;
+      const previousSignals = store.settings.value;
+      const state = store.defaultState();
+      const incoming = {
+        kind: 'pulso-profiles', version: 1, exportedAt: '', active: 'perfil-nuevo',
+        profiles: [
+          { profile: DEFAULT, state: { ...state, settings: { ...state.settings, name: 'X'.repeat(300) } } },
+          { profile: { ...DEFAULT, id: 'perfil-nuevo', name: 'Nuevo' },
+            state: { ...state, settings: { ...state.settings, name: 'Nuevo', ai: { ...state.settings.ai, apiKey: 'importada' } } } },
+        ],
+      };
+      // Para la caída del índice, hacemos que sea una expansión, no el primer
+      // cambio que se aplica para liberar espacio.
+      incoming.profiles[1].profile.name = 'Nuevo '.repeat(30).trim();
+      savedKeys.length = 0;
+      failingStorageKey = failedKey;
+      expect(() => store.importProfilesBackup(incoming)).toThrow('No se pudieron guardar');
+      expect(savedKeys).toContain(profiles.stateKeyFor(DEFAULT.id));
+      expect(mem).toEqual(previous);
+      expect(profiles.profiles.value).toBe(previousIndex);
+      expect(profiles.activeProfileId.value).toBe(previousActive);
+      expect(store.settings.value).toBe(previousSignals);
+      expect(store.readState().settings.ai.apiKey).toBe('mi-key');
+
+      failingStorageKey = null;
+      expect(store.importProfilesBackup(incoming)).toBe(2);
+      expect(mem.has(profiles.stateKeyFor(original!.id))).toBe(false);
+      expect(profiles.activeProfileId.value).toBe('perfil-nuevo');
+      expect(store.settings.value.name).toBe('Nuevo');
+      expect(store.settings.value.ai.apiKey).toBe('importada');
+    },
+  );
 });

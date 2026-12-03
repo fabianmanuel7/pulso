@@ -200,6 +200,25 @@ describe('progresión adaptativa', () => {
     expect(lower.basis).not.toContain('RPE');
   });
 
+  it('no pide más reps ni más peso cuando faltaron series por dificultad', () => {
+    const latest = recommended(session('2026-09-02', [7, 7], 22.5), 22.5, 10);
+    latest.entries[0].sets[1].setIndex = 2;
+    latest.entries[0].adaptation!.feedback = 'difficulty';
+    const prior = recommended(session('2026-09-01', [7, 7], 22.5), 22.5, 10);
+    prior.entries[0].adaptation!.feedback = 'difficulty';
+    const out = buildAdaptiveDecision(options([latest, prior]));
+    expect(out.weight).toBe(22.5);
+    expect(out.targetReps).toEqual([7, 10, 7, 10]);
+    expect(out.targetSetIndex).toBeUndefined();
+    expect(out.basis).toContain('reportaste dificultad');
+  });
+
+  it('no sube el peso tras un tope con dificultad explícita, aunque falte el RPE', () => {
+    const latest = recommended(session('2026-09-01', [12, 12, 12, 12], 20), 20, 12);
+    latest.entries[0].adaptation!.feedback = 'difficulty';
+    expect(buildAdaptiveDecision(options([latest])).weight).toBe(20);
+  });
+
   it('usa histórico sin snapshot como referencia legacy sin contarlo como fallo', () => {
     const out = buildAdaptiveDecision(options([
       session('2026-09-02', [12, 12, 12, 12], 40, undefined, { ...prescription, repMax: 15 }),

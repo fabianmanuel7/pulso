@@ -22,7 +22,7 @@ import { fmtClock, fmtMmss, fmtN, fmtVol, inputNum } from '@/domain/format';
 import { num } from '@/domain/num';
 import { suggestPlateMode } from '@/domain/plates';
 import { restView } from '@/domain/rest';
-import { entryVolume, MAX_SETS, progress as sessionProgress } from '@/domain/session';
+import { entryVolume, MAX_SETS, progress as sessionProgress, validSetReps } from '@/domain/session';
 import { supersetGroups } from '@/domain/supersets';
 import { go } from '@/app/router';
 import type { SupersetGroup } from '@/domain/supersets';
@@ -335,6 +335,8 @@ function SetRow(props: {
   pending?: boolean;
 }) {
   const { entry, entryIndex: i, setIndex: j, unit, locked, simple } = props;
+  const [missingReps, setMissingReps] = useState(false);
+  const repsField = useRef<HTMLInputElement>(null);
   const set = entry.sets[j];
   if (!set) return null;
   const showRpe = settingsSignal.value.showRpe;
@@ -362,12 +364,15 @@ function SetRow(props: {
         class="input num"
         type="number"
         inputmode="numeric"
-        min="0"
+        min="1"
+        ref={repsField}
+        aria-invalid={missingReps && !validSetReps(set.reps) ? true : undefined}
         placeholder={set.target ? String(set.target) : 'reps'}
         value={inputNum(set.reps)}
         onChange={(event: Event) => {
           const value = readValue(event);
           editSet(i, j, 'reps', value === '' ? '' : num(value));
+          if (validSetReps(num(value))) setMissingReps(false);
         }}
         aria-label={`repeticiones serie ${j + 1}`}
       />
@@ -391,9 +396,18 @@ function SetRow(props: {
       <button
         type="button"
         class={`set-check${set.done ? ' on' : ''}`}
-        aria-pressed={set.done}
+        aria-pressed={set.done && validSetReps(set.reps)}
+        aria-label={`Marcar serie ${j + 1} como completada`}
         title="Marcar serie completada"
-        onClick={() => toggleSetAt(i, j)}
+        onClick={() => {
+          if (!set.done && !validSetReps(set.reps)) {
+            setMissingReps(true);
+            repsField.current?.focus();
+            return;
+          }
+          setMissingReps(false);
+          toggleSetAt(i, j);
+        }}
       >
         <Icon name="check" />
       </button>
@@ -402,13 +416,19 @@ function SetRow(props: {
           type="button"
           class="icon-btn"
           title="Eliminar serie"
-          onClick={() => removeSet(i, j)}
+          aria-label={`Eliminar serie ${j + 1}`}
+          onClick={() => {
+            if (window.confirm(`¿Eliminar la serie ${j + 1}?`)) removeSet(i, j);
+          }}
         >
           <Icon name="x" />
         </button>
       ) : (
-        <span />
+        <span class="set-row-empty-action" />
       )}
+      {missingReps && !validSetReps(set.reps) ? (
+        <span class="set-reps-error tiny warn" role="alert">Escribe al menos una repetición para marcar la serie.</span>
+      ) : null}
     </div>
   );
 }
@@ -510,8 +530,8 @@ function EntryCard(props: {
   const box = useRef<HTMLDivElement>(null);
   const highlight = props.highlight === true;
   const ex = exercises.value.find((e) => e.id === en.exId);
-  const doneSets = en.sets.filter((s) => s.done).length;
-  const firstPendingSet = en.sets.findIndex((set) => !set.done);
+  const doneSets = en.sets.filter((s) => s.done && validSetReps(s.reps)).length;
+  const firstPendingSet = en.sets.findIndex((set) => !set.done || !validSetReps(set.reps));
   const volume = entryVolume(en, unit);
   const showRpe = settingsSignal.value.showRpe;
   const prefs = settingsSignal.value;
@@ -1009,7 +1029,7 @@ function EntryList(props: {
   const entries = props.session.entries;
   const autoFocus = Math.max(
     0,
-    entries.findIndex((entry) => entry.sets.some((set) => !set.done)),
+    entries.findIndex((entry) => entry.sets.some((set) => !set.done || !validSetReps(set.reps))),
   );
   const expandedIndex = expanded === null ? autoFocus : expanded;
   const groups = supersetGroups(entries);
@@ -1198,7 +1218,7 @@ export function SessionCard() {
       toast(`Sesión guardada · ${fmtVol(volumeOf(result.session))} kg`, { kind: 'ok' });
     } else if (result.reason === 'empty') {
       setMessage({
-        text: 'No marcaste ninguna serie: la sesión no se guardó.',
+        text: 'Marca al menos una serie con repeticiones para guardar la sesión.',
         tone: 'warn',
       });
     } else {

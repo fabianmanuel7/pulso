@@ -1823,9 +1823,13 @@ function SecDatos() {
                   ) {
                     return;
                   }
-                  const imported = importProfilesBackup(raw);
-                  setMsg(`Importados ${imported} perfiles. Recargando…`);
-                  setTimeout(() => location.reload(), 600);
+                  try {
+                    const imported = importProfilesBackup(raw);
+                    setMsg(`Importados ${imported} perfiles. Recargando…`);
+                    setTimeout(() => location.reload(), 600);
+                  } catch (err) {
+                    setMsg(err instanceof Error ? err.message : 'No se pudieron importar los perfiles.');
+                  }
                   return;
                 }
                 if (!looksLikeState(raw)) {

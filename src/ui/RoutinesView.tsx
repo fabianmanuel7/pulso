@@ -82,7 +82,8 @@ import {
   validScheduleIso,
   weightOrNull,
 } from './routines-helpers';
-import type { AutoProposal, RoutineEditDraft, RoutineSuggestion } from './routines-helpers';
+import type { AutoProposal, RoutineSuggestion } from './routines-helpers';
+import { editorKey, routineDrafts, type EditorFields, type EditorTarget } from './routine-drafts';
 import { toast } from './toast';
 
 import '../styles/routines.css';
@@ -505,25 +506,32 @@ function ScheduleModal({
  * estado local y se persisten AL GUARDAR, con `addRoutine`/`updateRoutine` — lo
  * mismo que hacía el modal  en su botón «Guardar rutina».
  */
-function RoutineEditor({
-  routineId,
-  draft,
-  onDone,
-}: {
-  routineId: string | null;
-  draft: RoutineEditDraft | null;
+function RoutineEditor({ profileId, target, onDone }: {
+  profileId: string;
+  target: EditorTarget;
   onDone: (notice: Notice | null) => void;
 }) {
-  const routine = findRoutine(routineId);
+  const draft = target.kind === 'day' ? target.draft : null;
+  const routine = findRoutine(target.kind === 'routine' ? target.id : null);
   const library = exercises.value;
   const unit = settings.value.units;
 
-  const [name, setName] = useState(draft?.name ?? (routine ? routine.name : ''));
-  const [focus, setFocus] = useState(draft?.focus ?? (typeof routine?.focus === 'string' ? routine.focus : ''));
-  const [notes, setNotes] = useState(typeof routine?.notes === 'string' ? routine.notes : '');
-  const [items, setItems] = useState<RoutineItem[]>(
-    draft ? draft.items.map((item) => ({ ...item })) : routine ? routine.items.map((item) => ({ ...item })) : [],
-  );
+  const [fields, setFields] = useState<EditorFields>(() => routineDrafts.read(profileId, target) ?? {
+    name: draft?.name ?? routine?.name ?? '',
+    focus: draft?.focus ?? (typeof routine?.focus === 'string' ? routine.focus : ''),
+    notes: typeof routine?.notes === 'string' ? routine.notes : '',
+    items: (draft?.items ?? routine?.items ?? []).map((item) => ({ ...item })),
+  });
+  const { name, focus, notes, items } = fields;
+  const updateDraft = (next: Partial<EditorFields>): void => {
+    const merged = { ...(routineDrafts.read(profileId, target) ?? fields), ...next };
+    routineDrafts.write(profileId, target, merged);
+    setFields(merged);
+  };
+  const setName = (value: string) => updateDraft({ name: value });
+  const setFocus = (value: string) => updateDraft({ focus: value });
+  const setNotes = (value: string) => updateDraft({ notes: value });
+  const setItems = (value: RoutineItem[]) => updateDraft({ items: value });
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
@@ -621,8 +629,8 @@ function RoutineEditor({
       onDone({ kind: 'ok', text: `Plan del ${dateLabel(draft.iso, 'medium')} actualizado` });
       return;
     }
-    if (routine) {
-      const updated = updateRoutine(routine.id, patchData);
+    if (target.kind === 'routine') {
+      const updated = updateRoutine(target.id, patchData);
       if (!updated) {
         setError('Esta rutina ya no existe (¿la eliminaste en otra pestaña?).');
         return;
@@ -786,6 +794,7 @@ function RoutineEditor({
           label="Nombre"
           hint="Cómo se llamará en la lista y en el calendario"
           placeholder="Ej. Torso A"
+          live
           value={name}
           onChange={setName}
         />
@@ -794,6 +803,7 @@ function RoutineEditor({
           label="Enfoque"
           hint="Grupos o intención de la rutina"
           placeholder="Pecho · hombro"
+          live
           value={focus}
           help="rutinas.focus"
           onChange={setFocus}
@@ -905,15 +915,20 @@ function RoutineEditor({
 }
 
 /** La pestaña Rutinas: listado + generar (local o con IA) + agendar + editor. */
-export function RoutinesView() {
+export function RoutinesView({ profileId }: { profileId: string }) {
   const list = routines.value;
   const library = exercises.value;
   const equip = equipment.value;
   const unit = settings.value.units;
 
-  /* `undefined` = listado · `null` = rutina nueva · string = editar esa rutina */
-  const [editId, setEditId] = useState<string | null | undefined>(undefined);
-  const [editDraft, setEditDraft] = useState<RoutineEditDraft | null>(null);
+  const [editor, setEditor] = useState(() => routineDrafts.current(profileId));
+  function openEditor(target: EditorTarget): void {
+    routineDrafts.select(profileId, target);
+    setEditor(target);
+  }
+  function setEditId(id: string | null): void {
+    openEditor(id === null ? { kind: 'new' } : { kind: 'routine', id });
+  }
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   /* espera del coach: segundos, aviso de lentitud y Cancelar */
@@ -934,21 +949,21 @@ export function RoutinesView() {
 
   /* El calendario entrega un borrador aislado para editar ese día. */
   useEffect(() => {
-    const draft = takeRoutineEditDraft();
-    if (draft) setEditDraft(draft);
-  }, []);
+    const draft = takeRoutineEditDraft(profileId);
+    if (draft) openEditor({ kind: 'day', draft });
+  }, [profileId]);
 
   const byId = new Map(library.map((ex) => [ex.id, ex] as const));
 
-  if (editId !== undefined || editDraft !== null) {
+  if (editor) {
     return (
       <RoutineEditor
-        key={editDraft ? `dia:${editDraft.iso}` : editId ?? 'nueva'}
-        routineId={editId ?? null}
-        draft={editDraft}
+        key={editorKey(editor)}
+        profileId={profileId}
+        target={editor}
         onDone={(next) => {
-          setEditId(undefined);
-          setEditDraft(null);
+          routineDrafts.close(profileId, editor);
+          setEditor(null);
           setNotice(next);
         }}
       />

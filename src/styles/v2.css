@@ -325,7 +325,7 @@
 }
 .simple-ex-card .simple-set-head,
 .simple-ex-card .simple-set-row {
-  grid-template-columns: 0.72fr 1fr 1fr 44px;
+  grid-template-columns: 0.72fr 1fr 1fr 48px;
   gap: 6px;
 }
 .simple-ex-card .simple-set-head {
@@ -366,8 +366,8 @@
 }
 .simple-ex-card .simple-set-row .set-check {
   position: relative;
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   border: 0;
   background: transparent;
   color: var(--muted-2);
@@ -390,7 +390,7 @@
   border: 3px solid var(--accent);
   border-radius: 50%;
 }
-.simple-ex-card .simple-set-row > span:last-child {
+.simple-ex-card .simple-set-row > .set-row-empty-action {
   display: none;
 }
 .simple-ex-card .prog-mini {

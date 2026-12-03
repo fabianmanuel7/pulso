@@ -4,7 +4,7 @@ App de entrenamiento personal hecha con **Vite + TypeScript + Preact**. Todos lo
 tu dispositivo (`localStorage`). El coach con IA es opcional y usa **tu propia API key de Gemini**,
 y **todo funciona sin key** (el planificador local cubre sugerencias y plan semanal).
 
-**Web**: <https://fabiancito777.github.io/pulso/> (publicada por Actions desde `main`).
+**Web**: <https://fabianmanuel7.github.io/pulso/> (publicada por Actions desde `main`).
 
 > Las convenciones, la arquitectura y el flujo de entrega están en [AGENTS.md](AGENTS.md).
 
@@ -142,7 +142,8 @@ pantalla completa y funciona offline).
 - Biblioteca de rutinas propias (crear, editar, duplicar, borrar, agendar, empezar).
 - Las rutinas guardadas aparecen primero; **Nueva rutina** abre opciones para empezar desde cero,
   usar una plantilla local o pedir una propuesta al coach.
-- Editor con series, rango de repeticiones y descanso por ejercicio.
+- Editor con series, rango de repeticiones y descanso por ejercicio. Si cambias de pestaña, al volver
+  encuentras el borrador en memoria. Guarda la rutina antes de recargar o cerrar Pulso.
 - Al editar desde Calendario, el editor trabaja sobre un borrador de ese día. **Guardar plan del día** escribe
   los cambios solo en esa fecha; cancelar descarta el borrador y no crea una rutina ni modifica una compartida.
 - **7 plantillas** (Full body A/B, empuje, tirón, pierna, torso completo y pierna + core) que se
@@ -152,7 +153,8 @@ pantalla completa y funciona offline).
 ### Plan (calendario)
 
 - Vista semanal en siete filas compactas; al seleccionar un día se abre el mismo detalle que en la vista mensual.
-  Incluye estados (planificado / hecho / descanso / saltado) y navegación entre semanas.
+  Incluye estados (planificado / hecho / descanso / saltado) y navegación entre semanas. Toca una sesión
+  registrada para abrir su detalle sin salir de Calendario.
 - Asignar cualquier rutina a un día, o guardar un plan de ejercicios concreto para ese día.
 - **Descanso** conserva el plan previo para restaurarlo. **Limpiar** elimina rutina, ejercicios del plan, tipo,
   título, estado, foco y copia de restauración, pero mantiene las sesiones registradas. **Editar ejercicios del día**
@@ -223,9 +225,10 @@ pantalla completa y funciona offline).
 - **Se instala como app** (Añadir a pantalla de inicio / icono de instalar del navegador) y abre a pantalla
   completa, sin barra del navegador. Desde _Ajustes → Datos → Instalar como aplicación_ hay un botón que usa el
   diálogo nativo si está disponible y, si no (p. ej. Safari en iOS), explica los pasos.
-- **Funciona sin conexión**: el _service worker_ (`public/sw.js`) cachea el shell (HTML, CSS, JS e iconos) la primera
-  vez y luego sirve **network-first con respaldo en caché**, así que online siempre entra la versión nueva y
-  offline abre igual. Los datos ya eran locales, así que todo queda disponible.
+- **Funciona sin conexión** después de una primera visita en línea: el build incluye en el _service worker_
+  (`public/sw.js`) la lista y los hashes del HTML, CSS, JS e iconos. Si falta algún archivo de una
+  actualización, conserva la versión anterior hasta que la nueva se descargue y verifique.
+  Las imágenes de las guías se guardan al abrirlas, no en la primera visita; la IA y la sincronización requieren red.
 - Las notificaciones de fin de descanso siguen funcionando con la app en segundo plano o el móvil bloqueado
   (requiere servirla por `http/https` y, en iOS, tenerla instalada).
 

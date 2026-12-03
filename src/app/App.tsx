@@ -4,7 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-import { go, route, startRouter, TABS, type Tab } from '@/app/router';
+import { closeMoreMenu, go, moreMenuOpen, openMoreMenu, route, selectMoreDestination, startRouter, TABS, type Tab } from '@/app/router';
 import { totals } from '@/domain/analytics';
 import { TEMPLATES } from '@/domain/data';
 import { today } from '@/domain/dates';
@@ -20,7 +20,7 @@ import {
   startLoop,
 } from '@/state/session';
 import { startSyncAuto } from '@/state/sync';
-import { activeProfile, profileInitial } from '@/state/profiles';
+import { activeProfile, activeProfileId, profileInitial } from '@/state/profiles';
 import { demoMode, meta, routines, sessions, settings, storageAvailable } from '@/state/store';
 import { CalendarView } from '@/ui/CalendarView';
 import { CoachView } from '@/ui/CoachView';
@@ -153,10 +153,7 @@ function MoreModal({ current, onClose }: { current: string; onClose: () => void 
             type="button"
             class={`list-item tappable${t.key === current ? ' on accent' : ''}`}
             aria-current={t.key === current ? 'page' : undefined}
-            onClick={() => {
-              onClose();
-              go(t.key);
-            }}
+            onClick={() => selectMoreDestination(t.key)}
           >
             <Icon name={t.icon} />
             <span class="li-main"><span class="li-title">{t.label}</span></span>
@@ -215,7 +212,7 @@ function CurrentView({ tab }: { tab: Tab }) {
          historial) en su propio componente */
       return <ProgressView />;
     case 'rutinas':
-      return <RoutinesView />;
+      return <RoutinesView key={activeProfileId.value} profileId={activeProfileId.value} />;
     case 'calendario':
       return <CalendarView />;
     case 'coach':
@@ -242,7 +239,6 @@ export function App() {
   );
 
   useEffect(() => applyTheme(s.theme, s.accent), [s.theme, s.accent]);
-  useEffect(() => setMoreOpen(false), [route.value.tab, route.value.sub]);
 
   /* Onboarding de primera vez (spec `onboarding.md`, hueco 1): 350 ms después de
      arrancar y solo si sigue sin verse. No se abre
@@ -250,7 +246,7 @@ export function App() {
      cierre lo detecta la signal `meta` (el modal la escribe al cerrarse). */
   const [boarding, setBoarding] = useState(false);
   const [profilesOpen, setProfilesOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const moreOpen = moreMenuOpen.value;
   const profile = activeProfile.value;
   useEffect(() => {
     if (meta.value.onboarded === true || demoMode.value) return;
@@ -370,11 +366,11 @@ export function App() {
         <BottomNav
           current={current.key}
           moreOpen={moreOpen}
-          onMore={() => setMoreOpen(true)}
+          onMore={openMoreMenu}
         />
       ) : null}
 
-      {moreOpen ? <MoreModal current={current.key} onClose={() => setMoreOpen(false)} /> : null}
+      {moreOpen ? <MoreModal current={current.key} onClose={closeMoreMenu} /> : null}
 
       <FinishedSheet />
 

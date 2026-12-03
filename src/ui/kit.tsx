@@ -115,7 +115,8 @@ export function TextRow({
   value,
   placeholder,
   onChange,
-}: RowProps & { value: string; placeholder?: string; onChange: (next: string) => void }) {
+  live = false,
+}: RowProps & { value: string; placeholder?: string; onChange: (next: string) => void; live?: boolean }) {
   const field = (
     <label class="field">
       <span class="label">{label}</span>
@@ -123,7 +124,8 @@ export function TextRow({
         class="input"
         value={value}
         placeholder={placeholder ?? ''}
-        onChange={(e) => onChange(e.currentTarget.value)}
+        onInput={live ? (e) => onChange(e.currentTarget.value) : undefined}
+        onChange={live ? undefined : (e) => onChange(e.currentTarget.value)}
       />
       {hint ? <span class="sub">{hint}</span> : null}
     </label>

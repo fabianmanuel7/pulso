@@ -70,6 +70,9 @@ import {
 } from '@/state/store';
 import type { ScheduleDay } from '@/state/store';
 
+import { SessionDetailModal } from './SessionDetailModal';
+import { activeProfileId } from '@/state/profiles';
+
 import '../styles/calendar.css';
 import {
   DAY_STATUSES,
@@ -165,7 +168,7 @@ function editDayExercises(
     focus: typeof focusRaw === 'string' ? focusRaw : '',
     source: typeof sourceRaw === 'string' ? sourceRaw : 'ia',
     items,
-  });
+  }, activeProfileId.value);
   go('rutinas');
 }
 
@@ -239,10 +242,10 @@ function RoutineSelect({ iso, day }: { iso: string; day: ScheduleDay | undefined
   );
 }
 
-/** Fila con la sesión registrada de ese día (si la hay) → Progreso. */
-function SessionRow({ session }: { session: Session }) {
+/** Fila con la sesión registrada de ese día: abre ese registro sin dejar Calendario. */
+function SessionRow({ session, onOpen }: { session: Session; onOpen: () => void }) {
   return (
-    <button type="button" class="cal-session" onClick={() => go('progreso')}>
+    <button type="button" class="cal-session" onClick={onOpen}>
       <Icon name="check-circle" />
       <span class="grow ellipsis">{session.name || 'Sesión registrada'}</span>
       <span class="num tiny">
@@ -421,6 +424,7 @@ function MonthCell({
 
 /** Detalle de un día: estados, rutina con sus ejercicios, sesiones y acciones. */
 function DayDetail({ iso, onClose }: { iso: string; onClose: () => void }) {
+  const [openedSession, setOpenedSession] = useState<{ id: string; profileId: string } | null>(null);
   const day = schedule.value[iso];
   const daySessions = sessionsOn(iso);
   const state = dayState(day, daySessions.length);
@@ -532,13 +536,16 @@ function DayDetail({ iso, onClose }: { iso: string; onClose: () => void }) {
           <div class="label">Sesiones registradas</div>
           <div class="col cal-sessions">
             {daySessions.map((s) => (
-              <SessionRow key={s.id} session={s} />
+              <SessionRow key={s.id} session={s} onOpen={() => setOpenedSession({ id: s.id, profileId: activeProfileId.value })} />
             ))}
           </div>
         </div>
       ) : null}
 
       <DayActions iso={iso} state={state} day={day} />
+      {openedSession?.profileId === activeProfileId.value && daySessions.some((session) => session.id === openedSession.id) ? (
+        <SessionDetailModal id={openedSession.id} onClose={() => setOpenedSession(null)} />
+      ) : null}
     </aside>
   );
 }

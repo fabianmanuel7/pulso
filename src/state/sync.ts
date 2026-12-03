@@ -30,12 +30,9 @@ import {
   MAX_PROFILES,
   activeProfileId,
   profiles,
-  readSharedApiKey,
-  replaceProfiles,
-  writeSharedApiKey,
   type Profile,
 } from './profiles';
-import { active, onStateWritten, readProfileState, refresh, writeProfileState } from './store';
+import { active, commitProfileBatch, onStateWritten, readProfileState, refresh } from './store';
 import { armSession } from './session';
 import {
   deriveSyncKey,
@@ -267,20 +264,16 @@ interface ApplyInput {
 /**
  * Escribe el resultado de la fusión.
  *
- * `stamp: false` en cada escritura: el estado trae las marcas de los dos
- * dispositivos y re-sellarlas aquí lo haría ganar todos los conflictos futuros.
- * La API key compartida se restaura al final porque los estados que vienen del
- * otro lado llegan redactados y `writeProfileState` la sincroniza desde ellos.
+ * No se re-sellan las marcas de los dispositivos ni se toca la API key local.
+ * Al fallar el guardado, la excepción impide subir una copia incompleta.
  */
 function applyMerge({ union, writes }: ApplyInput): void {
-  const sharedKey = readSharedApiKey();
-  replaceProfiles(union);
-  for (const entry of writes) writeProfileState(entry.id, entry.state, { stamp: false });
-  /* los estados que vienen del otro lado llegan sin la key (es un secreto local),
-     y escribirlos la borra del almacén compartido. Se restaura ANTES de `refresh`
-     porque `refresh` es quien inyecta la key en los ajustes en memoria: al revés,
-     la UI se quedaría un rato sin key. */
-  writeSharedApiKey(sharedKey);
+  const current = profiles.value;
+  commitProfileBatch({
+    ...(union.length > current.length ? { index: union } : {}),
+    writes,
+    stamp: false,
+  });
   refresh();
   /* la pestaña no se recarga (perdería la sesión en curso): `refresh` ya ha
      recargado los signals del perfil activo */
@@ -367,6 +360,12 @@ export async function syncNow(prefer?: SyncPrefer, depth = 0): Promise<SyncOutco
     const remoteById = new Map(decrypted.profiles.map((entry) => [entry.id, entry]));
     const local = collectProfiles();
     const localIds = new Set(local.map((entry) => entry.id));
+    const remoteOnly = decrypted.profiles.filter(({ id }) => !localIds.has(id));
+    if (localIds.size + remoteOnly.length > MAX_PROFILES) {
+      throw new Error(
+        `Al combinar las copias se supera el límite de ${MAX_PROFILES} perfiles. Se conservaron ambas copias sin cambios.`,
+      );
+    }
 
     const writes: { id: string; state: AppState }[] = [];
     const union: Profile[] = [...profiles.value];
@@ -393,11 +392,8 @@ export async function syncNow(prefer?: SyncPrefer, depth = 0): Promise<SyncOutco
       if (canonical(state) !== canonical(mine)) writes.push({ id: entry.id, state });
     }
 
-    /* perfiles que solo están en el otro lado (hasta el tope de la app: uno que no
-       entre en el índice dejaría su estado escrito y huérfano en disco) */
-    for (const other of decrypted.profiles) {
-      if (localIds.has(other.id)) continue;
-      if (union.length >= MAX_PROFILES) break;
+    /* El límite ya se verificó antes de fusionar: no se descartan perfiles. */
+    for (const other of remoteOnly) {
       const now = new Date().toISOString();
       const profile: Profile = {
         id: other.id,

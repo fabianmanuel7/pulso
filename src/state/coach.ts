@@ -396,6 +396,8 @@ export function resolveCoachItems(
         ? { superset: normalized.superset }
         : {}),
     };
+    // Solo el planificador local puede conservar un objetivo por debajo del
+    // rango tras registrar dificultad. El rango de la rutina no cambia.
     const targetReps = opts.preserveAdaptive && Array.isArray(raw.targetReps) && raw.targetReps.length === normalized.prescription.sets
       ? raw.targetReps.map((value) => Number(value))
       : [];
@@ -404,7 +406,7 @@ export function resolveCoachItems(
       targetReps.every(
         (reps) =>
           Number.isFinite(reps) &&
-          Math.round(reps) >= normalized.prescription.repMin &&
+          Math.round(reps) >= 1 &&
           Math.round(reps) <= normalized.prescription.repMax,
       )
     ) {
@@ -420,7 +422,7 @@ export function resolveCoachItems(
           const weight = rawWeight === null ? null : Number(rawWeight);
           if (
             !Number.isFinite(reps) ||
-            Math.round(reps) < normalized.prescription.repMin ||
+            Math.round(reps) < 1 ||
             Math.round(reps) > normalized.prescription.repMax ||
             (weight !== null && (!Number.isFinite(weight) || weight < 0 || weight > WEIGHT_MAX))
           ) {

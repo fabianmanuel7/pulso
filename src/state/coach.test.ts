@@ -15,6 +15,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildAdaptiveDecision } from '@/domain/adaptive';
 import { findExerciseByName, isAvailable } from '@/domain/data';
 import { addDays, startOfWeek, today } from '@/domain/dates';
 import type { UnresolvedName } from '@/domain/match';
@@ -804,6 +805,38 @@ describe('applySuggestionAsRoutine', () => {
       });
       expect(finished.session.entries[0]?.sets[0]).toMatchObject({ setIndex: 0, weight: 27.5, reps: 10 });
     }
+  });
+
+  it('arranca el plan local con las reps alcanzables sin modificar el rango de la rutina', () => {
+    const exId = pressId();
+    const state = store.readState();
+    state.sessions = [
+      {
+        ...SESION,
+        plan: [{ exId, sets: 4, repMin: 8, repMax: 12 }],
+        entries: [{
+          exId,
+          sets: [0, 1].map((setIndex) => ({ done: true, setIndex, weight: 22.5, reps: 7 })),
+          adaptation: {
+            feedback: 'difficulty',
+            recommended: { sets: Array.from({ length: 4 }, () => ({ weight: 22.5, reps: 10 })) },
+          },
+        }],
+      },
+    ];
+    store.writeState(state);
+    store.refresh();
+    const out = buildAdaptiveDecision({
+      sessions: store.sessions.value, exId, unit: 'kg', prescription: { sets: 4, repMin: 8, repMax: 12 },
+    });
+    const proposal = { exId, sets: 4, repMin: 8, repMax: 12, ...out };
+    const { items } = coach.resolveCoachItems([proposal], { preserveAdaptive: true });
+    expect(coach.resolveCoachItems([proposal]).items[0]?.recommendation).toBeUndefined();
+    expect(items[0]).toMatchObject({ repMin: 8, repMax: 12, targetReps: [7, 7, 10, 10] });
+    const started = sessionState.startFromPlan(items, { name: 'Plan local con dificultad' });
+    expect(started.entries[0]?.sets.map(({ weight, reps }) => ({ weight, reps }))).toEqual(
+      [7, 7, 10, 10].map((reps) => ({ weight: 22.5, reps })),
+    );
   });
 
   it('resolveCoachItems conserva el origen de peso de la propuesta local', () => {

@@ -251,6 +251,22 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
     });
     if (latest.entry.adaptation?.feedback === 'time') {
       basis = `Mantén ${current > 0 ? `${fmtN(current)} ${unitLabel(opts.unit)}` : 'la carga actual'}: reportaste falta de tiempo, así que esta sesión no cuenta como intento completo.`;
+    } else if (latest.entry.adaptation?.feedback === 'difficulty' && latestSets.length < count) {
+      // No se premia una sesión incompleta por dificultad subiendo reps. Cada
+      // serie hecha puede volver al nivel que sí se alcanzó, incluso bajo el
+      // mínimo de la rutina; las pendientes no reciben un objetivo mayor.
+      for (let index = 0; index < count; index++) {
+        const priorTarget = int(activeRecommendation?.sets[index]?.reps, min);
+        targets[index] = Math.max(1, Math.min(max, priorTarget || min));
+      }
+      for (const set of latestSets) {
+        const index = set.setIndex ?? latest.entry.sets.indexOf(set);
+        const reps = int(set.reps, 0);
+        if (Number.isInteger(index) && index >= 0 && index < count && reps > 0) {
+          targets[index] = Math.min(targets[index] ?? min, reps);
+        }
+      }
+      basis = `No subas la exigencia: reportaste dificultad y completaste ${latestSets.length}/${count} series. Repite un objetivo alcanzable sin aumentar el peso.`;
     } else if (repeatedJumpFailure && current > 0 && actualLoad(latest) !== null &&
       Math.abs((actualLoad(latest) ?? 0) - repeatedJumpFailure.targetKg) < 0.01) {
       weight = round(fromKg(repeatedJumpFailure.fromKg, opts.unit), 2);
@@ -275,7 +291,7 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
       basis = weight < current
         ? `Baja a ${fmtN(weight)} ${unitLabel(opts.unit)}: en 2 sesiones con ${fmtN(current)} ${unitLabel(opts.unit)} quedaste bajo ${min} reps y ${reason}.`
         : `Mantén ${fmtN(current)} ${unitLabel(opts.unit)}: no hay un escalón inferior montable; en 2 sesiones quedaste bajo ${min} reps y ${reason}.`;
-    } else if (allAtTop && current > 0 && !highEffort(latest)) {
+    } else if (allAtTop && current > 0 && !effortReported(latest)) {
       const jump = nextLoadKg(currentKg, opts, incrementKg);
       if (jump !== null) {
         weight = round(fromKg(jump, opts.unit), 2);

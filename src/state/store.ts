@@ -8,7 +8,7 @@
  * escribir (`normalizePlates`), así que ninguna ruta puede dejar el inventario a
  * medias.
  */
-import { computed, signal } from '@preact/signals';
+import { batch, computed, signal } from '@preact/signals';
 
 import { AI_MODELS, TEMPLATES } from '@/domain/data';
 import { defaultEquipment, seedExercises, type EquipmentMap } from '@/domain/data';
@@ -33,7 +33,7 @@ import type {
 } from '@/domain/types';
 import { toast } from '@/ui/toast';
 
-import { MAX_PROFILES, activeProfile, activeProfileId, addProfileRecord, corruptPrefixFor, dataKeysFor, profiles, readSharedApiKey, removeProfileRecord, replaceProfiles, restKeyFor, seedKeyFor, setActiveProfileId, setupKeyFor, stateKeyFor, updateProfileRecord, writeSharedApiKey, type Profile } from './profiles';
+import { ACTIVE_PROFILE_KEY, AI_KEY_KEY, MAX_PROFILES, PROFILES_KEY, activeProfile, activeProfileId, addProfileRecord, corruptPrefixFor, dataKeysFor, normalizeProfileList, profiles, readSharedApiKey, removeProfileRecord, restKeyFor, seedKeyFor, setActiveProfileId, setupKeyFor, stateKeyFor, updateProfileRecord, writeSharedApiKey, type Profile } from './profiles';
 
 export const STATE_KEY = 'pulso.state';
 /**
@@ -254,6 +254,26 @@ function previousState(key: string, raw: string | null): AppState | null {
   }
 }
 
+function prepareState(key: string, state: AppState, oldRaw: string | null, stamp: boolean) {
+  const clean = pruneLegacyStock({
+    ...state,
+    sessions: asSessions(state.sessions).filter((session) => session.demo !== true),
+  });
+  const previous = stamp ? previousState(key, oldRaw) : null;
+  const next = stamp ? stampChanges(previous && pruneLegacyStock(previous), clean) : clean;
+  return { raw: JSON.stringify(forStorage(next)), state: next };
+}
+
+function notifyStateWritten(profileId: string): void {
+  for (const fn of stateWrittenHooks) {
+    try {
+      fn(profileId);
+    } catch (err) {
+      console.warn('[pulso] fallo en un aviso de escritura', err);
+    }
+  }
+}
+
 /**
  * Persiste el estado de un perfil concreto y sincroniza la key compartida.
  *
@@ -272,25 +292,11 @@ export function writeProfileState(
   if (!storageAvailable) return false;
   const key = stateKeyFor(profileId);
   try {
-    const previousRaw = localStorage.getItem(key);
-    const previous = previousState(key, previousRaw);
-    const clean = pruneLegacyStock({
-      ...state,
-      sessions: asSessions(state.sessions).filter((session) => session.demo !== true),
-    });
-    const next =
-      opts.stamp === false ? clean : stampChanges(previous && pruneLegacyStock(previous), clean);
-    const raw = JSON.stringify(forStorage(next));
-    localStorage.setItem(key, raw);
-    lastWritten.set(key, { raw, state: next });
-    writeSharedApiKey(next.settings?.ai?.apiKey ?? '');
-    for (const fn of stateWrittenHooks) {
-      try {
-        fn(profileId);
-      } catch (err) {
-        console.warn('[pulso] fallo en un aviso de escritura', err);
-      }
-    }
+    const next = prepareState(key, state, localStorage.getItem(key), opts.stamp !== false);
+    localStorage.setItem(key, next.raw);
+    lastWritten.set(key, next);
+    writeSharedApiKey(next.state.settings?.ai?.apiKey ?? '');
+    notifyStateWritten(profileId);
     return true;
   } catch (err) {
     console.warn('[pulso] no se pudo guardar el estado', err);
@@ -302,6 +308,109 @@ export function writeProfileState(
       });
     }
     return false;
+  }
+}
+
+interface ProfileBatch {
+  writes: readonly { id: string; state: AppState }[];
+  index?: readonly Profile[];
+  activeId?: string;
+  seededIds?: readonly string[];
+  sharedApiKey?: string;
+  stamp?: boolean;
+}
+
+/**
+ * Conserva los bytes anteriores hasta que termina una importación o fusión.
+ * localStorage es atómico por clave, no por lote. Si falla alguna escritura,
+ * se revierten solo las ya hechas, sin publicar signals ni avisos intermedios.
+ */
+export function commitProfileBatch({
+  writes,
+  index,
+  activeId,
+  seededIds = [],
+  sharedApiKey,
+  stamp = true,
+}: ProfileBatch): void {
+  if (!storageAvailable) throw new Error('El almacenamiento local no está disponible.');
+  const cleanIndex = index === undefined ? undefined : normalizeProfileList(index);
+  const retained = cleanIndex ?? profiles.value;
+  if (
+    !retained.length ||
+    (index && retained.length !== index.length) ||
+    (activeId !== undefined && !retained.some((profile) => profile.id === activeId)) ||
+    writes.some(({ id }) => !retained.some((profile) => profile.id === id))
+  ) {
+    throw new Error('La lista de perfiles no es válida. No se cambió ninguna copia.');
+  }
+
+  type Change = { key: string; before: string | null; after: string | null };
+  const changes: Change[] = [];
+  const plan = (key: string, after: string | null, before = localStorage.getItem(key)): void => {
+    if (before !== after) changes.push({ key, before, after });
+  };
+  const states = writes.map(({ id, state }) => {
+    const key = stateKeyFor(id);
+    const before = localStorage.getItem(key);
+    const next = prepareState(key, state, before, stamp);
+    plan(key, next.raw, before);
+    return { id, key, before, next };
+  });
+  for (const id of seededIds) {
+    plan(seedKeyFor(id), JSON.stringify(PERSONAL_ROUTINES.map((routine) => routine.id)));
+    plan(setupKeyFor(id), JSON.stringify([SETUP_ID]));
+  }
+  if (sharedApiKey !== undefined) plan(AI_KEY_KEY, sharedApiKey || null);
+  if (activeId !== undefined) plan(ACTIVE_PROFILE_KEY, activeId);
+  if (cleanIndex) plan(PROFILES_KEY, JSON.stringify(cleanIndex));
+
+  const write = (key: string, raw: string | null): void => {
+    if (raw === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, raw);
+  };
+  // Primero liberamos espacio. En orden inverso restaurarlo no exige más
+  // cuota que la ya empleada antes del intento, incluso si había varios perfiles.
+  const quotaDelta = ({ key, before, after }: Change): number =>
+    (after === null ? 0 : key.length + after.length) -
+    (before === null ? 0 : key.length + before.length);
+  const ordered = [
+    ...changes.filter((change) => quotaDelta(change) < 0),
+    ...changes.filter((change) => quotaDelta(change) >= 0),
+  ];
+  const applied: Change[] = [];
+  try {
+    for (const change of ordered) {
+      write(change.key, change.after);
+      applied.push(change);
+    }
+  } catch (err) {
+    let rollbackFailed = false;
+    for (const change of applied.reverse()) {
+      try {
+        write(change.key, change.before);
+      } catch (restoreErr) {
+        rollbackFailed = true;
+        console.warn('[pulso] no se pudo restablecer una clave tras fallar el lote', restoreErr);
+      }
+    }
+    throw new Error(
+      rollbackFailed
+        ? 'Falló el almacenamiento local y no se pudo restaurar todo el estado anterior. No se confirmó la operación.'
+        : 'No se pudieron guardar los cambios en este dispositivo. Comprueba el espacio disponible; no se confirmó la operación.',
+      { cause: err },
+    );
+  }
+
+  for (const { key, next } of states) {
+    lastWritten.set(key, next);
+  }
+  batch(() => {
+    if (cleanIndex) profiles.value = cleanIndex;
+    if (activeId !== undefined) activeProfileId.value = activeId;
+  });
+  for (const { id, before, next } of states) {
+    if (before !== next.raw) notifyStateWritten(id);
   }
 }
 
@@ -1286,8 +1395,11 @@ export function exportAllProfiles(opts: ExportOptions = {}): ProfilesBackup {
  */
 export function importProfilesBackup(raw: unknown): number {
   if (!isProfilesBackup(raw)) throw new Error('El archivo no es un backup de perfiles');
+  if (raw.profiles.length > MAX_PROFILES) {
+    throw new Error(`La copia supera el límite de ${MAX_PROFILES} perfiles. No se ha importado nada.`);
+  }
   const entries: { profile: Profile; state: AppState }[] = [];
-  for (const entry of raw.profiles.slice(0, MAX_PROFILES)) {
+  for (const entry of raw.profiles) {
     if (!isPlainObject(entry)) continue;
     const profile = entry.profile;
     const state = entry.state;
@@ -1301,7 +1413,7 @@ export function importProfilesBackup(raw: unknown): number {
     if (!looksLikeState(state)) continue;
     entries.push({
       profile: {
-        id: profile.id,
+        id: profile.id.trim(),
         name: profile.name.trim() || 'Perfil',
         color: typeof profile.color === 'string' ? profile.color : '#c8ff2e',
         createdAt:
@@ -1312,14 +1424,24 @@ export function importProfilesBackup(raw: unknown): number {
       state,
     });
   }
-  if (!entries.length) throw new Error('El backup no trae perfiles válidos');
+  if (entries.length !== raw.profiles.length) {
+    throw new Error('La copia incluye perfiles inválidos. No se ha importado nada.');
+  }
   const shared =
     entries
       .map((entry) => entry.state.settings?.ai?.apiKey ?? '')
       .find((key) => key.trim().length > 0) ?? readSharedApiKey();
   const previousIds = profiles.value.map((profile) => profile.id);
-  for (const { profile, state } of entries) {
-    const next: AppState = {
+  const active = entries.some((entry) => entry.profile.id === raw.active)
+    ? raw.active
+    : (entries[0]?.profile.id ?? activeProfileId.value);
+  const now = new Date().toISOString();
+  const index = entries.map(({ profile }) =>
+    profile.id === active ? { ...profile, lastUsedAt: now } : profile,
+  );
+  const writes = entries.map(({ profile, state }) => ({
+    id: profile.id,
+    state: {
       ...state,
       settings: {
         ...withDefaults(state.settings, DEFAULT_SETTINGS),
@@ -1329,21 +1451,18 @@ export function importProfilesBackup(raw: unknown): number {
       equipment: normalizeEquipment(state.equipment),
       version: STATE_VERSION,
       meta: { ...(isPlainObject(state.meta) ? state.meta : {}), onboarded: true },
-    };
-    writeProfileState(profile.id, next);
-    markProfileSeeded(profile.id);
-  }
-  replaceProfiles(entries.map((entry) => entry.profile));
+    },
+  }));
+  commitProfileBatch({
+    writes, index, activeId: active, seededIds: index.map(({ id }) => id), sharedApiKey: shared,
+  });
   /* el backup «de todos» reemplaza la lista: los perfiles que ya no están se
      borran también del almacenamiento para no dejar datos huérfanos ocupando cuota */
   const importedIds = new Set(entries.map((entry) => entry.profile.id));
   for (const id of previousIds) {
     if (!importedIds.has(id)) removeStoredProfile(id);
   }
-  const active = entries.some((entry) => entry.profile.id === raw.active)
-    ? raw.active
-    : (entries[0]?.profile.id ?? activeProfileId.value);
-  setActiveProfileId(active);
+  refresh();
   return entries.length;
 }
 

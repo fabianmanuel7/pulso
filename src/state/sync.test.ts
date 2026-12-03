@@ -15,10 +15,14 @@ import type { Session } from '@/domain/types';
 vi.mock('@/ui/toast', () => ({ toast: vi.fn(() => ({ close: () => {} })) }));
 
 const mem = new Map<string, string>();
+const savedKeys: string[] = [];
+let failingStorageKey: string | null = null;
 vi.stubGlobal('localStorage', {
   getItem: (key: string): string | null => (mem.has(key) ? (mem.get(key) as string) : null),
   setItem: (key: string, value: string): void => {
+    if (key === failingStorageKey) throw new DOMException('Cuota excedida', 'QuotaExceededError');
     mem.set(key, String(value));
+    savedKeys.push(key);
   },
   removeItem: (key: string): void => {
     mem.delete(key);
@@ -69,7 +73,7 @@ vi.stubGlobal('fetch', fakeFetch);
 
 const store = await import('./store');
 const sync = await import('./sync');
-const { replaceProfiles } = await import('./profiles');
+const { PROFILES_KEY, profiles, replaceProfiles, stateKeyFor } = await import('./profiles');
 
 const URL_FAKE = 'http://localhost:8787';
 
@@ -93,6 +97,7 @@ function useDevice(content: Map<string, string>): void {
 }
 
 const snapshot = (): Map<string, string> => new Map(mem);
+const profile = (id: string) => ({ id, name: id, color: '#c8ff2e', createdAt: '', lastUsedAt: '' });
 
 function deviceWith(sessions: Session[], settings = DEFAULT_SETTINGS): Map<string, string> {
   useDevice(new Map());
@@ -109,6 +114,8 @@ async function link(): Promise<string> {
 }
 
 beforeEach(() => {
+  failingStorageKey = null;
+  savedKeys.length = 0;
   blobs.clear();
   revSeq = 0;
   mem.clear();
@@ -116,6 +123,77 @@ beforeEach(() => {
   store.writeState(store.defaultState());
   store.refresh();
   replaceProfiles([{ id: 'default', name: 'Principal', color: '#c8ff2e', createdAt: '', lastUsedAt: '' }]);
+});
+
+describe('protege las dos copias al fusionar', () => {
+  it.each([stateKeyFor('ana'), PROFILES_KEY])(
+    'revierte una escritura anterior y no sube nada si falla %s',
+    async (failedKey) => {
+      deviceWith([session('remota', '2026-09-10')]);
+      replaceProfiles([profile('default'), profile('ana')]);
+      store.writeProfileState('ana', {
+        ...store.defaultState(),
+        sessions: [session('ana-remota', '2026-09-11')],
+      });
+      const code = await link();
+      const cloud = new Map(blobs);
+      const prevUploads = revSeq;
+
+      deviceWith([]);
+      replaceProfiles([profile('default')]);
+      const before = snapshot();
+      const beforeProfiles = profiles.value;
+      failingStorageKey = failedKey;
+      savedKeys.length = 0;
+      const out = await sync.joinSyncLink(URL_FAKE, code);
+
+      expect(out.kind).toBe('error');
+      if (out.kind === 'error') expect(out.message).toContain('guardar');
+      expect(savedKeys).toContain(stateKeyFor('default'));
+      expect(mem.get(stateKeyFor('default'))).toBe(before.get(stateKeyFor('default')));
+      expect(mem.has(stateKeyFor('ana'))).toBe(false);
+      expect(mem.get(PROFILES_KEY)).toBe(before.get(PROFILES_KEY));
+      expect(profiles.value).toBe(beforeProfiles);
+      expect(revSeq).toBe(prevUploads);
+      expect(blobs).toEqual(cloud);
+
+      failingStorageKey = null;
+      expect((await sync.syncNow()).kind).toBe('ok');
+      expect(store.readState().sessions?.map(({ id }) => id)).toEqual(['remota']);
+      expect(store.readProfileState('ana').sessions?.map(({ id }) => id)).toEqual(['ana-remota']);
+    },
+  );
+
+  it('detiene la fusión si no caben todos los perfiles y conserva el perfil remoto', async () => {
+    replaceProfiles([profile('default'), profile('solo-remoto')]);
+    store.writeProfileState('solo-remoto', {
+      ...store.defaultState(),
+      sessions: [session('entreno-no-descartable', '2026-09-11')],
+    });
+    const code = await link();
+    const cloud = new Map(blobs);
+    const prevUploads = revSeq;
+
+    deviceWith([]);
+    replaceProfiles(['default', 'b', 'c', 'd', 'e', 'f'].map(profile));
+    const local = snapshot();
+    const beforeProfiles = profiles.value;
+    const out = await sync.joinSyncLink(URL_FAKE, code);
+
+    expect(out.kind).toBe('error');
+    if (out.kind === 'error') expect(out.message).toContain('6 perfiles');
+    expect(profiles.value).toBe(beforeProfiles);
+    expect(mem.get(PROFILES_KEY)).toBe(local.get(PROFILES_KEY));
+    expect(mem.get(stateKeyFor('default'))).toBe(local.get(stateKeyFor('default')));
+    expect(mem.has(stateKeyFor('solo-remoto'))).toBe(false);
+    expect(revSeq).toBe(prevUploads);
+    expect(blobs).toEqual(cloud);
+
+    replaceProfiles(['default', 'b', 'c', 'd', 'e'].map(profile));
+    expect((await sync.syncNow()).kind).toBe('ok');
+    expect(store.readProfileState('solo-remoto').sessions?.map(({ id }) => id))
+      .toEqual(['entreno-no-descartable']);
+  });
 });
 
 describe('vincular dispositivos', () => {

@@ -490,15 +490,16 @@ describe('rutina como borrador del calendario', () => {
   it('copia los items y consume la solicitud una sola vez', () => {
     const item = { exId: 'press', sets: 3 };
     const items = [item];
-    requestEditRoutineDraft({ iso: HOY, name: 'Torso', focus: 'Pecho', items });
+    requestEditRoutineDraft({ iso: HOY, name: 'Torso', focus: 'Pecho', items }, 'main');
+    expect(takeRoutineEditDraft('other')).toBeNull();
     item.sets = 8;
-    expect(takeRoutineEditDraft()).toEqual({
+    expect(takeRoutineEditDraft('main')).toEqual({
       iso: HOY,
       name: 'Torso',
       focus: 'Pecho',
       items: [{ exId: 'press', sets: 3 }],
     });
-    expect(takeRoutineEditDraft()).toBeNull();
+    expect(takeRoutineEditDraft('main')).toBeNull();
   });
 });
 

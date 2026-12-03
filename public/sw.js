@@ -1,14 +1,9 @@
 /* ==========================================================================
    Pulso · service worker
    --------------------------------------------------------------------------
-   1) App shell offline: al instalar se cachean los archivos ESTABLES (HTML,
-      manifiesto, iconos). Los assets del build llevan hash
-      (`assets/index-abc123.js`) y NO se pueden precachear sin conocerlos, así
-      que se cachean en runtime: cada petición sale a red primero y la
-      respuesta se guarda.
-      Estrategia: network-first con respaldo en caché para TODO lo mismo →
-      online siempre se sirve la versión nueva (nunca se congela la app, que es
-      justo lo que cache-first no garantiza) y sin conexión se abre igual.
+   1) App shell offline: Vite inserta un manifiesto con las rutas y SHA-256
+      exactos del build. La versión anterior sigue activa hasta que se verifica
+      y guarda cada recurso de la nueva. El HTML siempre sale de su propio build.
    2) Avisos de fin de descanso: con la pestaña en segundo plano o el móvil
       bloqueado lanza la notificación del sistema. La app no solo pide el aviso
       (mensaje 'notify'): además lo PROGRAMA aquí ('schedule-rest'), porque al
@@ -21,57 +16,46 @@
    `navigator.serviceWorker.controller.postMessage` (ver src/platform/sw.ts).
    ========================================================================== */
 
-/* Versionar la caché con cada release: `activate` borra las anteriores. */
-var CACHE = 'pulso-shell-v2.1';
+var BUILD_ID = '__PULSO_BUILD_ID__';
+var BUILD_SHELL = /* __PULSO_BUILD_SHELL__ */ [];
+var SCOPE = self.registration.scope;
+var SHELL_PREFIX = 'pulso-shell:' + SCOPE + ':';
+var SHELL_CACHE = SHELL_PREFIX + BUILD_ID;
+var GUIDES_CACHE = 'pulso-guides:' + SCOPE;
+var SHELL_PATHS = new Set(BUILD_SHELL.map(function (item) {
+  return new URL(item[0], SCOPE).pathname;
+}));
 var FETCH_TIMEOUT_MS = 8000;
-var SHELL = [
-  './',
-  'index.html',
-  'manifest.webmanifest',
-  'icon.svg',
-  'icons/icon.svg',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(
-    caches
-      .open(CACHE)
-      .then(function (cache) {
-        /* addAll falla entero si un recurso no está: mejor uno a uno */
-        return Promise.all(
-          SHELL.map(function (url) {
-            return cache.add(new Request(url, { cache: 'reload' })).catch(function () {
-              /* noop */
-            });
-          }),
-        );
-      })
-      .then(function () {
-        return self.skipWaiting();
-      }),
-  );
+  e.waitUntil((async function () {
+    if (BUILD_SHELL.length === 0) throw new Error('Pulso requires a generated shell manifest.');
+    try {
+      var cache = await caches.open(SHELL_CACHE);
+      await cache.addAll(BUILD_SHELL.map(function (item) {
+        return new Request(new URL(item[0], SCOPE), { cache: 'reload', integrity: item[1] });
+      }));
+    } catch (error) {
+      await caches.delete(SHELL_CACHE);
+      throw error;
+    }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', function (e) {
-  e.waitUntil(
-    caches
-      .keys()
-      .then(function (keys) {
-        return Promise.all(
-          keys.map(function (k) {
-            return k === CACHE ? null : caches.delete(k);
-          }),
-        );
-      })
-      .then(function () {
-        return self.clients.claim();
-      }),
-  );
+  e.waitUntil((async function () {
+    var keys = await caches.keys();
+    await Promise.all(keys.filter(function (key) {
+      return key.indexOf(SHELL_PREFIX) === 0 && key !== SHELL_CACHE;
+    }).map(function (key) {
+      return caches.delete(key);
+    }));
+    await self.clients.claim();
+  })());
 });
 
-/* Red con límite de tiempo: si no contesta, se cae a la caché sin esperar. */
+/* For optional exercise guides only; account/sync/API traffic is untouched. */
 function fetchWithTimeout(req) {
   var controller = new AbortController();
   var timer = setTimeout(function () {
@@ -84,49 +68,33 @@ function fetchWithTimeout(req) {
 
 self.addEventListener('fetch', function (e) {
   var req = e.request;
-  if (req.method !== 'GET') return; /* la API de Gemini va por POST */
-  var url;
-  try {
-    url = new URL(req.url);
-  } catch {
+  if (req.method !== 'GET' || !req.url.startsWith(SCOPE)) return;
+
+  var path = new URL(req.url).pathname;
+  var relative = path.slice(new URL(SCOPE).pathname.length);
+  var isEntry = req.mode === 'navigate' && (relative === '' || relative === 'index.html');
+  if (isEntry || SHELL_PATHS.has(path)) {
+    var key = isEntry ? new URL('index.html', SCOPE).href : new URL(path, SCOPE).href;
+    e.respondWith(caches.open(SHELL_CACHE).then(function (cache) {
+      return cache.match(key).then(function (hit) { return hit || fetch(req); });
+    }));
     return;
   }
-  if (url.origin !== self.location.origin) return; /* nunca cacheamos terceros */
 
-  e.respondWith(
-    fetchWithTimeout(req)
-      .then(function (res) {
-        if (res && res.ok && res.type === 'basic') {
-          var copy = res.clone();
-          caches
-            .open(CACHE)
-            .then(function (cache) {
-              cache.put(req, copy);
-            })
-            .catch(function () {
-              /* noop */
-            });
-        }
-        return res;
-      })
-      .catch(function () {
-        /* sin conexión: buscamos en caché ignorando el ?v= de los assets */
-        return caches.match(req, { ignoreSearch: true }).then(function (hit) {
-          if (hit) return hit;
-          if (req.mode === 'navigate') {
-            return caches.match('index.html', { ignoreSearch: true }).then(function (page) {
-              return (
-                page ||
-                new Response('<h1>Pulso</h1><p>Sin conexión.</p>', {
-                  headers: { 'Content-Type': 'text/html; charset=utf-8' },
-                })
-              );
-            });
-          }
-          return new Response('', { status: 504, statusText: 'Sin conexión' });
-        });
-      }),
-  );
+  if (!/^exercise-(guides|demos)\//.test(relative)) return;
+  e.respondWith((async function () {
+    var cache = await caches.open(GUIDES_CACHE);
+    try {
+      var res = await fetchWithTimeout(req);
+      if (res.ok && res.type === 'basic') {
+        try { await cache.put(req, res.clone()); } catch { /* not needed to show the guide */ }
+      }
+      return res;
+    } catch {
+      return (await cache.match(req, { ignoreSearch: true })) ||
+        new Response('', { status: 504, statusText: 'Sin conexión' });
+    }
+  })());
 });
 
 /* ---------- avisos de fin de descanso ---------- */

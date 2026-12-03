@@ -484,6 +484,14 @@ export function normalizeActiveSession(session: ActiveSession): ActiveSession {
   const entries = session.entries
     .filter((entry) => !!entry && typeof entry === 'object')
     .map((entry) => {
+      if (Array.isArray(entry.sets) && entry.sets.some((set) => set?.done && !validSetReps(set.reps))) {
+        // Repair old flags, preserving the original conflict clock (`at`) and the entered reps.
+        const sets = entry.sets.map((set) => set?.done && !validSetReps(set.reps)
+          ? { ...set, done: false, ts: null }
+          : set);
+        entry = { ...entry, sets };
+        changed = true;
+      }
       if (typeof entry.cue === 'string' && typeof entry.notes === 'string') return entry;
       const legacyNotes = typeof entry.notes === 'string' ? entry.notes : '';
       const item = byExercise.get(entry.exId) ?? undefined;
@@ -508,6 +516,12 @@ export function normalizeActiveSession(session: ActiveSession): ActiveSession {
  * **el siguiente con series pendientes** si ya cerraste este (`''` = no queda nada
  * en toda la sesión, así que no hay descanso que hacer).
  */
+export function validSetReps(value: unknown): boolean {
+  const reps = typeof value === 'number' || (typeof value === 'string' && value.trim())
+    ? Number(value) : NaN;
+  return Number.isFinite(reps) && reps > 0;
+}
+
 export function toggleSet(
   session: ActiveSession,
   entryIndex: number,
@@ -519,6 +533,7 @@ export function toggleSet(
   if (!entry || !set) return null;
 
   const done = opts.on === undefined ? !set.done : !!opts.on;
+  if (done && !validSetReps(set.reps)) return null;
   const stamp = opts.now ?? new Date().toISOString();
   const nextSet: ActiveSet = {
     ...set,
@@ -666,9 +681,16 @@ export function editSetField(
   setIndex: number,
   field: 'weight' | 'reps',
   value: number | '',
+  now?: string,
 ): ActiveSession {
   const safe = boundSetValue(field, value);
-  const patch = field === 'weight' ? { weight: safe } : { reps: safe };
+  const wasDone = session.entries[entryIndex]?.sets[setIndex]?.done === true;
+  const patch = field === 'weight' ? { weight: safe } : {
+    reps: safe,
+    ...(wasDone && !validSetReps(safe)
+      ? { done: false, ts: null, at: now ?? new Date().toISOString() }
+      : {}),
+  };
   const written = setSet(session, entryIndex, setIndex, patch);
   return propagateSet(written, entryIndex, setIndex, field, safe);
 }
@@ -903,7 +925,7 @@ export function progress(session: ActiveSession): SessionProgress {
   let volume = 0;
   for (const entry of session.entries) {
     total += entry.sets.length;
-    done += entry.sets.filter((s) => s.done).length;
+    done += entry.sets.filter((s) => s.done && validSetReps(s.reps)).length;
     volume += entryVolume(entry, session.unit);
   }
   return { done, total, pct: total ? done / total : 0, volume, sets: total };
@@ -936,8 +958,8 @@ function logEntry(entry: ActiveEntry, rpes: number[]): SessionEntry | null {
   const sets: SetLog[] = [];
   for (const [setIndex, set] of entry.sets.entries()) {
     if (!set.done) continue;
-    const reps = num(set.reps);
-    if (!reps) continue;
+    if (!validSetReps(set.reps)) continue;
+    const reps = Number(set.reps);
     if (set.rpe) rpes.push(num(set.rpe));
     const empty = set.weight === '' || set.weight === null || set.weight === undefined;
     sets.push({

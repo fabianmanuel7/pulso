@@ -422,7 +422,14 @@ export function editSet(
   field: 'weight' | 'reps',
   value: number | '',
 ): void {
-  update((s) => editSetField(s, index, setIndex, field, value));
+  const current = active.value;
+  if (!current) return;
+  const before = current.entries[index]?.sets[setIndex];
+  const next = editSetField(current, index, setIndex, field, value, new Date(NOW()).toISOString());
+  setActive(next);
+  if (before?.done && !next.entries[index]?.sets[setIndex]?.done && rest.value.running) {
+    stopRestTimer();
+  }
 }
 
 /** RPE de una serie: se acota a 1-10 y no se arrastra a las de abajo. */

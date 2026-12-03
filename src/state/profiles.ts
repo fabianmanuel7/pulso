@@ -194,8 +194,8 @@ function persist(next: readonly Profile[]): void {
   profiles.value = [...next];
 }
 
-/** Reemplaza el índice entero (importación de un backup con todos los perfiles). */
-export function replaceProfiles(list: readonly Profile[]): void {
+/** Valida el índice antes de prepararlo para persistencia. */
+export function normalizeProfileList(list: readonly Profile[]): Profile[] {
   const clean: Profile[] = [];
   const seen = new Set<string>();
   for (const value of list) {
@@ -205,8 +205,13 @@ export function replaceProfiles(list: readonly Profile[]): void {
     clean.push(profile);
     if (clean.length >= MAX_PROFILES) break;
   }
-  if (!clean.length) return;
-  persist(clean);
+  return clean;
+}
+
+/** Reemplaza el índice entero sin cambiar el perfil activo. */
+export function replaceProfiles(list: readonly Profile[]): void {
+  const clean = normalizeProfileList(list);
+  if (clean.length) persist(clean);
 }
 
 /** Crea el registro del perfil (sin estado): los datos los escribe `store.ts`. */

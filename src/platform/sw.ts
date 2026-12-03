@@ -28,7 +28,7 @@ function canRegisterSW(): boolean {
 export function registerSW(): void {
   if (!canRegisterSW()) return;
   try {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
       /* noop: sin permiso, sin conexión o alcance inválido no hay offline */
     });
   } catch {

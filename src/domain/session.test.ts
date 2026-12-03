@@ -608,6 +608,22 @@ describe('toggleSet y la decisión de descanso', () => {
     expect(nextLabel(vacia, 0)).toBe('');
   });
 
+  it.each([0, '', -1] as const)('no marca ni inicia descanso con reps inválidas (%s)', (reps) => {
+    const invalid = setSet(base, 0, 0, { reps });
+    expect(marcar(invalid, 0, 0)).toBeNull();
+    expect(progress(invalid).done).toBe(0);
+  });
+
+  it('editar reps inválidas desmarca en una pasada, fecha el cambio y conserva la otra serie', () => {
+    const two = marcar(marcar(base, 0, 0)!.session, 0, 1)!.session;
+    const now = '2026-09-24T10:05:00.000Z';
+    const next = editSetField(two, 0, 0, 'reps', 0, now);
+    expect(next.entries[0].sets[0]).toMatchObject({ reps: 0, done: false, ts: null, at: now });
+    expect(next.entries[0].sets[1]).toBe(two.entries[0].sets[1]);
+    expect(progress(next).done).toBe(1);
+    expect(finishSession(next)?.entries[0]?.sets).toHaveLength(1);
+  });
+
   it('un índice que no existe no rompe', () => {
     expect(marcar(base, 9, 0)).toBeNull();
     expect(marcar(base, 0, 9)).toBeNull();
@@ -800,8 +816,8 @@ describe('finishSession', () => {
 
   it('una serie marcada sin reps no se guarda (no cuenta como serie hecha)', () => {
     const base = nuevaSesion();
-    const sinReps = setSet(base, 0, 0, { reps: '' });
-    expect(finishSession(marcar(sinReps, 0, 0)!.session, { id: 's1' })).toBeNull();
+    const sinReps = setSet(base, 0, 0, { reps: '', done: true });
+    expect(finishSession(sinReps, { id: 's1' })).toBeNull();
   });
 
   it('el grupo del ejercicio viaja al registro como respaldo', () => {
@@ -976,6 +992,17 @@ describe('entriesFromRoutine', () => {
 });
 
 describe('normalizeActiveSession', () => {
+  it('repara checks antiguos sin reps sin alterar los válidos ni inventar una fecha', () => {
+    const base = nuevaSesion();
+    const at = '2026-09-24T10:02:00.000Z';
+    const withValid = setSet(base, 0, 0, { done: true, reps: 8, ts: at, at });
+    const imported = setSet(withValid, 0, 1, { done: true, reps: 0, ts: at, at });
+    const repaired = normalizeActiveSession(imported);
+    expect(repaired.entries[0].sets[0]).toBe(imported.entries[0].sets[0]);
+    expect(repaired.entries[0].sets[1]).toMatchObject({ done: false, reps: 0, ts: null, at });
+    expect(normalizeActiveSession(repaired)).toBe(repaired);
+  });
+
   it('migra el consejo legacy igual al snapshot y conserva una nota distinta', () => {
     const base = nuevaSesion({
       exIds: undefined,

@@ -266,7 +266,7 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.5}
 }
 .ex-meta{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ex-body{padding:9px 12px 11px}
-.set-head,.set-row{display:grid;grid-template-columns:26px 1fr 1fr 40px 30px;gap:6px;align-items:center}
+.set-head,.set-row{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 48px 38px;gap:6px;align-items:center}
 .set-head{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted-2);font-weight:700;padding:0 0 5px;text-align:center}
 .set-row{padding:3px 0}
 .set-idx{font-family:var(--mono);font-size:12.5px;color:var(--muted);text-align:center}
@@ -276,13 +276,14 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.5}
 .set-row .input{min-height:38px;padding:4px;font-size:14px}
 .set-row.done .input{color:var(--text-2);background:var(--surface-3);border-color:color-mix(in srgb,var(--ok) 30%,var(--border))}
 .set-check{
-  width:40px;height:38px;border-radius:var(--radius-xs);border:1px solid var(--border);background:var(--surface-2);
+  width:48px;height:48px;border-radius:var(--radius-xs);border:1px solid var(--border);background:var(--surface-2);
   display:flex;align-items:center;justify-content:center;color:var(--muted-2);
 }
 .set-check .ico{width:19px;height:19px}
 .set-check.on{background:var(--ok);border-color:var(--ok);color:#04231a}
 .set-check.on .ico{stroke-width:3}
 .set-check:active{transform:scale(.94)}
+.set-reps-error{grid-column:1/-1}
 .set-hint{font-size:11px;color:var(--muted);margin-top:7px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 /* «Completar ejercicio»: ocupa el ancho de la tabla de series cuando todas están
    marcadas, en el mismo hueco donde antes estaban los «×» de borrar */
@@ -470,7 +471,7 @@ body.has-dock .v2-main{padding-bottom:calc(26px + 70px)}
 .sr-strip .num.over{color:var(--ok-text)}
 
 /* ---------- RPE por serie (ajustes → Mostrar RPE) ---------- */
-.set-head.with-rpe,.set-row.with-rpe{grid-template-columns:26px 1fr 1fr 44px 40px 30px}
+.set-head.with-rpe,.set-row.with-rpe{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 39px 48px 38px}
 
 /* botones que no aplican (flechas en los extremos de la lista de ejercicios) */
 .icon-btn[disabled]{opacity:.28;pointer-events:none}

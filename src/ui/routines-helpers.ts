@@ -14,7 +14,6 @@
  *   + `richItems`, con el ajuste por objetivo del modal `routines:generate`.
  * - **Agendar** propone el próximo día libre del calendario y valida el ISO del input.
  */
-import { signal } from '@preact/signals';
 
 import { addDays } from '@/domain/dates';
 import {
@@ -48,18 +47,18 @@ export interface RoutineEditDraft {
 }
 
 /** Solicitud efímera: editar un día no debe modificar una rutina compartida. */
-export const routineDraftEditRequest = signal<RoutineEditDraft | null>(null);
+const routineDraftEditRequests = new Map<string, RoutineEditDraft>();
 
-export function requestEditRoutineDraft(draft: RoutineEditDraft): void {
-  routineDraftEditRequest.value = {
+export function requestEditRoutineDraft(draft: RoutineEditDraft, profileId: string): void {
+  routineDraftEditRequests.set(profileId, {
     ...draft,
     items: draft.items.map((item) => ({ ...item })),
-  };
+  });
 }
 
-export function takeRoutineEditDraft(): RoutineEditDraft | null {
-  const draft = routineDraftEditRequest.value;
-  routineDraftEditRequest.value = null;
+export function takeRoutineEditDraft(profileId: string): RoutineEditDraft | null {
+  const draft = routineDraftEditRequests.get(profileId) ?? null;
+  routineDraftEditRequests.delete(profileId);
   return draft;
 }
 
