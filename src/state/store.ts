@@ -1590,19 +1590,26 @@ function byStartedAtDesc(a: Session, b: Session): number {
   return 0;
 }
 
+export type CommitWorkoutResult = 'saved' | 'save' | 'already-saved';
+
 /**
- * Guarda un ejercicio completado SIN cerrar la rutina (`finishEntryAt`): apila su
- * sesión, marca el día como hecho y deja en `active` lo que falta.
- *
- * Va en UNA escritura a propósito: si fueran dos (apilar y luego actualizar
- * `active`) un fallo entre medias dejaría el ejercicio duplicado (en el historial
- * y en la sesión en curso).
+ * Guarda el cierre (o un bloque parcial) en una sola escritura. Al decidir,
+ * relee el perfil activo de esta pestaña: las signals pueden conservar una
+ * sesión vieja tras un cierre terminado en otra pestaña.
  */
-export function commitEntry(session: Session, remaining: ActiveSession | null): boolean {
+export function commitWorkout(
+  session: Session,
+  remaining: ActiveSession | null = null,
+): CommitWorkoutResult {
   const state = readState();
-  const all = [session, ...asSessions(state.sessions)]
-    .filter((item) => item.demo !== true)
-    .sort(byStartedAtDesc);
+  const previous = asSessions(state.sessions);
+  // Bloques parciales del mismo liveId no cierran la rutina completa. Tampoco
+  // hace falta que la sesión en memoria haya entrado alguna vez en el storage.
+  if (session.liveId && previous.some((saved) =>
+    saved.liveId === session.liveId && saved.partial !== true,
+  )) return 'already-saved';
+
+  const all = [session, ...previous].filter((item) => item.demo !== true).sort(byStartedAtDesc);
   state.sessions = all;
   const plan: Record<string, ScheduleDay> = isPlainObject(state.schedule)
     ? { ...(state.schedule as Record<string, ScheduleDay>) }
@@ -1615,36 +1622,16 @@ export function commitEntry(session: Session, remaining: ActiveSession | null): 
   };
   state.schedule = plan;
   state.active = remaining;
-  if (!writeState(state)) return false;
+  if (!writeState(state)) return 'save';
   sessions.value = all;
   schedule.value = plan;
   active.value = remaining;
-  return true;
+  return 'saved';
 }
 
+/** Interfaz booleana para consumidores que sólo necesitan saber si se guardó. */
 export function commitSession(session: Session): boolean {
-  const state = readState();
-  const all = [session, ...asSessions(state.sessions)]
-    .filter((item) => item.demo !== true)
-    .sort(byStartedAtDesc);
-  state.sessions = all;
-  /* ojo: el nombre local no puede ser `schedule` (sombrería al signal homónimo) */
-  const plan: Record<string, ScheduleDay> = isPlainObject(state.schedule)
-    ? { ...(state.schedule as Record<string, ScheduleDay>) }
-    : {};
-  const day = plan[session.date];
-  plan[session.date] = {
-    ...(isPlainObject(day) ? day : {}),
-    status: 'done',
-    sessionId: session.id,
-  };
-  state.schedule = plan;
-  state.active = null;
-  if (!writeState(state)) return false;
-  sessions.value = all;
-  schedule.value = plan;
-  active.value = null;
-  return true;
+  return commitWorkout(session) === 'saved';
 }
 
 /**

@@ -473,3 +473,82 @@ describe('añadir series con una unidad de sesión distinta del perfil', () => {
     expect(store.readState().active?.entries[0].sets[0].weight).toBeCloseTo(27.27, 2);
   });
 });
+
+describe('cerrar tras otro cierre guardado del mismo entreno', () => {
+  it('rehúsa ambos botones obsoletos sin escribir ni limpiar la sesión local, el descanso o la sesión nueva', () => {
+    session.startFromPlan([{ exId: firstId(), weight: 15, repMin: 8, repMax: 8, sets: 1 }]);
+    session.toggleSetAt(0, 0);
+    const stale = session.active.value;
+    const first = session.finishSession();
+    expect(first.ok).toBe(true);
+    if (!first.ok || !stale) throw new Error('no se preparó el cierre anterior');
+
+    const newer = session.startFreeSession();
+    session.startRestTimer(30, 'Descanso local de la otra pestaña');
+    const restBefore = session.rest.value;
+    const persisted = mem.get(store.STATE_KEY);
+    const restPersisted = mem.get(store.currentRestKey());
+    session.active.value = stale;
+    session.lastFinished.value = null;
+    try {
+      expect(session.finishSession()).toEqual({ ok: false, reason: 'already-saved' });
+      expect(session.finishEntryAt(0)).toEqual({ ok: false, reason: 'already-saved' });
+      expect(mem.get(store.STATE_KEY)).toBe(persisted);
+      expect(mem.get(store.currentRestKey())).toBe(restPersisted);
+      expect(session.active.value).toBe(stale);
+      expect(session.rest.value).toBe(restBefore);
+      expect(session.lastFinished.value).toBeNull();
+      expect(store.readState().active?.id).toBe(newer.id);
+      expect(store.schedule.value[first.session.date]?.sessionId).toBe(first.session.id);
+      expect(store.sessions.value.filter((saved) => saved.liveId === stale.id)).toEqual([first.session]);
+    } finally {
+      session.stopRestTimer();
+    }
+  });
+
+  it('un bloque parcial del mismo liveId no veta terminar los ejercicios restantes', () => {
+    const [a, b] = store.exercises.value;
+    const live = session.startFromPlan([{ exId: a.id, sets: 1 }, { exId: b.id, sets: 1 }]);
+    session.toggleSetAt(0, 0);
+    const partial = session.finishEntryAt(0);
+    expect(partial).toMatchObject({ ok: true, remaining: 1, session: { liveId: live.id, partial: true } });
+    session.toggleSetAt(0, 0);
+    const closed = session.finishSession();
+    expect(closed).toMatchObject({ ok: true, session: { liveId: live.id } });
+    expect(store.sessions.value.filter((saved) => saved.liveId === live.id)).toHaveLength(2);
+    expect(store.sessions.value.filter((saved) => saved.liveId === live.id && saved.partial !== true)).toHaveLength(1);
+  });
+
+  it('una sesión nunca persistida por cuota se puede guardar cuando vuelve a haber espacio', () => {
+    const blocked = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw Error('cuota'); });
+    try {
+      session.startFromPlan([{ exId: firstId(), sets: 1 }]);
+      session.toggleSetAt(0, 0);
+      expect(session.active.value?.entries[0].sets[0].done).toBe(true);
+      expect(store.readState().active).toBeFalsy();
+      expect(session.finishSession()).toEqual({ ok: false, reason: 'save' });
+    } finally {
+      blocked.mockRestore();
+    }
+    expect(session.finishSession()).toMatchObject({ ok: true });
+    expect(store.sessions.value).toHaveLength(1);
+  });
+
+  it('un liveId igual en otro perfil no bloquea el cierre local ni mezcla los historiales', () => {
+    const live = session.startFromPlan([{ exId: firstId(), sets: 1 }]);
+    session.toggleSetAt(0, 0);
+    const other = store.createProfile('Otro perfil sintético');
+    if (!other) throw new Error('no se creó el otro perfil');
+    const sample: Session = {
+      id: 'qa-otro-perfil', liveId: live.id, date: today(), unit: 'kg',
+      startedAt: '2026-09-24T10:00:00.000Z',
+      entries: [{ exId: firstId(), sets: [{ weight: 80, reps: 8, done: true }] }],
+    };
+    store.writeProfileState(other.id, { ...store.defaultState(), sessions: [sample] });
+    const before = store.readProfileState(other.id);
+    expect(session.finishEntryAt(0)).toMatchObject({ ok: true, remaining: 0, session: { liveId: live.id } });
+    expect(store.readProfileState(other.id)).toEqual(before);
+    expect(store.sessions.value).toHaveLength(1);
+    expect(store.sessions.value[0]?.id).not.toBe(sample.id);
+  });
+});

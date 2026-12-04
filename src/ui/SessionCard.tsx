@@ -1173,6 +1173,7 @@ export function SessionCard() {
   }
 
   const prog = sessionProgress(session);
+  const closedElsewhere = 'Este entreno ya está guardado. Recarga esta pestaña para actualizarla.';
   const completeEntry = (index: number): void => {
     const entry = session.entries[index];
     const volume = entry ? entryVolume(entry, session.unit) : 0;
@@ -1180,7 +1181,9 @@ export function SessionCard() {
     if (!result.ok) {
       setMessage({
         text:
-          result.reason === 'save'
+          result.reason === 'already-saved'
+            ? closedElsewhere
+            : result.reason === 'save'
             ? 'No se pudo guardar el ejercicio. Inténtalo de nuevo.'
             : 'Marca alguna serie con repeticiones antes de completar.',
         tone: 'warn',
@@ -1211,7 +1214,9 @@ export function SessionCard() {
       });
     } else {
       setMessage({
-        text: 'No se pudo guardar la sesión. Inténtalo de nuevo.',
+        text: result.reason === 'already-saved'
+          ? closedElsewhere
+          : 'No se pudo guardar la sesión. Inténtalo de nuevo.',
         tone: 'warn',
       });
     }

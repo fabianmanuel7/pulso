@@ -84,8 +84,7 @@ import { notifyEnd, pageNotify, requestNotifyPermission } from '@/platform/notif
 import { postToSW } from '@/platform/sw';
 import {
   active,
-  commitEntry,
-  commitSession,
+  commitWorkout,
   currentRestKey,
   discardActive,
   equipment,
@@ -491,7 +490,7 @@ export function toggleSetAt(index: number, setIndex: number, on?: boolean): void
 }
 
 /** Resultado de cerrar la sesión: guardada o el motivo por el que no se pudo. */
-export type FinishResult = { ok: true; session: Session } | { ok: false; reason: 'empty' | 'save' };
+export type FinishResult = { ok: true; session: Session } | { ok: false; reason: 'empty' | 'save' | 'already-saved' };
 
 /**
  * La sesión que se acaba de guardar, para la hoja de fin de sesión.
@@ -515,9 +514,8 @@ export function finishSession(notes?: string): FinishResult {
   const done = finishActive(current, { notes });
   if (!done) return { ok: false, reason: 'empty' };
   const volume = sessionProgress(current).volume;
-  /* apila la sesión y marca el día: dos cosas que  hacía el store
-     (`commitSession` también limpia `active`, la signal única) */
-  if (!commitSession(done)) return { ok: false, reason: 'save' };
+  const saved = commitWorkout(done);
+  if (saved !== 'saved') return { ok: false, reason: saved };
   lastFinished.value = done;
   sessionSeconds.value = 0;
   stopRestTimer();
@@ -544,7 +542,7 @@ export function discardSession(): void {
 /** Resultado de completar un ejercicio sin cerrar la rutina. */
 export type FinishEntryResult =
   | { ok: true; session: Session; remaining: number }
-  | { ok: false; reason: 'empty' | 'no-entry' | 'save' };
+  | { ok: false; reason: 'empty' | 'no-entry' | 'save' | 'already-saved' };
 
 /**
  * «Completar ejercicio» de la sesión en curso: lo guarda como una sesión aparte
@@ -574,7 +572,8 @@ export function finishEntryAt(index: number): FinishEntryResult {
   const remaining = result.remaining ? { ...result.remaining, finished, updatedAt: now } : null;
 
   /* UNA escritura: el registro y la sesión que queda se guardan juntos o nada */
-  if (!commitEntry(result.session, remaining)) return { ok: false, reason: 'save' };
+  const saved = commitWorkout(result.session, remaining);
+  if (saved !== 'saved') return { ok: false, reason: saved };
   sessionSeconds.value = remaining ? elapsed(remaining) : 0;
 
   stopRestTimer();
