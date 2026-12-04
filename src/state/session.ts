@@ -50,6 +50,7 @@ import {
   subRest,
   tickRest,
   toPersisted,
+  type PersistedRest,
 } from '@/domain/rest';
 import {
   addEntry,
@@ -92,7 +93,7 @@ import {
   exercises,
   findRoutine,
   onStateReplaced,
-  readStored,
+  tryReadStored,
   sessions,
   settings,
   writeActive,
@@ -613,18 +614,44 @@ export function finishEntryAt(index: number): FinishEntryResult {
 
 /* ---------- descanso ---------- */
 
-const readRest = (): RestState => fromPersisted(readStored(currentRestKey()), NOW());
+const restoreRestKey = currentRestKey();
+const restoredRest = tryReadStored<PersistedRest>(restoreRestKey);
+// Si una escritura falla, conserva la última versión realmente observada.
+// Una cuenta nueva sólo en memoria sigue siendo válida mientras la clave quede vacía.
+let lastRestWrite = {
+  key: restoreRestKey,
+  value: restoredRest.ok ? restoredRest.value : null,
+};
 
 /** Descanso en curso, reactivo. */
-export const rest = signal<RestState>(readRest());
+export const rest = signal<RestState>(fromPersisted(lastRestWrite.value, NOW()));
 
 /** Segundos que quedan, refrescados por el bucle: es lo que pinta la cuenta atrás. */
 export const restSeconds = signal(remainingSec(rest.value, NOW()));
 
-function setRest(next: RestState): void {
-  writeStored(currentRestKey(), toPersisted(next));
+function publishLocalRest(next: RestState, now = NOW()): void {
   rest.value = next;
-  restSeconds.value = remainingSec(next, NOW());
+  restSeconds.value = remainingSec(next, now);
+}
+
+function setRest(next: RestState): void {
+  const key = currentRestKey();
+  const value = toPersisted(next);
+  if (writeStored(key, value)) lastRestWrite = {key, value};
+  publishLocalRest(next);
+}
+
+function checkRestOwnership(): 'current' | 'stale' | 'unavailable' {
+  const key = currentRestKey();
+  if (key !== lastRestWrite.key) return 'stale';
+  const persisted = tryReadStored<PersistedRest>(key);
+  if (!persisted.ok) return 'unavailable';
+  const actual = persisted.value;
+  const expected = lastRestWrite.value;
+  return actual === expected ||
+    (actual && expected && actual.endsAt === expected.endsAt &&
+      actual.total === expected.total && actual.label === expected.label)
+    ? 'current' : 'stale';
 }
 
 /**
@@ -756,29 +783,42 @@ export function subRestSeconds(sec = 15): void {
  */
 export function loop(): void {
   const now = NOW();
+  if (active.value) sessionSeconds.value = elapsed(active.value);
   const { state, tick, finished, closed } = tickRest(rest.value, now, {
     countdownTick: settings.value.countdownTick,
   });
-  const changed = state !== rest.value;
-  if (changed) setRest(state);
-  restSeconds.value = remainingSec(state, now);
+  if (state === rest.value) {
+    // La cuenta en pantalla no necesita leer almacenamiento cada 500 ms.
+    restSeconds.value = remainingSec(state, now);
+    return;
+  }
+
+  // Justo antes del tic, vencimiento o autocierre, confirma que ninguna otra
+  // pestaña reemplazó el descanso. Una vista vieja no escribe ni cancela el SW.
+  const ownership = checkRestOwnership();
+  if (ownership === 'stale') {
+    forgetRestHere();
+    return;
+  }
+  if (ownership === 'current') setRest(state);
+  else publishLocalRest(state, now); // sin lectura, sólo contador y avisos locales
+
   if (tick) beep('tick', settings.value);
   if (finished) {
     beep('end', settings.value);
     vibrate([160, 80, 160, 80, 160], settings.value.vibrate);
-    if (settings.value.notify !== false) {
+    if (ownership === 'current' && settings.value.notify !== false) {
       notifyEnd(restNoticeTitle, restNoticeBody(state.label), { tag: REST_NOTICE_TAG });
     }
-    cancelRestNotice();
-    /* el pitido ya está programado: se suelta el foco de audio para que la
-       música de fondo (Spotify…) recupere su volumen cuanto antes */
+    if (ownership === 'current') cancelRestNotice();
+    /* el pitido ya está programado: se suelta el foco de audio para que la música
+       de fondo (Spotify…) recupere su volumen cuanto antes (igual que antes) */
     keepAliveOff();
   }
   if (closed) {
-    cancelRestNotice();
+    if (ownership === 'current') cancelRestNotice();
     keepAliveOff();
   }
-  if (active.value) sessionSeconds.value = elapsed(active.value);
 }
 
 /** Arranca el bucle. Devuelve la función para pararlo (se usa en el `useEffect` de App). */

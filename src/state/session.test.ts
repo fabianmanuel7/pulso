@@ -616,3 +616,157 @@ describe('ediciones de un entreno antiguo en otra pestaña', () => {
     expect(store.readState().active?.entries[0]?.sets[1]).toMatchObject({ reps: 76, weight: 15 });
   });
 });
+
+describe('descanso automático con otras pestañas', () => {
+  const begin = Date.parse('2026-12-04T09:00:00.000Z');
+
+  it.each([
+    { replacement: { endsAt: begin + 90_000, total: 90, label: 'Descanso nuevo' } },
+    { replacement: null },
+  ])('no escribe ni cancela desde la pestaña vieja: $replacement', async ({ replacement }) => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(12, 'Descanso antiguo');
+      const key = store.currentRestKey();
+      expect(store.writeStored(key, replacement)).toBe(true);
+      const persisted = mem.get(key);
+      send.mockClear();
+
+      // Antes de una transición todavía actualiza la vista, sin leer storage.
+      const reads = vi.spyOn(localStorage, 'getItem');
+      vi.setSystemTime(begin + 4000);
+      session.loop();
+      expect(session.restSeconds.value).toBe(8);
+      expect(reads).not.toHaveBeenCalled();
+
+      vi.setSystemTime(begin + 12_100);
+      session.loop();
+      expect(reads).toHaveBeenCalledExactlyOnceWith(key);
+      expect(session.rest.value.running).toBe(false);
+      expect(mem.get(key)).toBe(persisted);
+      expect(send).not.toHaveBeenCalled();
+
+      vi.setSystemTime(begin + 44_000);
+      session.loop();
+      expect(mem.get(key)).toBe(persisted);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('ni el autocierre del aviso anterior borra un descanso iniciado después', async () => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(12, 'Primer descanso');
+      vi.setSystemTime(begin + 12_100);
+      session.loop();
+      expect(session.rest.value.doneFired).toBe(true);
+      const key = store.currentRestKey();
+      const replacement = { endsAt: begin + 100_000, total: 90, label: 'Nuevo mientras se veía el aviso' };
+      store.writeStored(key, replacement);
+      send.mockClear();
+      vi.setSystemTime(begin + 44_000);
+      session.loop();
+      expect(session.rest.value.running).toBe(false);
+      expect(store.readStored(key)).toEqual(replacement);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('un descanso propio mantiene tics, un aviso de fin y su cierre', async () => {
+    const sw = await import('@/platform/sw');
+    const audio = await import('@/platform/audio');
+    const notify = await import('@/platform/notify');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    const beep = vi.spyOn(audio, 'beep').mockImplementation(() => {});
+    const end = vi.spyOn(notify, 'notifyEnd').mockReturnValue(true);
+    const settings = store.settings.peek();
+    store.settings.value = { ...settings, notify: true, countdownTick: true };
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(12, 'Descanso actual');
+      const key = store.currentRestKey();
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'schedule-rest' }));
+      send.mockClear();
+      vi.setSystemTime(begin + 9000);
+      session.loop();
+      expect(beep.mock.calls.filter(([effect]) => effect === 'tick')).toHaveLength(1);
+      expect(session.restSeconds.value).toBe(3);
+      vi.setSystemTime(begin + 12_100);
+      session.loop();
+      expect(session.rest.value.doneFired).toBe(true);
+      expect(send).toHaveBeenCalledExactlyOnceWith({ type: 'cancel-rest' });
+      vi.setSystemTime(begin + 13_000);
+      session.loop();
+      expect(end).toHaveBeenCalledTimes(1);
+      expect(beep.mock.calls.filter(([effect]) => effect === 'end')).toHaveLength(1);
+      vi.setSystemTime(begin + 44_000);
+      session.loop();
+      expect(session.rest.value.running).toBe(false);
+      expect(mem.has(key)).toBe(false);
+      expect(end).toHaveBeenCalledTimes(1);
+    } finally {
+      store.settings.value = settings;
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it.each(['cuota', 'sin lectura'])('mantiene el descanso local con %s', async (kind) => {
+    const sw = await import('@/platform/sw');
+    const audio = await import('@/platform/audio');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    const beep = vi.spyOn(audio, 'beep').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      // Deja un punto de partida conocido para simular también un primer guardado fallido.
+      session.stopRestTimer();
+      const key = store.currentRestKey();
+      const setItem = localStorage.setItem.bind(localStorage);
+      if (kind === 'cuota') {
+        vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
+          if (k === key) throw new Error('Cuota de prueba');
+          setItem(k, v);
+        });
+      } else {
+        const getItem = localStorage.getItem.bind(localStorage);
+        vi.spyOn(localStorage, 'getItem').mockImplementation((k) => {
+          if (k === key) throw new Error('Lectura no disponible');
+          return getItem(k);
+        });
+      }
+      session.startRestTimer(12, 'Descanso sólo local');
+      const persisted = mem.get(key);
+      send.mockClear();
+      vi.setSystemTime(begin + 6000);
+      session.loop();
+      expect(session.restSeconds.value).toBe(6);
+      vi.setSystemTime(begin + 12_100);
+      session.loop();
+      expect(session.rest.value.doneFired).toBe(true);
+      expect(beep.mock.calls.filter(([effect]) => effect === 'end')).toHaveLength(1);
+      if (kind === 'sin lectura') expect(send).not.toHaveBeenCalled();
+      vi.setSystemTime(begin + 44_000);
+      session.loop();
+      expect(session.rest.value.running).toBe(false);
+      expect(mem.get(key)).toBe(persisted);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+});

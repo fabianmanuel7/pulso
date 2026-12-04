@@ -418,16 +418,22 @@ export function writeState(state: AppState): boolean {
   return writeProfileState(activeProfileId.value, state);
 }
 
-/** Lee una clave suelta de `localStorage` (JSON). Devuelve `null` si no está o si está rota. */
-export function readStored<T = unknown>(key: string): T | null {
-  if (!storageAvailable) return null;
+/** Distingue no poder leer la clave de haber leído que no existe. */
+export function tryReadStored<T = unknown>(key: string): {ok: true; value: T | null} | {ok: false} {
+  if (!storageAvailable) return {ok: false};
   try {
     const raw = localStorage.getItem(key);
-    return raw === null ? null : (JSON.parse(raw) as T);
+    return {ok: true, value: raw === null ? null : (JSON.parse(raw) as T)};
   } catch (err) {
     console.warn('[pulso] no se pudo leer', key, err);
-    return null;
+    return {ok: false};
   }
+}
+
+/** Lee una clave suelta de `localStorage` (JSON). Devuelve `null` si no está o si está rota. */
+export function readStored<T = unknown>(key: string): T | null {
+  const result = tryReadStored<T>(key);
+  return result.ok ? result.value : null;
 }
 
 /** Escribe (o borra, con `null`) una clave suelta. Mismo formato que antes. */
