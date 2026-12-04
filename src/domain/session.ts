@@ -555,12 +555,14 @@ export function toggleSet(
 
   let rest: RestDecision = { action: 'none' };
   if (done) {
-    /* Superserie: mientras el compañero tenga series pendientes se cambia de
-       ejercicio SIN descansar (el par se hace seguido); el descanso llega al
-       cerrar el par y ya nombra al siguiente ejercicio. */
+    /* En superserie solo se omite la pausa para cambiar de ejercicio dentro de
+       la misma ronda (o recuperar una serie anterior pendiente). Al abrir otra
+       ronda el aviso nombra al miembro que realmente sigue, incluso si va antes. */
     const group = groupOf(next.entries, entryIndex);
-    const pending = group && nextInSuperset(next.entries, group, (s) => s.done && validSetReps(s.reps));
-    const changingInSameRound = pending && pending.entryIndex !== entryIndex && pending.setIndex <= setIndex;
+    const pending =
+      group && nextInSuperset(next.entries, group, (s) => s.done && validSetReps(s.reps));
+    const changingInSameRound =
+      pending && pending.entryIndex !== entryIndex && pending.setIndex <= setIndex;
     if (!changingInSameRound) {
       /* `nextLabel` da '' cuando no queda ninguna serie pendiente en la sesión */
       const label = pending ? next.entries[pending.entryIndex].name : nextLabel(next, entryIndex);

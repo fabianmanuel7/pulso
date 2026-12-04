@@ -214,6 +214,10 @@ export interface CoachOutcome {
  */
 export const CREABLE_REASON = 'no está en tu biblioteca';
 
+export const WEEK_NO_FEASIBLE_WORKOUTS =
+  'No se aplicó ningún día: ningún entreno de la propuesta sigue disponible. Regenera el plan.';
+
+
 /** Item resuelto para aplicación o inicio directo, con motivo de peso opcional. */
 export type CoachResolvedItem = RoutineItem & {
   basis?: string;
@@ -1038,6 +1042,8 @@ export function applyWeek(
   skipped: number;
   /** fechas no escritas porque todos sus ejercicios eran inviables */
   omittedDates?: string[];
+  /** Ningún entreno de la propuesta local sigue siendo viable; no hubo escrituras. */
+  noFeasibleWorkouts?: true;
 } {
   const out: {
     days: number;
@@ -1045,6 +1051,7 @@ export function applyWeek(
     unresolved: UnresolvedName[];
     skipped: number;
     omittedDates?: string[];
+    noFeasibleWorkouts?: true;
   } = {
     days: 0,
     routines: 0,
@@ -1055,6 +1062,8 @@ export function applyWeek(
 
   const source = firstString(plan, ['source']) || 'ia';
   const omittedDates: string[] = [];
+  const changes: { dayIso: string; patch: ScheduleDay; linked: boolean }[] = [];
+  let hasWorkout = false;
   const weekFrom = expectedFrom ? startOfWeek(expectedFrom) : '';
   const weekTo = weekFrom ? addDays(weekFrom, 6) : '';
   for (const raw of plan.days) {
@@ -1115,7 +1124,6 @@ export function applyWeek(
     /* Un routineId nunca salta la comprobación actual de vetos/material. */
     if (linkedRoutine && linkedSafe && type !== 'descanso') {
       patch.routineId = linkedRoutine.id;
-      out.routines++;
     } else if (items.length) {
       patch.plan = items;
       patch.routineId = undefined;
@@ -1123,11 +1131,25 @@ export function applyWeek(
       patch.plan = linkedItems;
       patch.routineId = undefined;
     }
-    setDay(dayIso, patch);
-    out.days++;
+    const linked = linkedSafe && !!patch.routineId;
+    hasWorkout ||= type !== 'descanso' && (linked ? linkedItems.length > 0 : items.length > 0 || linkedItems.length > 0);
+    changes.push({ dayIso, patch, linked });
   }
 
   if (omittedDates.length) out.omittedDates = omittedDates;
+  // Resolve against one current snapshot before writing. If material or vetos
+  // rule out the whole local workout proposal, rest/mobility alone cannot
+  // overwrite earlier plans. Historical payloads without exercise proposals
+  // and AI plans retain the previous partial-application behavior.
+  if (source === 'local' && omittedDates.length > 0 && !hasWorkout) {
+    out.noFeasibleWorkouts = true;
+    return out;
+  }
+  for (const { dayIso, patch, linked } of changes) {
+    setDay(dayIso, patch);
+    out.days++;
+    if (linked) out.routines++;
+  }
   if (out.days > 0) setMeta({ lastPlanAt: nowTs() });
   return out;
 }

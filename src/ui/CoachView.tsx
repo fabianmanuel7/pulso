@@ -65,6 +65,7 @@ import {
   partitionUnresolved,
   resolveCoachItems,
   runCoachTask,
+  WEEK_NO_FEASIBLE_WORKOUTS,
 } from '@/state/coach';
 import type { CoachOutcome, CoachTaskOpts } from '@/state/coach';
 import {
@@ -1400,7 +1401,9 @@ export function CoachView() {
     if (!out.days) {
       addChat({
         role: 'sys',
-        text: 'El plan no traía días con fecha válida: no se escribió nada en el calendario.',
+        text: out.noFeasibleWorkouts
+          ? WEEK_NO_FEASIBLE_WORKOUTS
+          : 'El plan no traía días con fecha válida: no se escribió nada en el calendario.',
         ts: nowTs(),
       });
       return;

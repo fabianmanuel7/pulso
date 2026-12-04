@@ -17,10 +17,11 @@
  * - **`source: 'local'`** (antes): al guardar, `apply…` lo traduce a
  *   `generador`, que es como antes etiquetaba la rutina nacida aquí.
  */
-import { daysSince, groupSets, lastTrained, sessionsSince } from '@/domain/analytics';
+import { daysSince, groupSets, lastTrained, sessionDate, sessionsSince } from '@/domain/analytics';
 import { GOAL_REPS, GOAL_SETS, GROUPS, goalLabel, groupKeysInUse, groupLabel, isAvailable } from '@/domain/data';
 import { addDays, label as dateLabel, startOfWeek } from '@/domain/dates';
 import { clamp, int, num } from '@/domain/num';
+import type { Session } from '@/domain/types';
 import type { PlanExercise, PlanInput, SuggestFn } from '@/domain/plan';
 import { findTemplate, itemsFromRecipe, pickForGroup, richItems, weekSlots } from '@/domain/plan';
 
@@ -152,6 +153,17 @@ function focusOf(items: readonly PlanExercise[]): string {
   return labels.join(' · ');
 }
 
+/** The raw history stays intact; only completed exercises can inform a plan. */
+function completedHistory(sessions: readonly Session[], todayIso: string): Session[] {
+  return sessions.flatMap((session) => {
+    const date = sessionDate(session);
+    if (!date || date > todayIso) return [];
+    const entries = session.entries.filter((entry) => entry.sets.some((set) => set?.done === true));
+    if (!entries.length) return [];
+    return [entries.length === session.entries.length ? session : { ...session, entries }];
+  });
+}
+
 /* ---------- entreno de hoy ---------- */
 
 /**
@@ -166,13 +178,14 @@ function focusOf(items: readonly PlanExercise[]): string {
  * nunca devuelve una lista vacía y el `rationale` dice de dónde sale.
  */
 export function localSuggest(params: LocalParams): SuggestJSON {
-  const { settings, exercises, equipment, sessions, todayIso, suggest } = params;
+  const { settings, exercises, equipment, todayIso, suggest } = params;
+  const sessions = completedHistory(params.sessions, todayIso);
   const input: PlanInput = { settings, exercises, equipment, sessions };
   const richOpts = suggest ? { suggest } : {};
   const targetSets = GOAL_SETS[settings.goal] || 4;
 
   const week = sessionsSince(sessions, 7, todayIso);
-  const last = lastTrained(sessions, exercises);
+  const last = lastTrained(sessions, exercises, todayIso);
   const sets7 = groupSets(week, exercises);
   const sinHistorial = sessions.length === 0;
 
@@ -321,7 +334,8 @@ export function localSuggest(params: LocalParams): SuggestJSON {
  * son los del historial y el material el del usuario.
  */
 export function localWeek(params: LocalWeekParams): PlanJSON {
-  const { settings, exercises, equipment, sessions, todayIso, suggest } = params;
+  const { settings, exercises, equipment, todayIso, suggest } = params;
+  const sessions = completedHistory(params.sessions, todayIso);
   const input: PlanInput = { settings, exercises, equipment, sessions };
   const richOpts = suggest ? { suggest } : {};
 

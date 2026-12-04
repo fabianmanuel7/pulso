@@ -603,3 +603,24 @@ describe('semana según material y ejercicios permitidos', () => {
     }
   });
 });
+
+describe('el planificador sólo utiliza entrenamientos realizados hasta hoy', () => {
+  const real = session(addDays(HOY, -1), [{ exId: 'press', weight: 25, reps: 8 }]);
+  const unreal = session(HOY, [{ exId: 'press', weight: 99, reps: 12 }]);
+  unreal.entries[0].sets[0].done = false;
+  const future = session(addDays(HOY, 1), [{ exId: 'press', weight: 99, reps: 12 }]);
+  const catalog = library().filter((item) => ['pecho', 'core'].includes(item.group));
+
+  it('fecha futura o serie sin marcar no cambia la sugerencia ni el peso del historial real', () => {
+    const clean = params({ exercises: catalog, sessions: [real] });
+    const noisy = params({ exercises: catalog, sessions: [future, unreal, real] });
+    expect(localSuggest(noisy)).toEqual(localSuggest(clean));
+    expect(localWeek({ ...noisy, from: addDays(HOY, 7) })).toEqual(localWeek({ ...clean, from: addDays(HOY, 7) }));
+  });
+
+  it('sólo fechas futuras o series sin marcar no se presentan como historial real', () => {
+    const payload = localSuggest(params({ sessions: [future, unreal] }));
+    expect(payload).toEqual(localSuggest(params()));
+    expect(payload.rationale[0]).toContain('aún no hay historial suficiente');
+  });
+});

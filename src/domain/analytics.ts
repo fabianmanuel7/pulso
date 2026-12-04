@@ -155,7 +155,10 @@ export function sessionsSince(
   todayIso: string = today(),
 ): Session[] {
   const from = addDays(todayIso, -num(days) + 1);
-  return sessions.filter((s) => sessionDate(s) >= from);
+  return sessions.filter((session) => {
+    const date = sessionDate(session);
+    return date >= from && date <= todayIso;
+  });
 }
 
 /* ---------- por grupo muscular ---------- */
@@ -198,16 +201,25 @@ export function groupSets(
   return out;
 }
 
-/** Último día (`YYYY-MM-DD`) en que se tocó cada grupo. */
+function hasCompletedSet(entry: SessionEntry): boolean {
+  // Applies to strength, cardio, mobility and old entries with a checked set
+  // but without load/reps. A planned (unchecked) set is no stimulus.
+  return entry.sets.some((set) => set?.done === true);
+}
+
+/** Último día hasta hoy con al menos una serie hecha por grupo. */
 export function lastTrained(
   sessions: readonly Session[],
   exercises: readonly Exercise[] = [],
+  todayIso: string = today(),
 ): Record<string, string> {
   const byId = byIdMap(exercises);
   const out: Record<string, string> = {};
   for (const session of sessions) {
     const iso = sessionDate(session);
+    if (!iso || iso > todayIso) continue;
     for (const entry of session.entries) {
+      if (!hasCompletedSet(entry)) continue;
       const key = groupOf(entry, byId);
       if (!out[key] || out[key] < iso) out[key] = iso;
     }
@@ -238,7 +250,7 @@ export function weeklySeries(
     const to = addDays(from, 6);
     const inWeek = sessions.filter((s) => {
       const d = sessionDate(s);
-      return d >= from && d <= to;
+      return d >= from && d <= to && d <= todayIso;
     });
     out.push({
       iso: from,
@@ -523,6 +535,7 @@ export function recentExercises(
   sessions: readonly Session[],
   exercises: readonly Exercise[],
   limit = 12,
+  todayIso: string = today(),
 ): { ex: Exercise; date: string }[] {
   const byId = byIdMap(exercises);
   const seen = new Set<string>();
@@ -534,11 +547,13 @@ export function recentExercises(
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
   for (const session of ordered) {
+    const date = sessionDate(session);
+    if (!date || date > todayIso) continue;
     for (const entry of session.entries) {
-      if (seen.has(entry.exId)) continue;
+      if (seen.has(entry.exId) || !hasCompletedSet(entry)) continue;
       seen.add(entry.exId);
       const ex = byId.get(entry.exId);
-      if (ex) out.push({ ex, date: sessionDate(session) });
+      if (ex) out.push({ ex, date });
     }
   }
   return out.slice(0, Math.max(0, limit));

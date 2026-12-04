@@ -57,7 +57,7 @@ import { unresolvedNames } from '@/domain/match';
 import type { RoutineItem, Session } from '@/domain/types';
 import { localWeek } from '@/features/coach/local';
 import { promptHistory } from '@/state/chat';
-import { applyWeek, hasApiKey, runCoachTask } from '@/state/coach';
+import { applyWeek, hasApiKey, runCoachTask, WEEK_NO_FEASIBLE_WORKOUTS } from '@/state/coach';
 import {
   equipment,
   exercises,
@@ -736,7 +736,7 @@ function PlanCard({
         ) : (
           <button type="button" class="btn okline grow" disabled>
             <Icon name="check" />
-            Aplicada ({applied} días)
+            {applied > 0 ? `Aplicada (${applied} días)` : 'No aplicada'}
           </button>
         )}
         <button type="button" class="btn" onClick={onRegen}>
@@ -929,13 +929,21 @@ export function CalendarView() {
   function applyPlan(): void {
     if (!plan) return;
     const result = applyWeek(plan.raw, today(), plan.weekFrom ?? weekStart);
-    setApplied(result.days);
     /* Los días pasados/fuera de rango y las fechas sin ejercicios viables se
        explican para que no parezca que se perdió el plan. */
     const skipped = result.skipped ? ` · ${result.skipped} días pasados o fuera de semana ignorados` : '';
     const omitted = result.omittedDates?.length
       ? ` · sin cambios en ${result.omittedDates.map((iso) => dateLabel(iso, 'short')).join(', ')}: ningún ejercicio de esa propuesta se puede usar`
       : '';
+    if (result.noFeasibleWorkouts) {
+      setApplied(0);
+      setNotice({
+        kind: 'warn',
+        text: WEEK_NO_FEASIBLE_WORKOUTS + (result.unresolved.length ? ` ${unresolvedNames(result.unresolved)}` : ''),
+      });
+      return;
+    }
+    setApplied(result.days);
     /* Los ejercicios del plan se guardan en `day.plan`, no como rutinas: con
        cero rutinas nuevas no tiene sentido decir «0 rutinas». */
     const base = result.days === 0 && result.omittedDates?.length

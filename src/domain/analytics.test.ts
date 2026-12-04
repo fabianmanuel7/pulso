@@ -567,3 +567,40 @@ describe('ejercicios recientes', () => {
     ]);
   });
 });
+
+describe('métricas retrospectivas con fechas importadas', () => {
+  const yesterday = sesion('2026-09-23', [
+    press([{ ...serie(null, 0), rpe: 6 }]),
+    entrada('trote', [serie(null, 30)], { group: 'cardio' }),
+  ]);
+  const current = sesion(HOY, [
+    press([serie(80, 12, false)]),
+    entrada('solo-planificado', [], { group: 'hombros' }),
+    entrada('movilidad', [serie(null, 0)], { group: 'movilidad' }),
+  ]);
+  const future = sesion('2026-09-25', [press([serie(90, 12)])]);
+  const oldBoundary = sesion('2026-09-18', [press([serie(30, 5)])]);
+  const oldOutside = sesion('2026-09-17', [press([serie(30, 5)])]);
+  const all = [future, current, yesterday, oldBoundary, oldOutside];
+
+  it('dentro de la ventana incluye hoy y ambos límites y no incluye mañana', () => {
+    expect(sessionsSince(all, 7, HOY)).toEqual([current, yesterday, oldBoundary]);
+    expect(sessionsSince(all, 1, HOY)).toEqual([current]);
+  });
+
+  it('no reduce la semana del calendario, solo recorta los datos futuros de sus métricas', () => {
+    expect(weeklySeries(all, 1, HOY)[0]).toMatchObject({
+      from: LUNES, to: '2026-09-27', sessions: 2, sets: 3, minutes: 120, volume: 0,
+    });
+    expect(all[0]).toBe(future);
+  });
+
+  it('exige una serie marcada para la última actividad, sin inventar reps ni cargas mínimas', () => {
+    expect(lastTrained(all, BIBLIOTECA, HOY)).toEqual({
+      pecho: yesterday.date, cardio: yesterday.date, movilidad: HOY,
+    });
+    expect(recentExercises(all, BIBLIOTECA, 10, HOY)).toEqual([
+      { ex: BIBLIOTECA[0], date: yesterday.date },
+    ]);
+  });
+});

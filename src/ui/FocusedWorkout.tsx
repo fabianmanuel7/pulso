@@ -29,8 +29,13 @@ import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
 import {
-  canUndoFocusSet, markedForFocus, focusStepAfter, nextFocusStep, nudgeFocusReps,
-  type FocusReceipt, type FocusStep,
+  canUndoFocusSet,
+  markedForFocus,
+  focusStepAfter,
+  nextFocusStep,
+  nudgeFocusReps,
+  type FocusReceipt,
+  type FocusStep,
 } from './workout-focus';
 
 import '../styles/workout-focus.css';
@@ -102,7 +107,13 @@ function FocusFooter({
         </span>
       </div>
       {!waiting ? (
-        <button key="register" ref={registerButton} class="btn primary lg block" type="submit" form={FOCUS_FORM}>
+        <button
+          key="register"
+          ref={registerButton}
+          class="btn primary lg block"
+          type="submit"
+          form={FOCUS_FORM}
+        >
           <Icon name="check" /> Registrar serie {count}
         </button>
       ) : (
@@ -219,7 +230,9 @@ function FocusEntry({
         </div>
         <div class="fw-exercise-heading">
           <div>
-            <h2 id="focus-exercise" class="fw-step-heading" tabIndex={-1}>{entry.name}</h2>
+            <h2 id="focus-exercise" class="fw-step-heading" tabIndex={-1}>
+              {entry.name}
+            </h2>
             <p class="sub">
               {exercise ? `${groupLabel(exercise.group)} · ` : ''}
               {completed} de {entry.sets.length} series
@@ -446,14 +459,22 @@ export function FocusedWorkout({
       ref={container}
       onKeyDownCapture={(event) => {
         keyboard.current = true;
-        if (event.repeat && (event.key === 'Enter' || event.key === ' ') &&
-          event.target instanceof Element && event.target.closest(`#${FOCUS_FORM}, .fw-footer, .fw-receipt`)) {
+        if (
+          event.repeat &&
+          (event.key === 'Enter' || event.key === ' ') &&
+          event.target instanceof Element &&
+          event.target.closest(`#${FOCUS_FORM}, .fw-footer, .fw-receipt`)
+        ) {
           event.preventDefault();
         }
       }}
       onClickCapture={(event) => {
-        if (event.detail === 0 || !(event.target instanceof Element) ||
-          !event.target.closest('.fw-footer button')) return;
+        if (
+          event.detail === 0 ||
+          !(event.target instanceof Element) ||
+          !event.target.closest('.fw-footer button')
+        )
+          return;
         const now = performance.now();
         // A fast second tap must not trigger the *new* action at the same position.
         if (now - lastFooterTap.current < 350) {
@@ -463,7 +484,9 @@ export function FocusedWorkout({
         }
         lastFooterTap.current = now;
       }}
-      onPointerDownCapture={() => { keyboard.current = false; }}
+      onPointerDownCapture={() => {
+        keyboard.current = false;
+      }}
     >
       <header class="fw-nav">
         <button
@@ -541,7 +564,11 @@ export function FocusedWorkout({
             unit={session.unit}
             group={supersetPosition(session.entries, step.entryIndex)}
             total={session.entries.length}
-            nextStepLabel={upcoming ? `${session.entries[upcoming.entryIndex].name} · Serie ${upcoming.setIndex + 1}` : null}
+            nextStepLabel={
+              upcoming
+                ? `${session.entries[upcoming.entryIndex].name} · Serie ${upcoming.setIndex + 1}`
+                : null
+            }
             onDetails={showDetails}
             onRegister={register}
           />
@@ -555,7 +582,9 @@ export function FocusedWorkout({
       ) : (
         <>
           <section class="card fw-idle">
-            <h2 class="fw-step-heading" tabIndex={-1}>{stats.done > 0 ? 'Todas las series registradas' : 'Añade tu primer ejercicio'}</h2>
+            <h2 class="fw-step-heading" tabIndex={-1}>
+              {stats.done > 0 ? 'Todas las series registradas' : 'Añade tu primer ejercicio'}
+            </h2>
             <button type="button" class="btn quiet" onClick={showDetails}>
               Ver rutina
             </button>

@@ -176,7 +176,7 @@ export function gapsBrief(
   const week = sessionsSince(sessions, 7, todayIso);
   const vol = groupVolume(week, exercises);
   const sets = groupSets(week, exercises);
-  const last = lastTrained(sessions, exercises);
+  const last = lastTrained(sessions, exercises, todayIso);
 
   const lines = GROUPS.map((g) => {
     const kg = vol[g.key] ?? 0;
@@ -191,7 +191,7 @@ export function gapsBrief(
      entrenarlo, así que hay que llenarlo. */
   if (sinNingunoLinea) lines.push(sinNingunoLinea);
 
-  const recent = recentExercises(sessions, exercises, 8);
+  const recent = recentExercises(sessions, exercises, 8, todayIso);
   if (recent.length) {
     const names = recent.map((r) => r.ex.name).join('», «');
     lines.push(`- Repetición: los últimos entrenos se centran en «${names}»`);

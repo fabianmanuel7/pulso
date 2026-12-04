@@ -21,7 +21,10 @@ export function nextFocusStep(entries: readonly ActiveEntry[]): FocusStep | null
   if (entryIndex < 0) return null;
   const group = groupOf(entries, entryIndex);
   if (group) return nextInSuperset(entries, group, markedForFocus);
-  return { entryIndex, setIndex: entries[entryIndex].sets.findIndex((set) => !markedForFocus(set)) };
+  return {
+    entryIndex,
+    setIndex: entries[entryIndex].sets.findIndex((set) => !markedForFocus(set)),
+  };
 }
 
 /** Preview the actual next series, not just the next different exercise on the list. */

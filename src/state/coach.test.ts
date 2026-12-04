@@ -1159,6 +1159,51 @@ describe('applyWeek', () => {
     });
   });
 
+  it('no aplica descansos ni movilidad si al confirmar el plan local ya no queda ningún entreno viable', () => {
+    const training = addDays(LUNES, 1);
+    const rest = addDays(LUNES, 2);
+    const mobility = addDays(LUNES, 6);
+    const current = { status: 'planned', type: 'entreno', title: 'Plan guardado', plan: [{ exId: pressId(), sets: 3 }] };
+    for (const date of [training, rest, mobility]) store.setDay(date, current);
+    const snapshot = structuredClone(store.readState().schedule);
+    const before = store.meta.value.lastPlanAt;
+    const plan = {
+      source: 'local',
+      days: [
+        { date: rest, type: 'descanso', title: 'Descanso', exercises: [] },
+        { date: training, type: 'entreno', title: 'Entreno', exercises: [{ name: NOMBRE }] },
+        { date: mobility, type: 'movilidad', title: 'Movilidad ligera', exercises: [] },
+      ],
+    };
+    store.setExerciseAllowed(pressId(), false);
+    const out = coach.applyWeek(plan, LUNES);
+    expect(out).toMatchObject({ days: 0, routines: 0, omittedDates: [training], noFeasibleWorkouts: true });
+    expect(store.readState().schedule).toEqual(snapshot);
+    expect(store.meta.value.lastPlanAt).toBe(before);
+
+    // The corresponding AI proposal remains partial, as before.
+    const ai = coach.applyWeek({ ...plan, source: 'ia' }, LUNES);
+    expect(ai).toMatchObject({ days: 2, omittedDates: [training] });
+    expect(ai.noFeasibleWorkouts).toBeUndefined();
+  });
+
+  it('aplica los días locales restantes si sobrevive al menos un entreno y conserva el día imposible', () => {
+    const omitted = addDays(LUNES, 1);
+    store.setDay(omitted, { title: 'Sin cambios', status: 'planned' });
+    const out = coach.applyWeek({
+      source: 'local',
+      days: [
+        { date: LUNES, type: 'entreno', exercises: [{ name: NOMBRE }] },
+        { date: omitted, type: 'entreno', exercises: [{ name: 'Inexistente para la prueba' }] },
+        { date: addDays(LUNES, 3), type: 'descanso', exercises: [] },
+      ],
+    }, LUNES);
+    expect(out).toMatchObject({ days: 2, omittedDates: [omitted] });
+    expect(out.noFeasibleWorkouts).toBeUndefined();
+    expect(store.schedule.value[omitted]?.title).toBe('Sin cambios');
+    expect(store.schedule.value[LUNES]?.plan).toHaveLength(1);
+  });
+
   it('no aplica fechas fuera de la semana solicitada', () => {
     const otherWeek = addDays(LUNES, 14);
     const out = coach.applyWeek(

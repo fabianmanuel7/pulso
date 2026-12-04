@@ -92,6 +92,22 @@ export function supersetPosition(
   };
 }
 
+/**
+ * El compañero al que toca cambiar: otro miembro del grupo con series pendientes.
+ * `null` = no es superserie o el par está cerrado (ya se hicieron los dos), así que
+ * lo que venga es un descanso normal.
+ */
+export function partnerAfter(entries: readonly SupersetEntryLike[], index: number): number | null {
+  const group = groupOf(entries, index);
+  if (!group) return null;
+  for (const other of group.indices) {
+    if (other === index) continue;
+    const pending = entries[other]?.sets.some((set) => !set.done) === true;
+    if (pending) return other;
+  }
+  return null;
+}
+
 /** Earliest pending round in this contiguous group, in exercise order on ties. */
 export function nextInSuperset<S>(
   entries: readonly { sets: readonly S[] }[],

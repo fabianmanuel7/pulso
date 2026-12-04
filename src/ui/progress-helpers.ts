@@ -167,7 +167,7 @@ export function lastStimulusRows(
   exercises: readonly Exercise[],
   todayIso: string = today(),
 ): StimulusRow[] {
-  const last = lastTrained(sessions, exercises);
+  const last = lastTrained(sessions, exercises, todayIso);
   /* Solo los grupos que tienes: un grupo sin ejercicios saldría siempre «nunca» */
   const inUse = groupKeysInUse(exercises);
   return GROUPS.filter((g) => g.key !== 'cardio' && g.key !== 'movilidad' && inUse.has(g.key))

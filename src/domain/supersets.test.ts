@@ -11,6 +11,7 @@ import {
   groupOf,
   linkAt,
   nextInSuperset,
+  partnerAfter,
   pruneSupersets,
   supersetGroups,
   supersetPosition,
@@ -90,6 +91,22 @@ describe('supersetGroups', () => {
       entry('d', 'ss2'),
     ]);
     expect(groups.map((g) => g.letter)).toEqual(['A', 'B']);
+  });
+});
+
+describe('partnerAfter', () => {
+  it('devuelve el compañero mientras tenga series pendientes', () => {
+    const entries = [entry('a', 'ss1'), entry('b', 'ss1')];
+    expect(partnerAfter(entries, 0)).toBe(1);
+  });
+
+  it('null cuando el par está cerrado', () => {
+    const entries = [entry('a', 'ss1', 0), entry('b', 'ss1', 2)];
+    expect(partnerAfter(entries, 0)).toBeNull();
+  });
+
+  it('null si el ejercicio va suelto', () => {
+    expect(partnerAfter([entry('a', null), entry('b', null)], 0)).toBeNull();
   });
 });
 

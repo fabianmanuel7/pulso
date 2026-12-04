@@ -1,7 +1,9 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { EXERCISE_GUIDES } from '@/domain/exercise-guides';
 import type { ExerciseGuide, ExerciseGuidePhase } from '@/domain/exercise-guides';
+
+import { offlineGuide, type GuideAvailability } from '@/platform/sw-guide';
 
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -32,6 +34,61 @@ function ExerciseDemoThumb({ phase }: { phase: ExerciseGuidePhase }) {
         />
       )}
     </span>
+  );
+}
+
+function OfflineGuideAction({ guide }: { guide: ExerciseGuide }) {
+  const [status, setStatus] = useState<GuideAvailability | 'checking' | 'saving' | 'incomplete'>(
+    'checking',
+  );
+  const requestId = useRef(0);
+  const sources = () => guide.phases.map((phase) => guideImageSrc(phase.src));
+  useEffect(() => {
+    const check = () => {
+      const id = ++requestId.current;
+      setStatus('checking');
+      void offlineGuide(guide.phases.map((phase) => guideImageSrc(phase.src))).then((result) => {
+        if (requestId.current === id) setStatus(result);
+      });
+    };
+    check();
+    const sw = navigator.serviceWorker;
+    sw?.addEventListener('controllerchange', check);
+    return () => {
+      ++requestId.current;
+      sw?.removeEventListener('controllerchange', check);
+    };
+  }, [guide]);
+  const save = () => {
+    if (status !== 'missing' && status !== 'incomplete') return;
+    const id = ++requestId.current;
+    setStatus('saving');
+    void offlineGuide(sources(), true).then((result) => {
+      if (requestId.current === id) setStatus(result === 'missing' ? 'incomplete' : result);
+    });
+  };
+  const label = status === 'incomplete' ? 'Reintentar guardado' : 'Guardar guía sin conexión';
+  return (
+    <div class="guide-offline-row">
+      <span class="tiny muted" role="status">
+        {status === 'saved'
+          ? 'Guía disponible sin conexión en este dispositivo.'
+          : status === 'incomplete'
+            ? 'No se guardó toda la guía. Comprueba la conexión o el espacio.'
+            : status === 'unavailable'
+              ? 'El guardado sin conexión no está disponible en esta ventana.'
+              : status === 'saving'
+                ? 'Guardando la guía…'
+                : status === 'checking'
+                  ? 'Comprobando disponibilidad…'
+                  : null}
+      </span>
+      {status === 'missing' || status === 'incomplete' || status === 'saving' ? (
+        <button type="button" class="btn sm quiet" onClick={save} disabled={status === 'saving'}>
+          {label}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -93,6 +150,7 @@ function ExerciseDemoModal({
           <div class="simple-demo-single-label">{phase.label}</div>
         )}
         {cue ? <p class="simple-demo-cue">{cue}</p> : null}
+        <OfflineGuideAction guide={guide} />
       </div>
     </Modal>
   );

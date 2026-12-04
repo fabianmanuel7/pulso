@@ -73,6 +73,36 @@ function isGuideImage(res) {
     /^image\//i.test(res.headers.get('content-type') || '');
 }
 
+function guidePath(relative) {
+  return /^exercise-(guides|demos)\/.+\.webp$/i.test(relative);
+}
+
+// Operación explícita del visor: solo sus imágenes (una o dos), nunca el catálogo.
+async function offlineGuide(data, source) {
+  if (!source || !source.url.startsWith(SCOPE) ||
+      !Array.isArray(data.urls) || !data.urls.length || data.urls.length > 2) return 'unavailable';
+  try {
+    var urls = [...new Set(data.urls.map(function (item) {
+      var url = new URL(item, SCOPE);
+      if (url.search || url.hash || !url.href.startsWith(SCOPE) ||
+          !guidePath(url.href.slice(SCOPE.length))) throw new Error('Guía no válida');
+      return url.href;
+    }))];
+    var cache = await caches.open(GUIDES_CACHE);
+    var complete = await Promise.all(urls.map(async function (url) {
+      if (isGuideImage(await cache.match(url))) return true;
+      if (data.save !== true) return false;
+      try {
+        var res = await fetchWithTimeout(new Request(url, { cache: 'no-cache' }));
+        if (!isGuideImage(res)) return false;
+        await cache.put(url, res);
+        return true;
+      } catch { return false; }
+    }));
+    return complete.every(Boolean) ? 'saved' : 'missing';
+  } catch { return 'unavailable'; }
+}
+
 async function loadGuide(req) {
   // La guía debe poder verse online aunque el navegador deniegue Cache Storage.
   var cache = await caches.open(GUIDES_CACHE).catch(function () { return null; });
@@ -113,7 +143,7 @@ self.addEventListener('fetch', function (e) {
     return;
   }
 
-  if (!/^exercise-(guides|demos)\/.+\.webp$/i.test(relative) || req.headers.has('range')) return;
+  if (!guidePath(relative) || req.headers.has('range')) return;
   e.respondWith(loadGuide(req));
 });
 
@@ -180,7 +210,11 @@ function scheduleRest(d) {
 
 self.addEventListener('message', function (e) {
   var d = e.data || {};
-  if (d.type === 'notify') {
+  if (d.type === 'offline-guide' && e.ports && e.ports[0]) {
+    e.waitUntil(offlineGuide(d, e.source).then(function (status) {
+      e.ports[0].postMessage(status);
+    }));
+  } else if (d.type === 'notify') {
     e.waitUntil(showNotice(d.title, d.body, d.tag, d.requireInteraction));
   } else if (d.type === 'schedule-rest') {
     e.waitUntil(scheduleRest(d));

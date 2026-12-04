@@ -866,3 +866,14 @@
   user-select: all;
   -webkit-user-select: all;
 }
+
+/* Solo en el visor: guardar la guía es una acción secundaria, no otro paso al entrenar. */
+.guide-offline-row {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.guide-offline-row [role='status']:empty {
+  display: none;
+}

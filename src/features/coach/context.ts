@@ -350,7 +350,7 @@ export function buildContext(params: BuildContextParams): string {
 
   /* ---------- estado actual ---------- */
   out.push('=== ESTADO ACTUAL ===');
-  const last = lastTrained(sessions, exercises);
+  const last = lastTrained(sessions, exercises, todayIso);
   const last7 = sessionsSince(sessions, 7, todayIso);
   const vol7 = groupVolume(last7, exercises);
   const sets7 = groupSets(last7, exercises);
