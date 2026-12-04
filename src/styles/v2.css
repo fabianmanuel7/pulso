@@ -874,6 +874,10 @@
   gap: 4px;
   text-align: center;
 }
+.guide-offline-row button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .guide-offline-row [role='status']:empty {
   display: none;
 }

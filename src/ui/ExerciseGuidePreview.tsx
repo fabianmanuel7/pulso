@@ -42,6 +42,7 @@ function OfflineGuideAction({ guide, onSaved }: { guide: ExerciseGuide; onSaved:
     'checking',
   );
   const requestId = useRef(0);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const sources = () => guide.phases.map((phase) => guideImageSrc(phase.src));
   useEffect(() => {
     const check = () => {
@@ -65,6 +66,16 @@ function OfflineGuideAction({ guide, onSaved }: { guide: ExerciseGuide; onSaved:
     setStatus('saving');
     void offlineGuide(sources(), true).then((result) => {
       if (requestId.current !== id) return;
+      const button = saveButton.current;
+      if (result !== 'missing' && button && document.activeElement === button) {
+        // El control se va a desmontar. Mantén el foco en este diálogo,
+        // salvo que la persona ya haya elegido otro control.
+        const dialog = button.closest('[role="dialog"]');
+        const next =
+          dialog?.querySelector<HTMLElement>('.simple-demo-phases button[aria-pressed="true"]') ??
+          dialog?.querySelector<HTMLElement>('.modal-head button');
+        next?.focus();
+      }
       setStatus(result === 'missing' ? 'incomplete' : result);
       if (result === 'saved') onSaved();
     });
@@ -86,7 +97,13 @@ function OfflineGuideAction({ guide, onSaved }: { guide: ExerciseGuide; onSaved:
                   : null}
       </span>
       {status === 'missing' || status === 'incomplete' || status === 'saving' ? (
-        <button type="button" class="btn sm quiet" onClick={save} disabled={status === 'saving'}>
+        <button
+          ref={saveButton}
+          type="button"
+          class="btn sm quiet"
+          onClick={save}
+          aria-disabled={status === 'saving' ? 'true' : undefined}
+        >
           {label}
         </button>
       ) : null}
