@@ -618,6 +618,15 @@ describe('el planificador sólo utiliza entrenamientos realizados hasta hoy', ()
     expect(localWeek({ ...noisy, from: addDays(HOY, 7) })).toEqual(localWeek({ ...clean, from: addDays(HOY, 7) }));
   });
 
+  it('omite un día inexistente aun si su carga desplazaría el historial real', () => {
+    const valid = session('2026-11-30', [{ exId: 'press', weight: 25, reps: 8 }]);
+    const invalid = session('2026-12-00', [{ exId: 'press', weight: 600, reps: 12 }]);
+    const opts = params({ todayIso: '2026-12-04', exercises: catalog, sessions: [valid] });
+    const dirty = { ...opts, sessions: [invalid, valid] };
+    expect(localSuggest(dirty)).toEqual(localSuggest(opts));
+    expect(localWeek(dirty)).toEqual(localWeek(opts));
+  });
+
   it('sólo fechas futuras o series sin marcar no se presentan como historial real', () => {
     const payload = localSuggest(params({ sessions: [future, unreal] }));
     expect(payload).toEqual(localSuggest(params()));

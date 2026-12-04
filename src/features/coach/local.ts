@@ -19,7 +19,7 @@
  */
 import { daysSince, groupSets, lastTrained, sessionDate, sessionsSince } from '@/domain/analytics';
 import { GOAL_REPS, GOAL_SETS, GROUPS, goalLabel, groupKeysInUse, groupLabel, isAvailable } from '@/domain/data';
-import { addDays, label as dateLabel, startOfWeek } from '@/domain/dates';
+import { addDays, isCalendarDate, label as dateLabel, startOfWeek } from '@/domain/dates';
 import { clamp, int, num } from '@/domain/num';
 import type { Session } from '@/domain/types';
 import type { PlanExercise, PlanInput, SuggestFn } from '@/domain/plan';
@@ -157,7 +157,7 @@ function focusOf(items: readonly PlanExercise[]): string {
 function completedHistory(sessions: readonly Session[], todayIso: string): Session[] {
   return sessions.flatMap((session) => {
     const date = sessionDate(session);
-    if (!date || date > todayIso) return [];
+    if (date > todayIso || !isCalendarDate(date)) return [];
     const entries = session.entries.filter((entry) => entry.sets.some((set) => set?.done === true));
     if (!entries.length) return [];
     return [entries.length === session.entries.length ? session : { ...session, entries }];

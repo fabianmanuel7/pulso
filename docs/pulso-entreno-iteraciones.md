@@ -15,3 +15,9 @@
 3. Registra ambos ejercicios de la primera ronda. El descanso debe empezar solo después del segundo y mencionar al primero. **Saltar descanso** no registra nada. Al registrar la cuarta serie, todavía puedes deshacerla o finalizar expresamente.
 
 **Pruebas y límites.** Ejecuta `npx vitest run src/ui/workout-focus.test.ts src/domain/session.test.ts src/domain/supersets.test.ts`. Se probó la app real con datos sintéticos en un perfil aislado de Chromium headless 147 (320 y 360 px, sin errores de JavaScript). También se comprobó que al recargar sigue el progreso correcto sin revivir el recibo. No se ha verificado VoiceOver/TalkBack, Firefox ni un Android o iPhone físico. No cambió el almacenamiento, la sincronización ni el mecanismo de aviso con móvil bloqueado.
+
+## Tanda adicional: foco al saltar desde la barra superior
+
+**6. Saltar con teclado sin perder el ejercicio.** En 320 px, Enter en el botón superior «Saltar» cerraba la barra de descanso y dejaba el foco en el documento. Ahora al activarlo por teclado o tecnología de asistencia se enfoca el encabezado del ejercicio visible antes de cerrar la barra; un toque no enfoca el formulario ni cambia el desplazamiento. Se probaron Enter, Space y la siguiente tabulación sin registrar otra serie. El vencimiento automático no roba el foco del campo RPE.
+
+En el mismo build se validaron el título largo a 320 px, RPE 7,5 en una única serie, RPE vacío, recarga del descanso con el mismo instante de fin, y una superserie desigual de dos y tres series en modo simple y normal.

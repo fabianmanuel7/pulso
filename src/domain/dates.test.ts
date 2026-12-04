@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addDays, addMonths, iso, parse, relative, today } from './dates';
+import { addDays, addMonths, isCalendarDate, iso, parse, relative, today } from './dates';
 
 describe('iso / parse', () => {
   it('una fecha YYYY-MM-DD se interpreta como local (no se desplaza de día)', () => {
@@ -33,5 +33,16 @@ describe('relative', () => {
     expect(relative(addDays(today(), -3))).toBe('hace 3 días');
     expect(relative(addDays(today(), 1))).toBe('mañana');
     expect(relative(addDays(today(), 3))).toBe('en 3 días');
+  });
+});
+
+describe('isCalendarDate', () => {
+  it.each(['2000-02-29', '2024-02-29', '2026-11-30', '2026-12-31'])('acepta %s', (day) => {
+    expect(isCalendarDate(day)).toBe(true);
+  });
+
+  it.each(['', 'fecha-invalida', '2026-1-05', '2026-01-05T12:00:00', '2026-12-00', '2026-13-01',
+    '2026-11-31', '2024-02-30', '2025-02-29', '1900-02-29'])('rechaza %s', (day) => {
+    expect(isCalendarDate(day)).toBe(false);
   });
 });

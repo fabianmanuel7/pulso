@@ -33,6 +33,18 @@ export const MONTHS = [
 
 export type DateStyle = 'short' | 'medium' | 'month' | 'long';
 
+/** Día civil gregoriano en el formato del calendario; no normaliza desbordamientos. */
+export function isCalendarDate(value: string): boolean {
+  if (value.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8));
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const last = month === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
+  return day <= last;
+}
+
 export function iso(date?: Date | string | number): string {
   /* `new Date('2026-09-24')` se interpreta como medianoche UTC; con la fecha ya
      ISO local hay que construirla en local para no perder un día en zonas UTC-. */

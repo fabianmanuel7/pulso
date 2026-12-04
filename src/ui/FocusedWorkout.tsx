@@ -42,7 +42,7 @@ import '../styles/workout-focus.css';
 
 const FOCUS_FORM = 'focused-workout-series';
 
-function FocusRest() {
+function FocusRest({ onKeyboardContinue }: { onKeyboardContinue: () => void }) {
   const state = rest.value;
   const seconds = restSeconds.value;
   if (!state.running) return null;
@@ -65,7 +65,16 @@ function FocusRest() {
         <button type="button" class="btn" onClick={() => addRestSeconds(15)}>
           +15 s
         </button>
-        <button type="button" class="btn quiet" onClick={stopRestTimer}>
+        <button
+          type="button"
+          class="btn quiet"
+          onClick={(event) => {
+            // Este control desaparecerá al cerrar el descanso. No perder el
+            // foco ni invocar otra acción al usar el teclado o un lector.
+            if (event.detail === 0) onKeyboardContinue();
+            stopRestTimer();
+          }}
+        >
           {seconds ? 'Saltar' : 'Seguir'}
         </button>
       </div>
@@ -537,7 +546,11 @@ export function FocusedWorkout({
           </div>
         ) : null}
       </section>
-      <FocusRest />
+      <FocusRest
+        onKeyboardContinue={() => {
+          container.current?.querySelector<HTMLElement>('.fw-step-heading')?.focus();
+        }}
+      />
       <div class={undoable ? 'fw-receipt' : 'fw-receipt-empty'}>
         <span role="status" aria-atomic="true">
           {undoable && receipt ? (

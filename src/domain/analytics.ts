@@ -17,6 +17,7 @@ import {
   diffDays,
   dowIdx,
   iso,
+  isCalendarDate,
   label as dateLabel,
   relative,
   startOfWeek,
@@ -157,7 +158,7 @@ export function sessionsSince(
   const from = addDays(todayIso, -num(days) + 1);
   return sessions.filter((session) => {
     const date = sessionDate(session);
-    return date >= from && date <= todayIso;
+    return date >= from && date <= todayIso && isCalendarDate(date);
   });
 }
 
@@ -217,7 +218,7 @@ export function lastTrained(
   const out: Record<string, string> = {};
   for (const session of sessions) {
     const iso = sessionDate(session);
-    if (!iso || iso > todayIso) continue;
+    if (iso > todayIso || !isCalendarDate(iso)) continue;
     for (const entry of session.entries) {
       if (!hasCompletedSet(entry)) continue;
       const key = groupOf(entry, byId);
@@ -250,7 +251,7 @@ export function weeklySeries(
     const to = addDays(from, 6);
     const inWeek = sessions.filter((s) => {
       const d = sessionDate(s);
-      return d >= from && d <= to && d <= todayIso;
+      return d >= from && d <= to && d <= todayIso && isCalendarDate(d);
     });
     out.push({
       iso: from,
@@ -548,7 +549,7 @@ export function recentExercises(
   });
   for (const session of ordered) {
     const date = sessionDate(session);
-    if (!date || date > todayIso) continue;
+    if (date > todayIso || !isCalendarDate(date)) continue;
     for (const entry of session.entries) {
       if (seen.has(entry.exId) || !hasCompletedSet(entry)) continue;
       seen.add(entry.exId);

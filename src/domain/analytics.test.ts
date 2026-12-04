@@ -604,3 +604,43 @@ describe('métricas retrospectivas con fechas importadas', () => {
     ]);
   });
 });
+
+describe('días inválidos en copias importadas', () => {
+  it('no cambia el rango semanal, pero ignora entradas cuyo día no existe', () => {
+    const valid = sesion('2026-11-30', [press([serie(20, 8)])]);
+    const dayZero = sesion('2026-12-00', [press([serie(900, 8)])]);
+    const notADate = sesion('fecha-invalida', [press([serie(600, 8)])]);
+    const future = sesion('2026-12-05', [press([serie(900, 8)])]);
+    const list = [dayZero, notADate, future, valid];
+    const raw = JSON.stringify(list);
+    expect(sessionsSince(list, 7, '2026-12-04')).toEqual([valid]);
+    expect(weeklySeries(list, 1, '2026-12-04')[0]).toMatchObject({
+      from: '2026-11-30', to: '2026-12-06', sessions: 1, sets: 1, volume: 160,
+    });
+    expect(lastTrained(list, BIBLIOTECA, '2026-12-04')).toEqual({ pecho: '2026-11-30' });
+    expect(recentExercises(list, BIBLIOTECA, 10, '2026-12-04')).toEqual([
+      { ex: BIBLIOTECA[0], date: '2026-11-30' },
+    ]);
+    expect(sessionDate(dayZero)).toBe('2026-12-00');
+    expect(JSON.stringify(list)).toBe(raw);
+  });
+
+  it('si falta el día explícito, conserva la inferencia local desde la hora del historial', () => {
+    const legacy = sesion('', [press([serie(20, 8)])], {
+      startedAt: '2026-11-30T23:30:00', endedAt: '2026-12-01T00:30:00',
+    });
+    expect(sessionDate(legacy)).toBe('2026-11-30');
+    expect(sessionsSince([legacy], 7, '2026-12-04')).toEqual([legacy]);
+    expect(weeklySeries([legacy], 1, '2026-12-04')[0]).toMatchObject({ sessions: 1, minutes: 60 });
+    expect(legacy.date).toBe('');
+  });
+
+  it('conserva el 29 de febrero bisiesto pero no usa un 30 ficticio para dar actividad reciente', () => {
+    const leap = sesion('2024-02-29', [press([serie(30, 8)])]);
+    const overflow = sesion('2024-02-30', [press([serie(30, 8)])]);
+    const sessions = [overflow, leap];
+    expect(sessionsSince(sessions, 7, '2024-03-01')).toEqual([leap]);
+    expect(weeklySeries(sessions, 1, '2024-03-01')[0]).toMatchObject({ sessions: 1, volume: 240 });
+    expect(lastTrained(sessions, BIBLIOTECA, '2024-03-01')).toEqual({ pecho: '2024-02-29' });
+  });
+});
