@@ -67,6 +67,7 @@ import { PlatesModal } from './PlatesModal';
 import { Ring } from './Ring';
 import { RoutinePickerModal } from './RoutinePickerModal';
 import { toast } from './toast';
+import { updateWorkoutNoteText } from './workout-note-draft';
 
 /** Reloj de la sesión. Aislado a propósito: es lo que se repinta cada segundo. */
 function Clock() {
@@ -500,8 +501,7 @@ function EntryCard(props: {
 }) {
   const { entry: en, index: i, total, unit, onPlates } = props;
   const [notesOpen, setNotesOpen] = useState(false);
-  const [notesDraft, setNotesDraft] = useState('');
-  const [shareNoteDraft, setShareNoteDraft] = useState(false);
+  const [noteDraft, setNoteDraft] = useState({ text: '', share: false });
   const [cueOpen, setCueOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const [restDraft, setRestDraft] = useState('');
@@ -550,13 +550,12 @@ function EntryCard(props: {
   const canShowDemo = !props.collapsed;
 
   const cancelNotes = () => {
-    setNotesDraft(en.notes);
-    setShareNoteDraft(en.coachNoteShared === true);
+    setNoteDraft({ text: en.notes, share: en.coachNoteShared === true });
     setNotesOpen(false);
     menuButton.current?.focus();
   };
   const saveNotes = () => {
-    setNotes(i, notesDraft, shareNoteDraft);
+    setNotes(i, noteDraft.text, noteDraft.share);
     setNotesOpen(false);
     menuButton.current?.focus();
   };
@@ -720,8 +719,7 @@ function EntryCard(props: {
                   if (notesOpen) {
                     cancelNotes();
                   } else {
-                    setNotesDraft(en.notes);
-                    setShareNoteDraft(en.coachNoteShared === true);
+                    setNoteDraft({ text: en.notes, share: en.coachNoteShared === true });
                     setNotesOpen(true);
                   }
                   setMenuOpen(false);
@@ -855,10 +853,11 @@ function EntryCard(props: {
                 class="input sm"
                 placeholder="Cómo te sentiste, molestias…"
                 aria-label={`Nota personal de ${en.name}`}
-                value={notesDraft}
-                onInput={(event: Event) =>
-                  setNotesDraft((event.currentTarget as HTMLInputElement).value)
-                }
+                value={noteDraft.text}
+                onInput={(event: Event) => {
+                  const text = (event.currentTarget as HTMLInputElement).value;
+                  setNoteDraft((current) => updateWorkoutNoteText(current, text));
+                }}
                 onKeyDown={(event: KeyboardEvent) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
@@ -872,13 +871,18 @@ function EntryCard(props: {
               <label class="row tiny muted" style="gap:8px; margin:8px 0">
                 <input
                   type="checkbox"
-                  checked={shareNoteDraft}
-                  onChange={(event: Event) =>
-                    setShareNoteDraft((event.currentTarget as HTMLInputElement).checked)
-                  }
+                  checked={noteDraft.share}
+                  disabled={!noteDraft.text.trim()}
+                  onChange={(event: Event) => {
+                    const share = (event.currentTarget as HTMLInputElement).checked;
+                    setNoteDraft((current) => ({ ...current, share }));
+                  }}
                 />
                 Compartir esta nota con el Coach
               </label>
+              <div class="tiny muted mb-s">
+                Si cambias el texto, vuelve a marcar la casilla para compartirlo.
+              </div>
               <div class="row wrap" style="gap:6px">
                 <button type="button" class="btn sm primary" onClick={saveNotes}>
                   Guardar

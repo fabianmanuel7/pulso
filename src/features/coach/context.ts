@@ -46,6 +46,7 @@ import { fromKg, toKg, unitLabel } from '@/domain/units';
 import type { Exercise, Session, Unit } from '@/domain/types';
 import { consolidatedHistory } from './history';
 import { buildInsights, planChangeBullets } from './insights';
+import { sharedWorkoutNote } from './note-consent';
 import type { BuildContextParams, CoachRoutine } from './types';
 
 /** Si una sesión no tiene `endedAt`, `durationOf` recibe 0: no se inventa duración. */
@@ -128,10 +129,7 @@ function sessionLine(
         ` · descanso ${int(item.rest, 90)}s · cumple ${cumplidas}/${done.length}]`;
       if (done.length < goalSets) target += ` (series ${done.length}/${goalSets})`;
     }
-    const sharedNote =
-      entry.coachNoteShared === true
-        ? String(entry.personalNote ?? entry.notes ?? '').trim()
-        : '';
+    const sharedNote = sharedWorkoutNote(entry);
     const notes = sharedNote ? ` [feedback compartido: ${sharedNote}]` : '';
     const adaptive = entry.adaptation as
       | { recommended?: { sets?: { weight?: number | null; reps?: number }[] }; feedback?: string }
@@ -298,9 +296,8 @@ export function buildContext(params: BuildContextParams): string {
     for (const entry of active.entries) {
       const done = entry.sets.filter((set) => set.done).length;
       const total = entry.sets.length;
-      const sharedNote = entry.coachNoteShared === true && entry.notes.trim()
-        ? ` · feedback compartido: ${entry.notes.trim()}`
-        : '';
+      const note = sharedWorkoutNote(entry);
+      const sharedNote = note ? ` · feedback compartido: ${note}` : '';
       out.push(
         `- ${nameOf(entry.exId, entry.name)}: ${done}/${total} hechas` +
           (done < total ? ` (${total - done} pendientes)` : '') +

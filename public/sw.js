@@ -22,8 +22,8 @@ var SCOPE = self.registration.scope;
 var SHELL_PREFIX = 'pulso-shell:' + SCOPE + ':';
 var SHELL_CACHE = SHELL_PREFIX + BUILD_ID;
 var GUIDES_CACHE = 'pulso-guides:' + SCOPE;
-var SHELL_PATHS = new Set(BUILD_SHELL.map(function (item) {
-  return new URL(item[0], SCOPE).pathname;
+var SHELL_INTEGRITY = new Map(BUILD_SHELL.map(function (item) {
+  return [new URL(item[0], SCOPE).href, item[1]];
 }));
 var FETCH_TIMEOUT_MS = 8000;
 
@@ -128,18 +128,31 @@ async function loadGuide(req) {
   return isGuideImage(hit) ? hit : fallback;
 }
 
+async function loadShell(key, integrity) {
+  var cache = await caches.open(SHELL_CACHE).catch(function () { return null; });
+  var hit = cache && await cache.match(key).catch(function () { return null; });
+  if (hit) return hit;
+  // Una entrada expulsada se recupera online, pero jamás con bytes de otro build.
+  var res = await fetch(new Request(key, { cache: 'reload', integrity: integrity, redirect: 'error' }));
+  if (cache && res.status === 200 && res.type === 'basic') {
+    try { await cache.put(key, res.clone()); } catch { /* disponible online aun sin cuota */ }
+  }
+  return res;
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(SCOPE)) return;
 
-  var path = new URL(req.url).pathname;
-  var relative = path.slice(new URL(SCOPE).pathname.length);
+  var url = new URL(req.url);
+  var relative = url.pathname.slice(new URL(SCOPE).pathname.length);
   var isEntry = req.mode === 'navigate' && (relative === '' || relative === 'index.html');
-  if (isEntry || SHELL_PATHS.has(path)) {
-    var key = isEntry ? new URL('index.html', SCOPE).href : new URL(path, SCOPE).href;
-    e.respondWith(caches.open(SHELL_CACHE).then(function (cache) {
-      return cache.match(key).then(function (hit) { return hit || fetch(req); });
-    }));
+  url.search = '';
+  url.hash = '';
+  var shellUrl = isEntry ? new URL('index.html', SCOPE) : url;
+  var integrity = SHELL_INTEGRITY.get(shellUrl.href);
+  if (integrity) {
+    e.respondWith(loadShell(shellUrl.href, integrity));
     return;
   }
 

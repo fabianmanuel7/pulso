@@ -17,7 +17,9 @@ function basic(content: string, type: string, status = 200) {
 function setup() {
   const listeners = new Map<string, (event: object) => void>();
   const fetch = vi.fn<(req: Request) => Promise<Response>>();
-  const match = vi.fn<(key: string | Request) => Promise<Response | undefined>>();
+  const match = vi.fn<(key: string | Request) => Promise<Response | undefined>>(() =>
+    Promise.resolve(undefined),
+  );
   const cache = {
     addAll: vi.fn(() => Promise.resolve()),
     put: vi.fn<(key: string | Request, response: Response) => Promise<void>>(() =>
@@ -114,6 +116,31 @@ describe('ciclo real del service worker', () => {
     expect(h.caches.delete.mock.calls).toEqual([['pulso-shell:' + scope + ':nuevo']]);
     expect(h.claim).not.toHaveBeenCalled();
   });
+  it('recupera solo bytes del shell activo y los deja disponibles para el próximo uso offline', async () => {
+    const h = setup();
+    const online = basic('HTML correcto', 'text/html');
+    h.fetch.mockResolvedValue(online);
+    expect(await h.request('index.html?v=1')).toBe(online);
+    const req = h.fetch.mock.calls[0]?.[0];
+    expect(req?.url).toBe(scope + 'index.html');
+    expect(req?.integrity).toBe('sha256-prueba');
+    expect(req?.redirect).toBe('error');
+    expect(h.cache.put).toHaveBeenCalledWith(scope + 'index.html', expect.any(Response));
+    h.cache.match.mockResolvedValue(online);
+    expect(await h.request('index.html?v=2')).toBe(online);
+    expect(h.fetch).toHaveBeenCalledOnce();
+  });
+  it('un fallo de integridad no mete un HTML distinto; una cuota fallida no bloquea bytes verificados', async () => {
+    const h = setup();
+    h.fetch.mockRejectedValueOnce(new TypeError('error de integridad'));
+    await expect(h.request('index.html')).rejects.toThrow('integridad');
+    expect(h.cache.put).not.toHaveBeenCalled();
+    const online = basic('HTML original', 'text/html');
+    h.fetch.mockResolvedValueOnce(online);
+    h.cache.put.mockRejectedValueOnce(new Error('sin cuota'));
+    expect(await h.request('index.html')).toBe(online);
+  });
+
   it.each([503, 429, 408, 200])(
     'guía en caché si la red devuelve %i sin imagen',
     async (status) => {
