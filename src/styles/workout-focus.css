@@ -1,4 +1,10 @@
 /* Modo súper simple: una serie editable, progreso visible incluso durante el descanso. */
+html:has(.fw) {
+  /* Reserva el pie fijo durante la tabulación. A 320 px, su texto ampliado
+     cabe en 108 px con el botón, más el margen del indicador de foco. */
+  --fw-focus-clearance: calc(120px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-block-end: var(--fw-focus-clearance);
+}
 .fw {
   --fw-surface: color-mix(in srgb, var(--surface) 96%, var(--accent));
   --fw-line: color-mix(in srgb, var(--border) 85%, var(--muted));
@@ -8,7 +14,7 @@
   gap: 11px;
   width: min(100%, 520px);
   margin: 0 auto;
-  padding-bottom: calc(93px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--fw-focus-clearance, calc(93px + env(safe-area-inset-bottom, 0px)));
 }
 .fw section {
   margin: 0;
@@ -80,6 +86,7 @@
 }
 .fw-rest {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   border: 1px solid var(--fw-line);
@@ -103,7 +110,7 @@
 }
 .fw-rest-reading {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 6.3em;
 }
 .fw-rest-reading strong {
   font-size: 23px;
@@ -129,6 +136,7 @@
   display: flex;
   gap: 4px;
   flex: none;
+  margin-inline-start: auto;
 }
 .fw-rest-actions .btn {
   min-width: 42px;

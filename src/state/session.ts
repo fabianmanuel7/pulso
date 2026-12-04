@@ -70,7 +70,8 @@ import {
   toggleSet,
 } from '@/domain/session';
 import { freshSupersetIds } from '@/domain/supersets';
-import type { ActiveEntry, ActiveSession, PlanItem, RestState, Session } from '@/domain/types';
+import { fromKg, toKg } from '@/domain/units';
+import type { ActiveEntry, ActiveSession, PlanItem, RestState, Session, Unit } from '@/domain/types';
 import { beep, ensureAudio, vibrate } from '@/platform/audio';
 import {
   keepAliveNeeded,
@@ -166,7 +167,9 @@ const suggestForStart = (
   reps?: number,
   sets?: number,
   prescription?: { repMin: number; repMax: number; weight?: number | null },
+  unit: Unit = settings.value.units,
 ): Suggestion => {
+  const preferred = settings.value;
   const ex = exercises.value.find((item) => item.id === exId);
   const repMin = prescription?.repMin ?? (reps ? Math.min(reps, ex?.repMin ?? reps) : ex?.repMin ?? 8);
   const repMax = prescription?.repMax ?? (reps ? Math.max(reps, ex?.repMax ?? reps) : ex?.repMax ?? 12);
@@ -179,11 +182,13 @@ const suggestForStart = (
       repMax,
       ...(prescription?.weight !== undefined ? { weight: prescription.weight } : {}),
     },
-    unit: settings.value.units,
-    ...(settings.value.increment > 0 ? { increment: settings.value.increment } : {}),
-    plates: settings.value.plates,
-    bars: settings.value.bars,
-    ...adaptiveLoadOptions(ex, settings.value, equipment.value),
+    unit,
+    ...(preferred.increment > 0 ? {
+      increment: unit === preferred.units ? preferred.increment : fromKg(toKg(preferred.increment, preferred.units), unit),
+    } : {}),
+    plates: preferred.plates,
+    bars: preferred.bars,
+    ...adaptiveLoadOptions(ex, preferred, equipment.value),
   });
 };
 
@@ -317,13 +322,10 @@ export function clearJustAdded(): void {
   justAdded.value = null;
 }
 
-/** Sugerencia de progresión con las reps que prescribe la rutina o el catálogo. */
-const suggestFor = (
-  exId: string,
-  reps: number,
-  sets?: number,
-  prescription?: { repMin: number; repMax: number; weight?: number | null },
-): Suggestion => suggestForStart(exId, reps, sets, prescription);
+/** La sugerencia de los ejercicios añadidos vive en el mismo marco que la sesión activa. */
+function suggestForSession(unit: Unit): Parameters<typeof entriesFromRoutine>[1] {
+  return (exId, reps, sets, prescription) => suggestForStart(exId, reps, sets, prescription, unit);
+}
 
 /**
  * Añade ejercicios al FINAL de la sesión (nunca toca los que ya están) y devuelve
@@ -355,9 +357,14 @@ export function addEntries(entries: readonly ActiveEntry[]): number | null {
 
 /** El picker multi: N ejercicios de una vez, rellenos como los de `startFromItems`. */
 export function addExercises(exIds: readonly string[]): number | null {
-  if (!active.value || !exIds.length) return null;
+  const current = active.value;
+  if (!current || !exIds.length) return null;
   return addEntries(
-    entriesFromRoutine({ items: exIds.map((exId) => ({ exId })) }, suggestFor, exercises.value),
+    entriesFromRoutine(
+      { items: exIds.map((exId) => ({ exId })) },
+      suggestForSession(current.unit),
+      exercises.value,
+    ),
   );
 }
 
@@ -368,8 +375,16 @@ export function addExercises(exIds: readonly string[]): number | null {
  */
 export function addRoutineToSession(routineId: string): number | null {
   const routine = findRoutine(routineId);
-  if (!routine || !active.value) return null;
-  return addEntries(entriesFromRoutine(routine, suggestFor, exercises.value));
+  const current = active.value;
+  if (!routine || !current) return null;
+  const sourceUnit = settings.value.units;
+  // Las rutinas históricas no guardan unidad: al empezar una rutina esos números
+  // se leen en la preferencia actual. Conserva esa interpretación y convierte
+  // sólo la copia para la sesión existente.
+  const items = sourceUnit === current.unit ? routine.items : routine.items.map((item) =>
+    item.weight == null ? item : { ...item, weight: round(fromKg(toKg(item.weight, sourceUnit), current.unit), 2) },
+  );
+  return addEntries(entriesFromRoutine({ items }, suggestForSession(current.unit), exercises.value));
 }
 
 /**

@@ -390,9 +390,10 @@ function FocusEntry({
       {choice === 'plates' ? (
         <PlatesModal
           entry={entry}
+          unit={unit}
           onClose={() => setChoice(null)}
-          onUse={(kg) => {
-            if (readLive()) applyPlateWeight(step.entryIndex, kg);
+          onUse={(weight) => {
+            if (readLive()) applyPlateWeight(step.entryIndex, weight);
             setChoice(null);
           }}
         />

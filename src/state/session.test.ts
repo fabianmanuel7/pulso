@@ -413,3 +413,63 @@ describe('finishEntryAt', () => {
     expect(session.active.value?.finished).toBeUndefined();
   });
 });
+
+describe('añadir series con una unidad de sesión distinta del perfil', () => {
+  it.each([
+    { unit: 'kg', profileUnit: 'lb', origin: 25, rawFixed: 50, fixed: 22.68 },
+    { unit: 'lb', profileUnit: 'kg', origin: 55.12, rawFixed: 22.68, fixed: 50 },
+  ] as const)('mantiene $unit y adapta series y pesos prescritos desde $profileUnit', ({
+    unit, profileUnit, origin, rawFixed, fixed,
+  }) => {
+    const [warmup, fromHistory, fromRoutine] = store.exercises.value.slice(0, 3).map((ex) => ex.id);
+    store.patchSettings({ units: unit });
+    const routine = store.addRoutine({
+      name: 'Carga fija de la rutina',
+      source: 'manual',
+      items: [{ exId: fromRoutine, sets: 3, repMin: 8, repMax: 12, weight: rawFixed }],
+    });
+    const initialHistory: Session = {
+      id: 'qa-historial-unidades',
+      date: '2026-11-30',
+      startedAt: '2026-11-30T10:00:00Z',
+      unit,
+      entries: [{ exId: fromHistory, sets: Array.from({ length: 3 }, () => ({ weight: origin, reps: 7, done: true })) }],
+    };
+    store.writeState({ ...store.readState(), sessions: [initialHistory] });
+    store.refresh();
+    session.startFromPlan([{ exId: warmup, weight: 10, repMin: 8, repMax: 8, sets: 1 }]);
+    session.toggleSetAt(0, 0);
+    store.patchSettings({ units: profileUnit });
+    session.addExercises([fromHistory]);
+    session.addRoutineToSession(routine.id);
+
+    const active = store.readState().active;
+    expect(active?.unit).toBe(unit);
+    expect(active?.entries[0].sets[0]).toMatchObject({ weight: 10, done: true });
+    expect(active?.entries[1].basis).toContain(' ' + unit);
+    expect(active?.entries[1].sets[0].weight).toBeCloseTo(origin, 2);
+    expect(active?.entries[1].adaptation?.recommended.sets[0].weight).toBeCloseTo(origin, 2);
+    expect(active?.entries[2].sets[0].weight).toBeCloseTo(fixed, 2);
+    expect(active?.entries[2].adaptation?.recommended.sets[0].weight).toBeCloseTo(fixed, 2);
+    expect(store.findRoutine(routine.id)?.items).toEqual(routine.items);
+    expect(store.findRoutine(routine.id)?.items[0].weight).toBe(rawFixed);
+    expect(store.readState().sessions).toContainEqual(initialHistory);
+  });
+
+  it('convierte el incremento explícito desde libras antes de sugerir el salto en kg', () => {
+    const ex = firstId();
+    const last: Session = {
+      id: 'qa-incremento-lb-pasa-a-kg',
+      date: '2026-11-30',
+      startedAt: '2026-11-30T10:00:00Z',
+      unit: 'kg',
+      entries: [{ exId: ex, sets: Array.from({ length: 4 }, () => ({ weight: 25, reps: 15, done: true })) }],
+    };
+    store.writeState({ ...store.readState(), sessions: [last] });
+    store.refresh();
+    session.startFreeSession();
+    store.patchSettings({ units: 'lb', increment: 5 });
+    session.addExercises([ex]);
+    expect(store.readState().active?.entries[0].sets[0].weight).toBeCloseTo(27.27, 2);
+  });
+});

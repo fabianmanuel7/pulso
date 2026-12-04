@@ -28,7 +28,7 @@ export interface PlatesProps {
   initialMode?: PlateModeKey;
   exerciseName?: string;
   onModeChange?: (mode: PlateModeKey) => void;
-  /** kg en la unidad del usuario (lo que se aplicaría a la serie) */
+  /** Peso en la unidad del control (`unit`), no necesariamente kg. */
   onUse?: (weight: number) => void;
 }
 

@@ -8,19 +8,21 @@
  * EJERCICIO, como, así que al reabrirlo sale el que usarías.
  */
 import { plateInitialWeight } from '@/domain/session';
-import type { ActiveEntry } from '@/domain/types';
+import type { ActiveEntry, Unit } from '@/domain/types';
 import { rememberPlateMode, settings } from '@/state/store';
 import { Modal } from './Modal';
 import { Plates } from './Plates';
 
 export interface PlatesModalProps {
   entry: ActiveEntry;
+  /** Los pesos de esta sesión ya se guardan en esta unidad. */
+  unit: Unit;
   onClose: () => void;
-  /** kg en la unidad del usuario (la serie ya está escrita al llamar) */
-  onUse: (kg: number) => void;
+  /** Peso listo para aplicar, en la unidad fija de la sesión. */
+  onUse: (weight: number) => void;
 }
 
-export function PlatesModal({ entry, onClose, onUse }: PlatesModalProps) {
+export function PlatesModal({ entry, unit, onClose, onUse }: PlatesModalProps) {
   const s = settings.value;
   return (
     <Modal
@@ -35,7 +37,7 @@ export function PlatesModal({ entry, onClose, onUse }: PlatesModalProps) {
       <Plates
         plates={s.plates}
         bars={s.bars}
-        unit={s.units}
+        unit={unit}
         initialTarget={plateInitialWeight(entry) || ''}
         initialMode={s.plateModes[entry.exId] ?? 'bar'}
         exerciseName={entry.name}
