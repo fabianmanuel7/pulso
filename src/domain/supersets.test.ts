@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { finishSession, moveEntry, removeEntry, toggleSet } from './session';
 import {
   freshSupersetIds,
+  groupOf,
   linkAt,
+  nextInSuperset,
   partnerAfter,
   pruneSupersets,
   supersetGroups,
@@ -108,6 +110,20 @@ describe('partnerAfter', () => {
   });
 });
 
+describe('nextInSuperset', () => {
+  const next = (entries: ActiveEntry[]) =>
+    nextInSuperset(entries, groupOf(entries, 0)!, (set) => set.done);
+  it('elige la ronda menor aun con omisiones manuales, y desempata por orden', () => {
+    const a = entry('a', 'ss1', 1);
+    const b = entry('b', 'ss1');
+    b.sets[1].done = true;
+    expect(next([a, b])).toEqual({ entryIndex: 1, setIndex: 0 });
+    b.sets[0].done = true;
+    expect(next([a, b])).toEqual({ entryIndex: 0, setIndex: 1 });
+    expect(next([entry('a', 'ss1', 2), b])).toBeNull();
+  });
+});
+
 describe('toggleSet en una superserie', () => {
   it('marcar una serie del primer ejercicio no arranca descanso', () => {
     const result = toggleSet(session([entry('a', 'ss1'), entry('b', 'ss1')]), 0, 0, OPTS);
@@ -122,6 +138,25 @@ describe('toggleSet en una superserie', () => {
       OPTS,
     );
     expect(result?.rest).toMatchObject({ action: 'start', label: 'b' });
+  });
+
+  it('descansa entre rondas y anuncia el primer participante de la siguiente', () => {
+    let s = session([entry('a', 'ss1'), entry('b', 'ss1'), entry('c', 'ss1'), entry('d', null)]);
+    for (const [i, round, expected] of [[0,0,''], [1,0,''], [2,0,'a'], [0,1,''], [1,1,''], [2,1,'d']] as const) {
+      const marked = toggleSet(s, i, round, OPTS)!;
+      expect(marked.rest).toMatchObject(expected ? { action: 'start', label: expected } : { action: 'none' });
+      s = marked.session;
+    }
+  });
+
+  it('no inventa una pierna de la ronda si un miembro ya no tiene series', () => {
+    const short = entry('a', 'ss1');
+    short.sets.pop();
+    let s = session([short, entry('b', 'ss1')]);
+    s = toggleSet(s, 0, 0, OPTS)!.session;
+    const between = toggleSet(s, 1, 0, OPTS)!;
+    expect(between.rest).toMatchObject({action: 'start', label: 'b'});
+    expect(toggleSet(between.session, 1, 1, OPTS)!.rest.action).toBe('none');
   });
 
   it('un ejercicio suelto conserva su descanso de siempre', () => {

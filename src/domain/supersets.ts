@@ -108,6 +108,20 @@ export function partnerAfter(entries: readonly SupersetEntryLike[], index: numbe
   return null;
 }
 
+/** Earliest pending round in this contiguous group, in exercise order on ties. */
+export function nextInSuperset<S>(
+  entries: readonly { sets: readonly S[] }[],
+  group: SupersetGroup,
+  isDone: (set: S) => boolean,
+): { entryIndex: number; setIndex: number } | null {
+  let next: { entryIndex: number; setIndex: number } | null = null;
+  for (const entryIndex of group.indices) {
+    const setIndex = entries[entryIndex].sets.findIndex((set) => !isDone(set));
+    if (setIndex >= 0 && (!next || setIndex < next.setIndex)) next = { entryIndex, setIndex };
+  }
+  return next;
+}
+
 /** Id estable y único para un par nuevo (nunca choca con los de otra rutina). */
 let seq = 0;
 export function newSupersetId(): string {

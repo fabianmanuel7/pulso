@@ -20,6 +20,7 @@ import { SessionHistory } from './SessionHistory';
 import {
   currentWeekSummary,
   compareExerciseSessions,
+  type ExerciseComparisonPair,
   exerciseProgressSummary,
   historyExerciseIds,
   latestRecords,
@@ -156,7 +157,7 @@ type SetRow = {
   delta?: number;
 };
 
-function comparisonRows({ latest, previous, repsDelta }: ExerciseSessionComparison): SetRow[] {
+function comparisonRows({ latest, previous, repsDelta }: ExerciseComparisonPair): SetRow[] {
   const rows = new Map<string, SetRow>();
   const add = (sets: ExerciseComparisonSet[], side: 'previous' | 'latest') => {
     const duplicates = new Map<string, number>();
@@ -191,7 +192,10 @@ function ExerciseComparison({
   bodyweight: boolean;
   units: Unit;
 }) {
-  const { latest, previous, repsDelta } = comparison;
+  const [useComparable, setUseComparable] = useState(false);
+  const alternative = useComparable ? comparison.comparable : null;
+  const { latest } = comparison;
+  const { previous, repsDelta } = alternative ?? comparison;
   const total = repsDelta?.reduce((sum, value) => sum + value, 0);
   const first = latest.sets[0];
   const uniform = first && latest.sets.every(({ weight }) =>
@@ -201,13 +205,14 @@ function ExerciseComparison({
         Math.abs(toKg(weight, latest.unit) - toKg(first.weight, latest.unit)) < 0.01,
   );
   const headline = !previous ? 'Primera sesión' : total === undefined ? 'Sin cambio comparable' :
-    total === 0 ? 'Mismas reps' : `${signed(total)} reps`;
+    total === 0 ? (repsDelta?.every((delta) => delta === 0) ? 'Mismas reps' : 'Mismo total de reps') :
+    `${signed(total)} reps`;
   const detail = !previous
     ? 'Repite este ejercicio para poder comparar.'
     : repsDelta
       ? uniform && first ? `Misma carga · ${loadLabel(first.weight, latest.unit, units, bodyweight)}` : 'Misma carga por serie'
       : 'Cambió la carga o las series registradas, o falta un dato de carga.';
-  const rows = comparisonRows(comparison);
+  const rows = comparisonRows({ latest, previous, repsDelta });
   const repeat = rows.some(({ set }) => set.occurrence > 0);
   const cell = (set: ExerciseComparisonSet | undefined, unit: Unit) => {
     if (!set) return <span aria-label="Sin serie registrada">—</span>;
@@ -218,12 +223,20 @@ function ExerciseComparison({
   };
   return (
     <>
+      {comparison.comparable ? (
+        <div class="pg2-reference" role="group" aria-label="Comparar la última sesión con">
+          <span aria-hidden="true">Comparar con</span>
+          <button type="button" aria-pressed={!alternative} onClick={() => setUseComparable(false)}>Sesión anterior</button>
+          <button type="button" aria-pressed={!!alternative} onClick={() => setUseComparable(true)}>Última comparable</button>
+        </div>
+      ) : null}
       <div class="pg2-comparison-lead">
         <div>
-          <div class="pg2-comparison-eyebrow">{previous ? 'Últimas dos sesiones' : 'Última sesión'}</div>
+          <div class="pg2-comparison-eyebrow">{alternative ? 'Frente a la última comparable' : previous ? 'Últimas dos sesiones' : 'Última sesión'}</div>
           <div aria-live="polite" aria-atomic="true">
             <strong class={total !== undefined && total > 0 ? 'pg2-gain' : undefined}>{headline}</strong>
             <p>{detail}</p>
+            {previous && !repsDelta && !comparison.comparable ? <p>No hay una sesión anterior con las mismas cargas y series.</p> : null}
           </div>
         </div>
         <span class="pg2-comparison-icon" aria-hidden="true"><Icon name="chart" /></span>
@@ -232,7 +245,7 @@ function ExerciseComparison({
         <thead>
           <tr>
             <th scope="col">Serie</th>
-            {previous ? <th scope="col">Anterior<time dateTime={previous.date}>{dateLabel(previous.date, 'medium')}</time></th> : null}
+            {previous ? <th scope="col">{alternative ? 'Comparable' : 'Anterior'}<time dateTime={previous.date}>{dateLabel(previous.date, 'medium')}</time></th> : null}
             <th scope="col">Última<time dateTime={latest.date}>{dateLabel(latest.date, 'medium')}</time></th>
             {repsDelta ? <th scope="col">Cambio</th> : null}
           </tr>
@@ -313,7 +326,7 @@ function ExerciseProgress() {
           </div>
         </> : <h2>Comparar ejercicio</h2>}
         {selected && comparison
-          ? <ExerciseComparison comparison={comparison} bodyweight={selected.bodyweight} units={units} />
+          ? <ExerciseComparison key={selected.id} comparison={comparison} bodyweight={selected.bodyweight} units={units} />
           : <div class="pg2-section-empty" role="status">Aún no hay series registradas para comparar.</div>}
       </section>
       {selected && stats ? (

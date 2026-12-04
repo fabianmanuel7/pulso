@@ -255,76 +255,90 @@ export interface ExerciseComparisonSet {
   setIndex: number;
 }
 
-export interface ExerciseSessionComparison {
+export interface ExerciseComparisonPair {
   latest: ExerciseSessionReps;
   previous: ExerciseSessionReps | null;
   /** Per-set delta, only when completed positions and known loads match. */
   repsDelta: number[] | null;
 }
 
-/** Reps from the two latest sessions that contain completed sets for this exercise. */
-export function compareExerciseSessions(
-  sessions: readonly Session[],
-  exId: string,
-  bodyweight = false,
-): ExerciseSessionComparison | null {
-  const matching = sessions
-    .map((session) => {
-      const sets = session.entries
-        .filter((entry) => entry.exId === exId)
-        .flatMap((entry, occurrence) => entry.sets.flatMap((set, index) =>
-          set.done && set.reps > 0
-            ? [{
-                weight: typeof set.weight === 'number' && Number.isFinite(set.weight) ? set.weight : null,
-                reps: set.reps,
-                occurrence,
-                setIndex: Number.isInteger(set.setIndex) && (set.setIndex ?? -1) >= 0 ? (set.setIndex ?? index) : index,
-              }]
-            : [],
-        ));
-      sets.sort((a, b) => a.occurrence - b.occurrence || a.setIndex - b.setIndex);
-      return { session, sets };
-    })
-    .filter(({ sets }) => sets.length > 0)
-    .sort((a, b) => {
-      const byDate = sessionDate(b.session).localeCompare(sessionDate(a.session));
-      if (byDate) return byDate;
-      const ta = Date.parse(a.session.endedAt ?? a.session.startedAt);
-      const tb = Date.parse(b.session.endedAt ?? b.session.startedAt);
-      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0) || b.session.id.localeCompare(a.session.id);
-    });
-  const latestRow = matching[0];
-  if (!latestRow) return null;
-  const snapshot = (row: (typeof matching)[number]): ExerciseSessionReps => ({
-    id: row.session.id,
-    date: sessionDate(row.session),
-    unit: row.session.unit,
-    sets: row.sets,
+export interface ExerciseSessionComparison extends ExerciseComparisonPair {
+  /** Optional alternative to the previous session, never selected silently. */
+  comparable: { previous: ExerciseSessionReps; repsDelta: number[] } | null;
+}
+
+/** Newest first: the logged workout date wins over an unreliable legacy timestamp. */
+function exerciseHistory(sessions: readonly Session[], exId: string): ExerciseSessionReps[] {
+  const rows = sessions.flatMap((session) => {
+    const sets = session.entries
+      .filter((entry) => entry.exId === exId)
+      .flatMap((entry, occurrence) => entry.sets.flatMap((set, index) =>
+        set.done && Number.isFinite(set.reps) && set.reps > 0
+          ? [{
+              weight: typeof set.weight === 'number' && Number.isFinite(set.weight) ? set.weight : null,
+              reps: set.reps,
+              occurrence,
+              setIndex: Number.isInteger(set.setIndex) && (set.setIndex ?? -1) >= 0 ? (set.setIndex ?? index) : index,
+            }]
+          : [],
+      ));
+    if (!sets.length) return [];
+    sets.sort((a, b) => a.occurrence - b.occurrence || a.setIndex - b.setIndex);
+    const time = Date.parse(session.endedAt ?? session.startedAt);
+    return [{
+      time: Number.isFinite(time) ? time : 0,
+      snapshot: { id: session.id, date: sessionDate(session), unit: session.unit, sets },
+    }];
   });
-  const latest = snapshot(latestRow);
-  const older = matching[1];
-  if (!older) return { latest, previous: null, repsDelta: null };
-  const previous = snapshot(older);
-  const sameLoadPattern = latest.sets.length === previous.sets.length &&
-    latest.sets.every((set, index) => {
-      const old = previous.sets[index];
-      const priorSet = latest.sets[index - 1];
-      if (
-        !old || set.occurrence !== old.occurrence || set.setIndex !== old.setIndex ||
-        (priorSet?.occurrence === set.occurrence && priorSet.setIndex === set.setIndex)
-      ) return false;
-      if (set.weight === null || old.weight === null) {
-        return bodyweight && (set.weight ?? 0) === 0 && (old.weight ?? 0) === 0;
+  rows.sort((a, b) => b.snapshot.date.localeCompare(a.snapshot.date) ||
+    b.time - a.time || b.snapshot.id.localeCompare(a.snapshot.id));
+  return rows.map(({ snapshot }) => snapshot);
+}
+
+function repDeltas(
+  latest: ExerciseSessionReps, previous: ExerciseSessionReps, bodyweight: boolean,
+): number[] | null {
+  if (latest.sets.length !== previous.sets.length) return null;
+  const deltas: number[] = [];
+  for (const [index, set] of latest.sets.entries()) {
+    const old = previous.sets[index];
+    const priorSet = latest.sets[index - 1];
+    if (!old || set.occurrence !== old.occurrence || set.setIndex !== old.setIndex ||
+      (priorSet?.occurrence === set.occurrence && priorSet.setIndex === set.setIndex)) return null;
+    if (set.weight === null || old.weight === null) {
+      // No external load is meaningful for known bodyweight exercises only.
+      if (!bodyweight || (set.weight ?? 0) !== 0 || (old.weight ?? 0) !== 0) return null;
+    } else if (Math.abs(toKg(set.weight, latest.unit) - toKg(old.weight, previous.unit)) >= 0.01) {
+      return null;
+    }
+    deltas.push(set.reps - old.reps);
+  }
+  return deltas;
+}
+
+function compareHistory(rows: ExerciseSessionReps[], bodyweight: boolean): ExerciseSessionComparison | null {
+  const [latest, previous] = rows;
+  if (!latest) return null;
+  const repsDelta = previous ? repDeltas(latest, previous, bodyweight) : null;
+  let comparable: ExerciseSessionComparison['comparable'] = null;
+  if (!repsDelta) {
+    for (let index = 2; index < rows.length; index++) {
+      const older = rows[index];
+      if (!older) continue;
+      const delta = repDeltas(latest, older, bodyweight);
+      if (delta) {
+        comparable = { previous: older, repsDelta: delta };
+        break;
       }
-      return Math.abs(toKg(set.weight, latest.unit) - toKg(old.weight, previous.unit)) < 0.01;
-    });
-  return {
-    latest,
-    previous,
-    repsDelta: sameLoadPattern
-      ? latest.sets.map((set, index) => set.reps - (previous.sets[index]?.reps ?? set.reps))
-      : null,
-  };
+    }
+  }
+  return { latest, previous: previous ?? null, repsDelta, comparable };
+}
+
+export function compareExerciseSessions(
+  sessions: readonly Session[], exId: string, bodyweight = false,
+): ExerciseSessionComparison | null {
+  return compareHistory(exerciseHistory(sessions, exId), bodyweight);
 }
 
 /** Snapshot para el encabezado de esta semana (semana local de lunes a domingo). */

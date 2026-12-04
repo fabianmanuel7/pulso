@@ -1475,15 +1475,16 @@ export function SessionCard() {
       {platesFor !== null && session.entries[platesFor] ? (
         <PlatesModal
           entry={session.entries[platesFor]}
+          unit={session.unit}
           onClose={() => setPlatesFor(null)}
-          onUse={(kg) => {
+          onUse={(weight) => {
             if (platesFor === null) return;
             const entry = session.entries[platesFor];
             if (!entry) return;
-            applyPlateWeight(platesFor, kg);
+            applyPlateWeight(platesFor, weight);
             setPlatesFor(null);
             setMessage({
-              text: `${fmtN(kg, 2)} ${session.unit} cargados en ${entry.name}`,
+              text: `${fmtN(weight, 2)} ${session.unit} cargados en ${entry.name}`,
               tone: 'ok',
             });
           }}

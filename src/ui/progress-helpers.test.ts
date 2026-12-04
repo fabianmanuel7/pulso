@@ -435,3 +435,48 @@ describe('topExercises', () => {
     expect(historyExerciseIds([])).toEqual([]);
   });
 });
+
+describe('referencia histórica comparable', () => {
+  const one = (date: string, kg: number | null, reps: number) =>
+    sesion(date, [entrada('press', [serie(kg, reps)])]);
+
+  it('no sustituye la sesión anterior; ofrece la comparable más reciente, no el mejor resultado', () => {
+    const latest = one('2026-09-24', 45.36, 6);
+    const prior = one('2026-09-23', 50, 8);
+    const closest = { ...one('2026-09-22', 100, 8), unit: 'lb' as const };
+    const oldest = one('2026-09-19', 45.36, 4);
+    expect(compareExerciseSessions([oldest, latest, closest, prior], 'press')).toMatchObject({
+      latest: { id: latest.id }, previous: { id: prior.id }, repsDelta: null,
+      comparable: { previous: { id: closest.id }, repsDelta: [-2] },
+    });
+  });
+
+  it('no duplica el control cuando la sesión anterior ya sirve (incluido delta cero)', () => {
+    const a = one('2026-09-24', 30, 8);
+    const b = one('2026-09-23', 30, 8);
+    const c = one('2026-09-22', 30, 7);
+    expect(compareExerciseSessions([a, b, c], 'press')).toMatchObject({ repsDelta: [0], comparable: null });
+  });
+
+  it('omite posiciones incompatibles y cargas desconocidas, incluso si son antiguas', () => {
+    const latest = one('2026-09-24', 0, 6);
+    const unknown = one('2026-09-23', null, 5);
+    const partial = sesion('2026-09-22', [entrada('press', [{ ...serie(0, 6), setIndex: 1 }])]);
+    const unchecked = sesion('2026-09-21', [entrada('press', [serie(0, 3, false)])]);
+    expect(compareExerciseSessions([partial, unknown, latest, unchecked], 'press')).toMatchObject({
+      repsDelta: null, comparable: null,
+    });
+    expect(compareExerciseSessions([], 'press')).toBeNull();
+    expect(compareExerciseSessions([unchecked], 'press')).toBeNull();
+    expect(compareExerciseSessions([latest], 'press')).toMatchObject({ previous: null, comparable: null });
+  });
+
+  it('no crea una referencia corporal para una serie con lastre', () => {
+    const latest = one('2026-09-24', null, 8);
+    const weighted = one('2026-09-23', 10, 6);
+    const plain = one('2026-09-22', 0, 5);
+    expect(compareExerciseSessions([latest, weighted, plain], 'press', true)).toMatchObject({
+      repsDelta: null, comparable: { previous: { id: plain.id }, repsDelta: [3] },
+    });
+  });
+});
