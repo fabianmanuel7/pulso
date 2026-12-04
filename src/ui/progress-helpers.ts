@@ -242,6 +242,8 @@ export function historyExerciseIds(sessions: readonly Session[]): string[] {
 export interface ExerciseSessionReps {
   id: string;
   date: string;
+  /** Recorded finish time, or start time if there is no usable finish time. */
+  time: number | null;
   unit: Session['unit'];
   sets: ExerciseComparisonSet[];
 }
@@ -266,6 +268,11 @@ export interface ExerciseSessionComparison extends ExerciseComparisonPair {
   comparable: { previous: ExerciseSessionReps; repsDelta: number[] } | null;
 }
 
+function workoutTimestamp(value: string | undefined): number {
+  // Date.parse accepts date-only imports; their implicit midnight is not an hour.
+  return value && /[T ]\d{2}:\d{2}/.test(value) ? Date.parse(value) : Number.NaN;
+}
+
 /** Newest first: the logged workout date wins over an unreliable legacy timestamp. */
 function exerciseHistory(sessions: readonly Session[], exId: string): ExerciseSessionReps[] {
   const rows = sessions.flatMap((session) => {
@@ -283,10 +290,11 @@ function exerciseHistory(sessions: readonly Session[], exId: string): ExerciseSe
       ));
     if (!sets.length) return [];
     sets.sort((a, b) => a.occurrence - b.occurrence || a.setIndex - b.setIndex);
-    const time = Date.parse(session.endedAt ?? session.startedAt);
+    const end = workoutTimestamp(session.endedAt);
+    const time = Number.isFinite(end) ? end : workoutTimestamp(session.startedAt);
     return [{
       time: Number.isFinite(time) ? time : 0,
-      snapshot: { id: session.id, date: sessionDate(session), unit: session.unit, sets },
+      snapshot: { id: session.id, date: sessionDate(session), time: Number.isFinite(time) ? time : null, unit: session.unit, sets },
     }];
   });
   rows.sort((a, b) => b.snapshot.date.localeCompare(a.snapshot.date) ||

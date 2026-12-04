@@ -4,7 +4,7 @@ import { go } from '@/app/router';
 import { sessionDate } from '@/domain/analytics';
 import { resolveExercise } from '@/domain/data';
 import { addDays, label as dateLabel, startOfWeek, today } from '@/domain/dates';
-import { fmtN, fmtVol } from '@/domain/format';
+import { fmtN, fmtTime, fmtVol } from '@/domain/format';
 import { norm } from '@/domain/text';
 import type { Session, Unit } from '@/domain/types';
 import { fromKg, toKg, unitLabel } from '@/domain/units';
@@ -27,6 +27,7 @@ import {
   latestRecords,
   type ExerciseSessionComparison,
   type ExerciseComparisonSet,
+  type ExerciseSessionReps,
 } from './progress-helpers';
 
 import '../styles/progreso.css';
@@ -222,6 +223,18 @@ function ExerciseComparison({
       <span>{fmtN(set.reps, 0)}{!repsDelta || !uniform ? ' reps' : ''}</span>
     </>;
   };
+  const timeLabel = (ms: number | null): string =>
+    ms === null ? '' : fmtTime(new Date(ms).toISOString());
+  const previousTime = timeLabel(previous?.time ?? null);
+  const latestTime = timeLabel(latest.time);
+  const showTimes = previous?.date && previous.date === latest.date &&
+    previousTime && latestTime && previousTime !== latestTime;
+  const sessionDateCell = ({ date }: ExerciseSessionReps, time: string) => date ? (
+    <small>
+      <time dateTime={date}>{dateLabel(date, 'medium')}</time>
+      {showTimes ? <time dateTime={time}>{time}</time> : null}
+    </small>
+  ) : <small>Fecha no registrada</small>;
   return (
     <>
       {comparison.comparable ? (
@@ -246,8 +259,8 @@ function ExerciseComparison({
         <thead>
           <tr>
             <th scope="col">Serie</th>
-            {previous ? <th scope="col">{alternative ? 'Comparable' : 'Anterior'}<time dateTime={previous.date}>{dateLabel(previous.date, 'medium')}</time></th> : null}
-            <th scope="col">Última<time dateTime={latest.date}>{dateLabel(latest.date, 'medium')}</time></th>
+            {previous ? <th scope="col">{alternative ? 'Comparable' : 'Anterior'}{sessionDateCell(previous, previousTime)}</th> : null}
+            <th scope="col">Última{sessionDateCell(latest, latestTime)}</th>
             {repsDelta ? <th scope="col">Cambio</th> : null}
           </tr>
         </thead>
@@ -341,7 +354,7 @@ function ExerciseTrend({ stats, name, bodyweight, units }: {
     : stats.trend.filter((point) => point.e1rm > 0)
       .map(({ date, e1rm }) => ({ date, value: fromKg(e1rm, units) })), [stats, repsOnly, units]);
   const { rows, start, end, page, maxOffset } = trendWindow(history, offset);
-  const points = rows.map(({ date, value }) => ({ label: dateLabel(date, 'short'), value }));
+  const points = rows.map(({ date, value }) => ({ label: date ? dateLabel(date, 'short') : 'Sin fecha', value }));
   return (
     <section class="card pg2-comparison-trend">
       <div class="pg2-comparison-trend-head">
@@ -365,9 +378,25 @@ function ExerciseTrend({ stats, name, bodyweight, units }: {
         />
         {maxOffset > 0 ? (
           <div class="pg2-trend-nav" role="group" aria-label="Periodo de evolución">
-            <button class="btn sm" type="button" disabled={page >= maxOffset} onClick={() => setOffset(page + 1)}>Más antiguas</button>
+            <button
+              class="btn sm"
+              type="button"
+              aria-disabled={page >= maxOffset}
+              tabIndex={page >= maxOffset ? -1 : 0}
+              onClick={() => { if (page < maxOffset) setOffset(page + 1); }}
+            >
+              Más antiguas
+            </button>
             <span class="tiny muted" aria-live="polite">Sesiones {start + 1}–{end} de {history.length}</span>
-            <button class="btn sm" type="button" disabled={page === 0} onClick={() => setOffset(page - 1)}>Más recientes</button>
+            <button
+              class="btn sm"
+              type="button"
+              aria-disabled={page === 0}
+              tabIndex={page === 0 ? -1 : 0}
+              onClick={() => { if (page > 0) setOffset(page - 1); }}
+            >
+              Más recientes
+            </button>
           </div>
         ) : null}
         <details class="pg2-trend-data">
@@ -375,7 +404,7 @@ function ExerciseTrend({ stats, name, bodyweight, units }: {
           <table aria-label={`Datos de evolución de ${name}`}>
             <thead><tr><th scope="col">Fecha</th><th scope="col">{metric}</th></tr></thead>
             <tbody>{rows.map(({ date, value }, index) => <tr key={start + index}>
-              <th scope="row"><time dateTime={date}>{dateLabel(date, 'medium')}</time></th>
+              <th scope="row">{date ? <time dateTime={date}>{dateLabel(date, 'medium')}</time> : 'Fecha no registrada'}</th>
               <td>{fmtN(value, repsOnly ? 0 : 1)}</td>
             </tr>)}</tbody>
           </table>

@@ -49,3 +49,12 @@ Para elegir las tres demostraciones se valora, en orden: utilidad durante el ent
 3. **Preparar una guía sin conexión.** Un toque antes de salir guarda las dos posturas de ese ejercicio, con confirmación solo si ambas quedaron disponibles. Se puede demostrar sin conexión real en el navegador, sin depender de la cuenta o del modelo de IA.
 
 Las correcciones de calendario, descanso entre rondas y actualización del service worker se conservan por seguridad y fiabilidad aunque no sean por sí solas las tres demos principales.
+
+## Dos variantes para el arranque
+
+- **R1, cargar Coach y Ajustes al abrirlos.** En el build previo se descargaban también en Hoy. En siete pares con Chromium móvil simulado y red/CPU limitadas, la vista de inicio estuvo lista en una mediana de 1,162 s frente a 1,306 s, sin añadir peticiones iniciales. El JavaScript inicial pasó de 171,61 a 148,50 kB gzip en el build de referencia. La primera apertura en frío de Coach y Ajustes tardó respectivamente 111 ms y 265 ms más (tres repeticiones por ruta). La navegación normal y los enlaces directos siguen disponibles offline después de que termina de instalarse el service worker. Se mantiene un mensaje de recuperación si falla la descarga de una vista.
+- **R2, dividir también las vistas principales.** El prototipo redujo más el chunk de entrada, pero duplicó las peticiones iniciales de CSS/JS y añadió espera al moverse entre pestañas principales. Se descartó. El tamaño de un único chunk no bastaba como criterio.
+
+Son mediciones locales bajo una configuración reproducible, no tiempos prometidos en un teléfono real.
+
+En la segunda integración se verificaron 1.328 pruebas automáticas. Además de Chromium a 320, 360 y 390 px, se probó en Firefox (Gecko) a 360×800 la instalación, el guardado parcial, el reintento, la recarga desconectada y el cambio seguro de versión con dos ventanas. Eso no sustituye una prueba del aviso de descanso con el teléfono real bloqueado.

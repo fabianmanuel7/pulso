@@ -485,6 +485,10 @@
   min-height: 44px;
   white-space: normal;
 }
+.pg2-trend-nav button[aria-disabled='true'] {
+  opacity: .45;
+  cursor: not-allowed;
+}
 .pg2-trend-data summary {
   padding: 14px 0;
   color: var(--text-2);

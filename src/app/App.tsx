@@ -23,7 +23,6 @@ import { startSyncAuto } from '@/state/sync';
 import { activeProfile, activeProfileId, profileInitial } from '@/state/profiles';
 import { demoMode, meta, routines, sessions, settings, storageAvailable } from '@/state/store';
 import { CalendarView } from '@/ui/CalendarView';
-import { CoachView } from '@/ui/CoachView';
 import { HoyView } from '@/ui/HoyView';
 import { openHelp } from '@/ui/HelpModal';
 import { Icon } from '@/ui/Icon';
@@ -35,8 +34,15 @@ import { RoutinesView } from '@/ui/RoutinesView';
 import { RestDock, SessionCard, SessionDock } from '@/ui/SessionCard';
 import { SessionDoneSheet } from '@/ui/SessionDoneSheet';
 import { sessionDoneSummary } from '@/ui/session-done-helpers';
-import { SettingsView } from '@/ui/SettingsView';
 import { toast } from '@/ui/toast';
+
+import { deferredView } from './deferred-view';
+
+const CoachView = deferredView(() => import('@/ui/CoachView').then((m) => m.CoachView), 'Coach');
+const SettingsView = deferredView(
+  () => import('@/ui/SettingsView').then((m) => m.SettingsView),
+  'Ajustes',
+);
 
 /**
  * Hoja de fin de sesión. Se monta en el SHELL, no en `SessionCard`, porque esa

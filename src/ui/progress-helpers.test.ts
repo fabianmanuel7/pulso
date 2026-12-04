@@ -510,3 +510,16 @@ describe('periodos del gráfico por ejercicio', () => {
     expect(trendWindow(Array(8), 0).maxOffset).toBe(0);
   });
 });
+
+describe('horas del historial por ejercicio', () => {
+  it('distingue dos sesiones del mismo día y no inventa la hora faltante', () => {
+    const entries = [entrada('press', [serie(25, 8)])];
+    const morning = { ...sesion('2026-09-24', entries), id: 'a', startedAt: '2026-09-24T09:00:00', endedAt: '' };
+    const night = { ...sesion('2026-09-24', entries), id: 'b', endedAt: '2026-09-24T20:40:00' };
+    const unknown = { ...sesion('2026-09-20', entries), id: 'c', startedAt: '2026-09-20', endedAt: '' };
+    expect(compareExerciseSessions([morning, night, unknown], 'press')).toMatchObject({
+      latest: { id: 'b', time: Date.parse(night.endedAt) }, previous: { id: 'a', time: Date.parse(morning.startedAt) },
+    });
+    expect(compareExerciseSessions([unknown], 'press')?.latest.time).toBeNull();
+  });
+});
