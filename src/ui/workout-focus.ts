@@ -1,6 +1,6 @@
 import { validSetReps } from '@/domain/session';
-import { groupOf } from '@/domain/supersets';
-import type { ActiveEntry, ActiveSet } from '@/domain/types';
+import { groupOf, nextInSuperset } from '@/domain/supersets';
+import type { ActiveEntry, ActiveSession, ActiveSet } from '@/domain/types';
 
 export interface FocusStep {
   entryIndex: number;
@@ -17,20 +17,15 @@ export function markedForFocus(set: ActiveSet): boolean {
  * A set completed manually in the full routine is never offered again.
  */
 export function nextFocusStep(entries: readonly ActiveEntry[]): FocusStep | null {
-  const indexes = entries.map((entry) => entry.sets.findIndex((set) => !markedForFocus(set)));
-  const first = indexes.findIndex((index) => index >= 0);
-  if (first < 0) return null;
-  let entryIndex = first;
-  const group = groupOf(entries, first);
-  for (const member of group?.indices ?? []) {
-    const memberSet = indexes[member];
-    if (memberSet >= 0 && memberSet < indexes[entryIndex]) entryIndex = member;
-  }
-  return { entryIndex, setIndex: indexes[entryIndex] };
+  const entryIndex = entries.findIndex((entry) => entry.sets.some((set) => !markedForFocus(set)));
+  if (entryIndex < 0) return null;
+  const group = groupOf(entries, entryIndex);
+  if (group) return nextInSuperset(entries, group, markedForFocus);
+  return { entryIndex, setIndex: entries[entryIndex].sets.findIndex((set) => !markedForFocus(set)) };
 }
 
-/** The next exercise after this one, including the next leg of a superset. */
-export function nextFocusExercise(entries: readonly ActiveEntry[], step: FocusStep): number | null {
+/** Preview the actual next series, not just the next different exercise on the list. */
+export function focusStepAfter(entries: readonly ActiveEntry[], step: FocusStep): FocusStep | null {
   const preview = entries.map((entry, index) =>
     index !== step.entryIndex
       ? entry
@@ -41,10 +36,25 @@ export function nextFocusExercise(entries: readonly ActiveEntry[], step: FocusSt
           ),
         },
   );
-  const immediate = nextFocusStep(preview)?.entryIndex;
-  if (immediate !== undefined && immediate !== step.entryIndex) return immediate;
-  const next = entries.findIndex(
-    (entry, i) => i > step.entryIndex && entry.sets.some((set) => !markedForFocus(set)),
-  );
-  return next < 0 ? null : next;
+  return nextFocusStep(preview);
+}
+
+/** The two shortcuts never submit the form. An empty field starts at one. */
+export function nudgeFocusReps(reps: ActiveSet['reps'], by: -1 | 1): number | null {
+  const value = Number(reps);
+  if (!Number.isFinite(value)) return null;
+  const next = Math.round(value) + by;
+  return next < 1 || next > 99 ? null : next;
+}
+
+export interface FocusReceipt extends FocusStep {
+  /** An immutable, in-memory snapshot, never persisted or synchronized. */
+  session: ActiveSession;
+}
+
+/** One-step undo only. Don't undo somebody else's later edit, sync or mark. */
+export function canUndoFocusSet(live: ActiveSession | null, receipt: FocusReceipt | null): boolean {
+  if (!live || !receipt || live !== receipt.session) return false;
+  const set = live.entries[receipt.entryIndex]?.sets[receipt.setIndex];
+  return !!set && markedForFocus(set);
 }

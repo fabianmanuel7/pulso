@@ -530,7 +530,8 @@ describe('localWeek', () => {
     expect(idsOf(push)).toEqual(['flex']); /* pecho: solo flexiones; hombros y tríceps, nada */
     expect(push.focus).toBe('Pecho');
 
-    const legs = plan.days[3];
+    const legs = plan.days.find((day) => day.date === addDays(HOY, 3))!;
+    expect(legs.template).toBe('legs');
     expect(idsOf(legs, 'cuadriceps')).toEqual(['zancada']);
     expect(idsOf(legs, 'gemelos')).toEqual([]); /* sin material no hay gemelos */
     for (const day of plan.days) {
@@ -569,5 +570,36 @@ describe('summarizeLocal', () => {
     const head = summarizeLocal({ ...plan, daysPerWeek: 0 }).split('\n')[0];
     /* 4 de entreno + el domingo de recuperación, que NO es descanso */
     expect(head).toContain('5 días de entreno');
+  });
+});
+
+describe('semana según material y ejercicios permitidos', () => {
+  it('no promete 48 h de descanso en rotaciones que usan grupos en días consecutivos', () => {
+    const plan = localWeek(params({ daysPerWeek: 7 }));
+    expect(plan.days).toHaveLength(7);
+    expect(plan.daysPerWeek).toBe(7);
+    expect(plan.requestedDays).toBeUndefined();
+    expect(summarizeLocal(plan)).not.toContain('48');
+  });
+
+  it('omite una plantilla vacía sin reemplazar la fecha por descanso; conserva la movilidad genérica', () => {
+    const plan = localWeek(params({ daysPerWeek: 4, exercises: library().filter((e) => e.group === 'espalda') }));
+    expect(plan.daysPerWeek).toBe(2);
+    expect(plan.requestedDays).toBe(4);
+    expect(plan.days.filter((d) => d.exercises.length)).toHaveLength(2);
+    expect(plan.days.some((d) => d.date === HOY)).toBe(false);
+    expect(plan.days.some((d) => d.date === addDays(HOY, 3))).toBe(false);
+    expect(plan.days.at(-1)).toMatchObject({ type: 'movilidad', exercises: [] });
+    expect(summarizeLocal(plan).split('\n')[0]).toBe(`Plan semanal: del ${HOY} al 2026-10-04 · 2 días de entreno`);
+    expect(plan.rationale.join(' ')).toContain('lun 28, jue 1');
+  });
+
+  it('sin opciones devuelve cero entrenos y ninguna fecha aplicable, incluso si se piden siete', () => {
+    for (const n of [1, 4, 7]) {
+      const plan = localWeek(params({ daysPerWeek: n, exercises: library().map((ex) => ({ ...ex, allowed: false })) }));
+      expect(plan).toMatchObject({ daysPerWeek: 0, requestedDays: n, days: [] });
+      expect(summarizeLocal(plan).split('\n')[0]).toBe(`Plan semanal: del ${HOY} al 2026-10-04 · 0 días de entreno`);
+      expect(plan.rationale.join(' ')).toContain('No se modificará ninguna fecha');
+    }
   });
 });

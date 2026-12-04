@@ -28,7 +28,7 @@ import { today } from './dates';
 import { matchExercise, unresolvedName } from './match';
 import type { UnresolvedName } from './match';
 import { avg, clamp, int, num, round, uid } from './num';
-import { partnerAfter, pruneSupersets } from './supersets';
+import { groupOf, nextInSuperset, pruneSupersets } from './supersets';
 import { fromKg, toKg } from './units';
 import type {
   ActiveEntry,
@@ -558,10 +558,12 @@ export function toggleSet(
     /* Superserie: mientras el compañero tenga series pendientes se cambia de
        ejercicio SIN descansar (el par se hace seguido); el descanso llega al
        cerrar el par y ya nombra al siguiente ejercicio. */
-    const partner = partnerAfter(next.entries, entryIndex);
-    if (partner === null) {
+    const group = groupOf(next.entries, entryIndex);
+    const pending = group && nextInSuperset(next.entries, group, (s) => s.done && validSetReps(s.reps));
+    const changingInSameRound = pending && pending.entryIndex !== entryIndex && pending.setIndex <= setIndex;
+    if (!changingInSameRound) {
       /* `nextLabel` da '' cuando no queda ninguna serie pendiente en la sesión */
-      const label = nextLabel(next, entryIndex);
+      const label = pending ? next.entries[pending.entryIndex].name : nextLabel(next, entryIndex);
       /* `0` es «sin descanso» (cardio/movilidad); solo un valor ausente (null o
          undefined, p. ej. una sesión antigua) cae al descanso por defecto. */
       const sec = entry.restSec ?? opts.restDefault;

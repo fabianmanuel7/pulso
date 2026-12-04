@@ -32,6 +32,7 @@ import {
   prsBefore,
   sessionSummary,
   topExercises,
+  trendWindow,
 } from './progress-helpers';
 
 /* ---------- datos de prueba ---------- */
@@ -433,5 +434,79 @@ describe('topExercises', () => {
       'sentadilla',
     ]);
     expect(historyExerciseIds([])).toEqual([]);
+  });
+});
+
+describe('referencia histórica comparable', () => {
+  const one = (date: string, kg: number | null, reps: number) =>
+    sesion(date, [entrada('press', [serie(kg, reps)])]);
+
+  it('no sustituye la sesión anterior; ofrece la comparable más reciente, no el mejor resultado', () => {
+    const latest = one('2026-09-24', 45.36, 6);
+    const prior = one('2026-09-23', 50, 8);
+    const closest = { ...one('2026-09-22', 100, 8), unit: 'lb' as const };
+    const oldest = one('2026-09-19', 45.36, 4);
+    expect(compareExerciseSessions([oldest, latest, closest, prior], 'press')).toMatchObject({
+      latest: { id: latest.id }, previous: { id: prior.id }, repsDelta: null,
+      comparable: { previous: { id: closest.id }, repsDelta: [-2] },
+    });
+  });
+
+  it('no duplica el control cuando la sesión anterior ya sirve (incluido delta cero)', () => {
+    const a = one('2026-09-24', 30, 8);
+    const b = one('2026-09-23', 30, 8);
+    const c = one('2026-09-22', 30, 7);
+    expect(compareExerciseSessions([a, b, c], 'press')).toMatchObject({ repsDelta: [0], comparable: null });
+  });
+
+  it('omite posiciones incompatibles y cargas desconocidas, incluso si son antiguas', () => {
+    const latest = one('2026-09-24', 0, 6);
+    const unknown = one('2026-09-23', null, 5);
+    const partial = sesion('2026-09-22', [entrada('press', [{ ...serie(0, 6), setIndex: 1 }])]);
+    const unchecked = sesion('2026-09-21', [entrada('press', [serie(0, 3, false)])]);
+    expect(compareExerciseSessions([partial, unknown, latest, unchecked], 'press')).toMatchObject({
+      repsDelta: null, comparable: null,
+    });
+    expect(compareExerciseSessions([], 'press')).toBeNull();
+    expect(compareExerciseSessions([unchecked], 'press')).toBeNull();
+    expect(compareExerciseSessions([latest], 'press')).toMatchObject({ previous: null, comparable: null });
+  });
+
+  it('no crea una referencia corporal para una serie con lastre', () => {
+    const latest = one('2026-09-24', null, 8);
+    const weighted = one('2026-09-23', 10, 6);
+    const plain = one('2026-09-22', 0, 5);
+    expect(compareExerciseSessions([latest, weighted, plain], 'press', true)).toMatchObject({
+      repsDelta: null, comparable: { previous: { id: plain.id }, repsDelta: [3] },
+    });
+  });
+
+  it('tabla y gráfica comparten fecha de entrenamiento aun si el reloj viejo dice otra cosa', () => {
+    const latest = { ...one('2026-09-24', 30, 8), startedAt: '', endedAt: '' };
+    const earlier = one('2026-09-23', 30, 7);
+    const tie = one('2026-09-22', 30, 8);
+    const summary = exerciseProgressSummary([latest, earlier, tie], 'press');
+    expect(summary).toMatchObject({ date: latest.date, latest: { reps: 8 }, best: { date: tie.date } });
+    expect(summary?.trend.map((point) => point.date)).toEqual([tie.date, earlier.date, latest.date]);
+    expect(compareExerciseSessions([latest, earlier, tie], 'press')?.latest.date).toBe(summary?.date);
+  });
+});
+
+describe('periodos del gráfico por ejercicio', () => {
+  it('llega a la primera sesión sin repetir ni perder filas en el límite de ocho', () => {
+    const rows = Array.from({ length: 17 }, (_, i) => i + 1);
+    const newest = trendWindow(rows, 0);
+    const middle = trendWindow(rows, 1);
+    const oldest = trendWindow(rows, 2);
+    expect(newest).toMatchObject({ start: 9, end: 17, maxOffset: 2 });
+    expect(middle.rows).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(oldest.rows).toEqual([1]);
+    expect([...oldest.rows, ...middle.rows, ...newest.rows]).toEqual(rows);
+  });
+  it('ajusta el periodo tras un cambio de ejercicio/historial y respeta historiales cortos', () => {
+    expect(trendWindow([], 5)).toEqual({ rows: [], start: 0, end: 0, page: 0, maxOffset: 0 });
+    expect(trendWindow([1], 4)).toEqual(trendWindow([1], 0));
+    expect(trendWindow([1, 2], -2).rows).toEqual([1, 2]);
+    expect(trendWindow(Array(8), 0).maxOffset).toBe(0);
   });
 });

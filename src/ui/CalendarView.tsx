@@ -885,6 +885,14 @@ export function CalendarView() {
         });
         return;
       }
+      if (parsed.noFeasibleWorkouts) {
+        // A failed regeneration must not leave the previous plan's Apply button active.
+        setPlan(null);
+        setApplied(null);
+        setShowPlannerChoices(true);
+        setNotice({ kind: 'warn', text: parsed.preview.rationale });
+        return;
+      }
       if (!parsed.preview.days.length) {
         setNotice({
           kind: 'warn',

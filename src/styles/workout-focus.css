@@ -341,3 +341,44 @@
     margin-inline-start: 0;
   }
 }
+
+.fw-rep-shortcuts,
+.fw-receipt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.fw-rep-shortcuts {
+  justify-content: flex-end;
+  margin-block: 3px;
+}
+.fw-rep-shortcuts .btn,
+.fw-receipt .btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+.fw-receipt {
+  justify-content: space-between;
+  padding: 0 8px 0 11px;
+  border-inline-start: 3px solid var(--accent);
+}
+.fw-receipt strong,
+.fw-receipt span span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.fw-step-heading:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+/* Keep the live region in the accessibility tree before its first announcement. */
+.fw-receipt-empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

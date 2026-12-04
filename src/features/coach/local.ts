@@ -19,7 +19,7 @@
  */
 import { daysSince, groupSets, lastTrained, sessionsSince } from '@/domain/analytics';
 import { GOAL_REPS, GOAL_SETS, GROUPS, goalLabel, groupKeysInUse, groupLabel, isAvailable } from '@/domain/data';
-import { addDays, startOfWeek } from '@/domain/dates';
+import { addDays, label as dateLabel, startOfWeek } from '@/domain/dates';
 import { clamp, int, num } from '@/domain/num';
 import type { PlanExercise, PlanInput, SuggestFn } from '@/domain/plan';
 import { findTemplate, itemsFromRecipe, pickForGroup, richItems, weekSlots } from '@/domain/plan';
@@ -78,6 +78,8 @@ export interface PlanJSON {
   source: string;
   from: string;
   daysPerWeek: number;
+  /** Only present on a newly generated local week that cannot fill all requested workouts. */
+  requestedDays?: number;
   rationale: string[];
   days: PlanDayJSON[];
 }
@@ -326,50 +328,53 @@ export function localWeek(params: LocalWeekParams): PlanJSON {
   const from = params.from ?? startOfWeek(todayIso);
   const n = clamp(int(params.daysPerWeek ?? settings.daysPerWeek, 4) || 4, 1, 7);
 
-  const days: PlanDayJSON[] = weekSlots(n).map((slot) => {
+  const missing: string[] = [];
+  const slots = weekSlots(n);
+  const days = slots.flatMap((slot): PlanDayJSON[] => {
     const date = addDays(from, slot.index);
     if (!slot.templateId) {
-      return {
+      return [{
         date,
         type: slot.recovery ? 'movilidad' : 'descanso',
         title: slot.recovery ? 'Movilidad ligera' : 'Descanso',
         focus: slot.recovery ? 'Recuperación activa' : '',
         exercises: [],
-      };
+      }];
     }
 
     const tpl = findTemplate(slot.templateId);
-    if (!tpl) {
-      /* no puede pasar (los ids salen del catálogo), pero no se inventa un día */
-      return {
-        date,
-        type: 'descanso',
-        title: 'Descanso',
-        focus: '',
-        exercises: [],
-      };
+    const items = tpl ? richItems(input, itemsFromRecipe(input, tpl.recipe, { rotate: 3 }), richOpts) : [];
+    if (!tpl || !items.length) {
+      // Don't return an empty workout or replace a real calendar plan with rest.
+      missing.push(dateLabel(date, 'short'));
+      return [];
     }
-
-    const items = richItems(input, itemsFromRecipe(input, tpl.recipe, { rotate: 3 }), richOpts);
-    return {
+    return [{
       date,
       type: tpl.id === 'mobility' ? 'movilidad' : tpl.id === 'hiit' ? 'cardio' : 'entreno',
       title: tpl.name,
       focus: focusOf(items),
       exercises: toSuggestExercises(items),
       template: tpl.id,
-    };
+    }];
   });
 
+  const scheduled = days.filter((day) => day.exercises.length > 0).length;
+  const rationale = scheduled === n
+    ? [`Distribución de ${plural(scheduled, 'día', 'días')} de entreno según las plantillas de la semana.`]
+    : scheduled > 0
+      ? [`Hay ejercicios disponibles para ${scheduled} de los ${n} días de entreno que pediste.`,
+        `Sin propuesta para ${missing.join(', ')}: faltan ejercicios permitidos con tu material. Esas fechas no se modificarán.`]
+      : ['No hay ejercicios permitidos con tu material para armar las sesiones de esta semana.',
+        'Revisa tu material o los ejercicios permitidos y vuelve a generar el plan. No se modificará ninguna fecha.'];
+  if (scheduled > 0) rationale.push('Los ejercicios se eligen según tu material e historial.');
   return {
     source: 'local',
     from,
-    daysPerWeek: n,
-    rationale: [
-      `Distribución de ${n} días con al menos 48 h entre sesiones del mismo grupo muscular.`,
-      'Selección de ejercicios según material disponible, progresión por historial y rotación para evitar repetir los mismos movimientos.',
-    ],
-    days,
+    daysPerWeek: scheduled,
+    ...(scheduled !== n ? { requestedDays: n } : {}),
+    rationale,
+    days: scheduled > 0 ? days : [],
   };
 }
 
@@ -390,11 +395,12 @@ export function summarizeLocal(payload: SuggestJSON | PlanJSON): string {
   const head =
     'days' in payload
       ? (() => {
-          const first = payload.days[0]?.date ?? '';
-          const last = payload.days[payload.days.length - 1]?.date ?? '';
+          const partialLocal = payload.source === 'local' && payload.requestedDays !== undefined;
+          const first = partialLocal ? payload.from : payload.days[0]?.date ?? '';
+          const last = partialLocal ? addDays(first, 6) : payload.days[payload.days.length - 1]?.date ?? '';
           const declared = num(payload.daysPerWeek, 0);
           const sessions =
-            declared > 0
+            declared > 0 || partialLocal
               ? Math.trunc(declared)
               : payload.days.filter((d) => d.type !== 'descanso').length;
           return `Plan semanal: del ${first} al ${last} · ${plural(sessions, 'día', 'días')} de entreno`;

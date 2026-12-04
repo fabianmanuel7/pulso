@@ -264,6 +264,8 @@ export interface PlanResult {
   preview: PlanPreview;
   /** fechas fuera de la semana solicitada, omitidas antes de mostrar/aplicar */
   ignoredOutsideWeek?: number;
+  /** Explicit local result: no feasible workout, not an invalid AI reply. */
+  noFeasibleWorkouts?: boolean;
   /** semana a la que pertenece la propuesta (si el llamador la indicó) */
   weekFrom?: string;
 }
@@ -366,6 +368,15 @@ export function parsePlan(text: string, weekFrom?: string): PlanResult | null {
  */
 export function planFromJson(raw: unknown, weekFrom?: string): PlanResult | null {
   if (!isPlain(raw) || !Array.isArray(raw.days)) return null;
+  if (raw.source === 'local' && raw.days.length === 0 && raw.daysPerWeek === 0 &&
+    typeof raw.requestedDays === 'number' && Number.isInteger(raw.requestedDays) &&
+    raw.requestedDays >= 1 && raw.requestedDays <= 7 && rationaleText(raw.rationale) &&
+    (!weekFrom || raw.from === startOfWeek(weekFrom))) {
+    return {
+      raw, preview: { source: 'local', days: [], rationale: rationaleText(raw.rationale) },
+      noFeasibleWorkouts: true, ...(weekFrom ? { weekFrom: startOfWeek(weekFrom) } : {}),
+    };
+  }
   let acceptedRaw = raw;
   let ignoredOutsideWeek = 0;
   if (weekFrom) {

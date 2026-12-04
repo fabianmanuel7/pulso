@@ -19,8 +19,10 @@ import { PrTableButton } from './PrTableModal';
 import { SessionHistory } from './SessionHistory';
 import {
   currentWeekSummary,
-  compareExerciseSessions,
-  exerciseProgressSummary,
+  exerciseProgressDetail,
+  trendWindow,
+  type ExerciseProgressSummary,
+  type ExerciseComparisonPair,
   historyExerciseIds,
   latestRecords,
   type ExerciseSessionComparison,
@@ -156,7 +158,7 @@ type SetRow = {
   delta?: number;
 };
 
-function comparisonRows({ latest, previous, repsDelta }: ExerciseSessionComparison): SetRow[] {
+function comparisonRows({ latest, previous, repsDelta }: ExerciseComparisonPair): SetRow[] {
   const rows = new Map<string, SetRow>();
   const add = (sets: ExerciseComparisonSet[], side: 'previous' | 'latest') => {
     const duplicates = new Map<string, number>();
@@ -191,7 +193,10 @@ function ExerciseComparison({
   bodyweight: boolean;
   units: Unit;
 }) {
-  const { latest, previous, repsDelta } = comparison;
+  const [useComparable, setUseComparable] = useState(false);
+  const alternative = useComparable ? comparison.comparable : null;
+  const { latest } = comparison;
+  const { previous, repsDelta } = alternative ?? comparison;
   const total = repsDelta?.reduce((sum, value) => sum + value, 0);
   const first = latest.sets[0];
   const uniform = first && latest.sets.every(({ weight }) =>
@@ -201,13 +206,14 @@ function ExerciseComparison({
         Math.abs(toKg(weight, latest.unit) - toKg(first.weight, latest.unit)) < 0.01,
   );
   const headline = !previous ? 'Primera sesión' : total === undefined ? 'Sin cambio comparable' :
-    total === 0 ? 'Mismas reps' : `${signed(total)} reps`;
+    total === 0 ? (repsDelta?.every((delta) => delta === 0) ? 'Mismas reps' : 'Mismo total de reps') :
+    `${signed(total)} reps`;
   const detail = !previous
     ? 'Repite este ejercicio para poder comparar.'
     : repsDelta
       ? uniform && first ? `Misma carga · ${loadLabel(first.weight, latest.unit, units, bodyweight)}` : 'Misma carga por serie'
       : 'Cambió la carga o las series registradas, o falta un dato de carga.';
-  const rows = comparisonRows(comparison);
+  const rows = comparisonRows({ latest, previous, repsDelta });
   const repeat = rows.some(({ set }) => set.occurrence > 0);
   const cell = (set: ExerciseComparisonSet | undefined, unit: Unit) => {
     if (!set) return <span aria-label="Sin serie registrada">—</span>;
@@ -218,12 +224,20 @@ function ExerciseComparison({
   };
   return (
     <>
+      {comparison.comparable ? (
+        <div class="pg2-reference" role="group" aria-label="Comparar la última sesión con">
+          <span aria-hidden="true">Comparar con</span>
+          <button type="button" aria-pressed={!alternative} onClick={() => setUseComparable(false)}>Sesión anterior</button>
+          <button type="button" aria-pressed={!!alternative} onClick={() => setUseComparable(true)}>Última comparable</button>
+        </div>
+      ) : null}
       <div class="pg2-comparison-lead">
         <div>
-          <div class="pg2-comparison-eyebrow">{previous ? 'Últimas dos sesiones' : 'Última sesión'}</div>
+          <div class="pg2-comparison-eyebrow">{alternative ? 'Frente a la última comparable' : previous ? 'Últimas dos sesiones' : 'Última sesión'}</div>
           <div aria-live="polite" aria-atomic="true">
             <strong class={total !== undefined && total > 0 ? 'pg2-gain' : undefined}>{headline}</strong>
             <p>{detail}</p>
+            {previous && !repsDelta && !comparison.comparable ? <p>No hay una sesión anterior con las mismas cargas y series.</p> : null}
           </div>
         </div>
         <span class="pg2-comparison-icon" aria-hidden="true"><Icon name="chart" /></span>
@@ -232,7 +246,7 @@ function ExerciseComparison({
         <thead>
           <tr>
             <th scope="col">Serie</th>
-            {previous ? <th scope="col">Anterior<time dateTime={previous.date}>{dateLabel(previous.date, 'medium')}</time></th> : null}
+            {previous ? <th scope="col">{alternative ? 'Comparable' : 'Anterior'}<time dateTime={previous.date}>{dateLabel(previous.date, 'medium')}</time></th> : null}
             <th scope="col">Última<time dateTime={latest.date}>{dateLabel(latest.date, 'medium')}</time></th>
             {repsDelta ? <th scope="col">Cambio</th> : null}
           </tr>
@@ -283,17 +297,10 @@ function ExerciseProgress() {
   const recent = useMemo(() => latestLoggedExercise(list), [list]);
   const selected = options.find(({ id }) => id === pickedExercise.value) ??
     options.find(({ id }) => id === recent) ?? options[0];
-  const stats = useMemo(() => selected ? exerciseProgressSummary(list, selected.id) : null, [list, selected]);
-  const comparison = useMemo(
-    () => selected ? compareExerciseSessions(list, selected.id, selected.bodyweight) : null,
+  const { stats, comparison } = useMemo(
+    () => selected ? exerciseProgressDetail(list, selected.id, selected.bodyweight) : { stats: null, comparison: null },
     [list, selected],
   );
-  const repsOnly = stats ? stats.best.e1rm <= 0 : false;
-  const chartPoints = repsOnly
-    ? (stats?.repsTrend ?? []).slice(-8).map((point) => ({ label: dateLabel(point.date, 'short'), value: point.reps }))
-    : (stats?.trend ?? []).filter((point) => point.e1rm > 0).slice(-8)
-        .map((point) => ({ label: dateLabel(point.date, 'short'), value: fromKg(point.e1rm, units) }));
-
   return (
     <>
       <section class="card pg2-comparison">
@@ -313,37 +320,68 @@ function ExerciseProgress() {
           </div>
         </> : <h2>Comparar ejercicio</h2>}
         {selected && comparison
-          ? <ExerciseComparison comparison={comparison} bodyweight={selected.bodyweight} units={units} />
+          ? <ExerciseComparison key={selected.id} comparison={comparison} bodyweight={selected.bodyweight} units={units} />
           : <div class="pg2-section-empty" role="status">Aún no hay series registradas para comparar.</div>}
       </section>
       {selected && stats ? (
-        <section class="card pg2-comparison-trend">
-          <div class="pg2-comparison-trend-head">
-            <div>
-              <h2>Evolución</h2>
-              <span>{repsOnly ? 'Reps por sesión' : `1RM estimado · ${unitLabel(units)}`}</span>
-            </div>
-            <div class="pg2-comparison-personal">
-              <span>Mejor serie</span>
-              <strong>{setLabel(stats.best, 'kg', units, selected.bodyweight)}</strong>
-            </div>
-          </div>
-          {stats.latest.weight !== stats.best.weight || stats.latest.reps !== stats.best.reps ? (
-            <div class="pg2-comparison-latest tiny muted">
-              Mejor serie de la última sesión: {setLabel(stats.latest, 'kg', units, selected.bodyweight)}
-            </div>
-          ) : null}
-          {chartPoints.length ? (
-            <LineChart
-              series={[{ name: repsOnly ? 'Repeticiones' : '1RM estimado', color: 'var(--accent)', points: chartPoints }]}
-              format={repsOnly ? 'n' : 'w'}
-              height={112}
-              ariaLabel={`Evolución de ${selected.name}`}
-            />
-          ) : <div class="pg2-section-empty">Sin datos para mostrar la evolución.</div>}
-        </section>
+        <ExerciseTrend key={selected.id} stats={stats} name={selected.name} bodyweight={selected.bodyweight} units={units} />
       ) : null}
     </>
+  );
+}
+
+function ExerciseTrend({ stats, name, bodyweight, units }: {
+  stats: ExerciseProgressSummary; name: string; bodyweight: boolean; units: Unit;
+}) {
+  const [offset, setOffset] = useState(0);
+  const repsOnly = stats.best.e1rm <= 0;
+  const metric = repsOnly ? 'Máximas reps' : `1RM estimado · ${unitLabel(units)}`;
+  const history = useMemo(() => repsOnly
+    ? stats.repsTrend.map(({ date, reps }) => ({ date, value: reps }))
+    : stats.trend.filter((point) => point.e1rm > 0)
+      .map(({ date, e1rm }) => ({ date, value: fromKg(e1rm, units) })), [stats, repsOnly, units]);
+  const { rows, start, end, page, maxOffset } = trendWindow(history, offset);
+  const points = rows.map(({ date, value }) => ({ label: dateLabel(date, 'short'), value }));
+  return (
+    <section class="card pg2-comparison-trend">
+      <div class="pg2-comparison-trend-head">
+        <div><h2>Evolución</h2><span>{metric}</span></div>
+        <div class="pg2-comparison-personal">
+          <span>Mejor serie histórica</span>
+          <strong>{setLabel(stats.best, 'kg', units, bodyweight)}</strong>
+        </div>
+      </div>
+      {stats.latest.weight !== stats.best.weight || stats.latest.reps !== stats.best.reps ? (
+        <div class="pg2-comparison-latest tiny muted">
+          Mejor serie de la última sesión: {setLabel(stats.latest, 'kg', units, bodyweight)}
+        </div>
+      ) : null}
+      {points.length ? <>
+        <LineChart
+          series={[{ name: metric, color: 'var(--accent)', points }]}
+          format={repsOnly ? 'n' : 'w'}
+          height={112}
+          ariaLabel={`Evolución de ${name}: ${metric}`}
+        />
+        {maxOffset > 0 ? (
+          <div class="pg2-trend-nav" role="group" aria-label="Periodo de evolución">
+            <button class="btn sm" type="button" disabled={page >= maxOffset} onClick={() => setOffset(page + 1)}>Más antiguas</button>
+            <span class="tiny muted" aria-live="polite">Sesiones {start + 1}–{end} de {history.length}</span>
+            <button class="btn sm" type="button" disabled={page === 0} onClick={() => setOffset(page - 1)}>Más recientes</button>
+          </div>
+        ) : null}
+        <details class="pg2-trend-data">
+          <summary>Ver datos por sesión</summary>
+          <table aria-label={`Datos de evolución de ${name}`}>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">{metric}</th></tr></thead>
+            <tbody>{rows.map(({ date, value }, index) => <tr key={start + index}>
+              <th scope="row"><time dateTime={date}>{dateLabel(date, 'medium')}</time></th>
+              <td>{fmtN(value, repsOnly ? 0 : 1)}</td>
+            </tr>)}</tbody>
+          </table>
+        </details>
+      </> : <div class="pg2-section-empty">Sin datos para mostrar la evolución.</div>}
+    </section>
   );
 }
 

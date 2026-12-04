@@ -39,7 +39,9 @@ self.addEventListener('install', function (e) {
       await caches.delete(SHELL_CACHE);
       throw error;
     }
-    await self.skipWaiting();
+    // No adelantar una actualización mientras haya una ventana del build anterior:
+    // necesita su shell y puede tener un descanso programado en ese mismo worker.
+    // La primera instalación se activa de forma natural y claim() controla la ventana.
   })());
 });
 
@@ -66,6 +68,36 @@ function fetchWithTimeout(req) {
   });
 }
 
+function isGuideImage(res) {
+  return res && res.status === 200 && res.type === 'basic' &&
+    /^image\//i.test(res.headers.get('content-type') || '');
+}
+
+async function loadGuide(req) {
+  // La guía debe poder verse online aunque el navegador deniegue Cache Storage.
+  var cache = await caches.open(GUIDES_CACHE).catch(function () { return null; });
+  var fallback;
+  try {
+    var res = await fetchWithTimeout(req);
+    if (isGuideImage(res)) {
+      if (cache) {
+        try { await cache.put(req, res.clone()); } catch { /* fuera de cuota */ }
+      }
+      return res;
+    }
+    // Respetar la respuesta si el servidor está disponible y no pide reintentar.
+    // No borrar la última imagen: un Pages en pleno despliegue también puede dar 404.
+    if (!res.ok && res.status !== 408 && res.status !== 429 && res.status < 500) return res;
+    fallback = res.ok ? new Response('', { status: 502, statusText: 'Imagen no disponible' }) : res;
+  } catch {
+    fallback = new Response('', { status: 504, statusText: 'Sin conexión' });
+  }
+  // Una red cautiva puede devolver un HTML 200: tampoco fiarse de respuestas
+  // inválidas que una versión antigua ya hubiera guardado.
+  var hit = cache && await cache.match(req, { ignoreSearch: true }).catch(function () { return null; });
+  return isGuideImage(hit) ? hit : fallback;
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(SCOPE)) return;
@@ -81,20 +113,8 @@ self.addEventListener('fetch', function (e) {
     return;
   }
 
-  if (!/^exercise-(guides|demos)\//.test(relative)) return;
-  e.respondWith((async function () {
-    var cache = await caches.open(GUIDES_CACHE);
-    try {
-      var res = await fetchWithTimeout(req);
-      if (res.ok && res.type === 'basic') {
-        try { await cache.put(req, res.clone()); } catch { /* not needed to show the guide */ }
-      }
-      return res;
-    } catch {
-      return (await cache.match(req, { ignoreSearch: true })) ||
-        new Response('', { status: 504, statusText: 'Sin conexión' });
-    }
-  })());
+  if (!/^exercise-(guides|demos)\/.+\.webp$/i.test(relative) || req.headers.has('range')) return;
+  e.respondWith(loadGuide(req));
 });
 
 /* ---------- avisos de fin de descanso ---------- */
@@ -117,14 +137,14 @@ function showNotice(title, body, tag, requireInteraction, at) {
 
 /* solo notifica si la app no está delante: si el usuario la tiene abierta ya
    avisa el propio pitido (y si no, la notificación del sistema es el plan B) */
-function notifyWhenHidden(title, body, tag, at) {
+function notifyWhenHidden(title, body, tag, at, pending) {
   return self.clients
     .matchAll({ type: 'window', includeUncontrolled: true })
     .then(function (list) {
       var visible = list.some(function (c) {
-        return c.visibilityState === 'visible';
+        return c.url.startsWith(SCOPE) && c.visibilityState === 'visible';
       });
-      if (visible) return null;
+      if (visible || pending !== rest) return null;
       return showNotice(title, body, tag, true, at);
     })
     .catch(function () {
@@ -133,33 +153,28 @@ function notifyWhenHidden(title, body, tag, at) {
 }
 
 /* un único descanso pendiente a la vez */
-var rest = { id: 0, timer: null, waiters: [] };
-function releaseRest() {
-  var w = rest.waiters;
-  rest.waiters = [];
-  w.forEach(function (resolve) {
-    resolve();
-  });
-}
+var rest = null;
 function clearRest() {
-  if (rest.timer) {
-    clearTimeout(rest.timer);
-    rest.timer = null;
-  }
-  releaseRest();
+  if (!rest) return;
+  clearTimeout(rest.timer);
+  rest.release();
+  rest = null;
 }
 /* devuelve una promesa que mantiene vivo al service worker hasta el aviso */
 function scheduleRest(d) {
   clearRest();
-  var id = ++rest.id;
   var delay = Math.max(0, Number(d.at || 0) - Date.now());
-  rest.timer = setTimeout(function () {
-    rest.timer = null;
-    if (id !== rest.id) return;
-    notifyWhenHidden(d.title, d.body, d.tag, d.at).then(releaseRest, releaseRest);
-  }, delay);
   return new Promise(function (resolve) {
-    rest.waiters.push(resolve);
+    var pending = { timer: null, release: resolve };
+    rest = pending;
+    pending.timer = setTimeout(function () {
+      if (rest !== pending) return;
+      notifyWhenHidden(d.title, d.body, d.tag, d.at, pending).finally(function () {
+        // Una consulta de ventanas anterior jamás libera el nuevo waitUntil.
+        if (rest === pending) rest = null;
+        resolve();
+      });
+    }, delay);
   });
 }
 
@@ -182,7 +197,7 @@ self.addEventListener('notificationclick', function (e) {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
       for (var i = 0; i < list.length; i++) {
         var c = list[i];
-        if ('focus' in c) {
+        if (c.url.startsWith(SCOPE) && 'focus' in c) {
           if ('navigate' in c && target !== './') {
             c.navigate(target).catch(function () {
               /* noop */

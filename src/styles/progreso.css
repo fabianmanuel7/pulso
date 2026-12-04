@@ -438,3 +438,73 @@
     font-size: 17px;
   }
 }
+
+/* Extra control only when a different past workout matches the logged loads. */
+.pg2-reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+.pg2-reference span {
+  width: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pg2-reference button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pg2-reference button[aria-pressed='true'] {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.pg2-reference button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.pg2-trend-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  text-align: center;
+}
+.pg2-trend-nav button {
+  min-height: 44px;
+  white-space: normal;
+}
+.pg2-trend-data summary {
+  padding: 14px 0;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pg2-trend-data table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pg2-trend-data :is(th, td) {
+  padding: 5px 0;
+  text-align: end;
+  border-bottom: 1px solid var(--border);
+}
+.pg2-trend-data th:first-child {
+  text-align: start;
+}
+.pg2-trend-data tbody th {
+  font-weight: 400;
+}

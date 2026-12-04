@@ -400,3 +400,23 @@ describe('applyWeek: la fuente del plan distingue local de IA', () => {
     expect(store.schedule.value[iso]).toMatchObject({ source: 'ia', status: 'rest' });
   });
 });
+
+describe('semana local sin sesiones posibles', () => {
+  const from = '2026-09-28';
+  const empty = { from, days: [], source: 'local', daysPerWeek: 0, requestedDays: 4, rationale: ['Revisa tu material.'] };
+
+  it('conserva una explicación sin propuesta aplicable ni escrituras en el calendario', () => {
+    const result = planFromJson(empty, from);
+    expect(result).toMatchObject({ noFeasibleWorkouts: true, preview: { days: [], rationale: 'Revisa tu material.' } });
+    const before = JSON.stringify(store.schedule.value);
+    expect(coach.applyWeek(result?.raw, from, from).days).toBe(0);
+    expect(JSON.stringify(store.schedule.value)).toBe(before);
+  });
+
+  it('el caso especial no acepta planes de IA, legacy, de otra semana ni contajes inválidos', () => {
+    for (const candidate of [{ ...empty, source: 'ia' }, { days: [] }, { ...empty, requestedDays: 8 },
+      { ...empty, daysPerWeek: 1 }, { ...empty, from: '2026-09-14' }]) {
+      expect(planFromJson(candidate, from)).toBeNull();
+    }
+  });
+});

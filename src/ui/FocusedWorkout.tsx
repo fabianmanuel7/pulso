@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { go } from '@/app/router';
 import { groupLabel } from '@/domain/data';
@@ -28,7 +28,10 @@ import { ExerciseGuidePreview } from './ExerciseGuidePreview';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
-import { markedForFocus, nextFocusExercise, nextFocusStep, type FocusStep } from './workout-focus';
+import {
+  canUndoFocusSet, markedForFocus, focusStepAfter, nextFocusStep, nudgeFocusReps,
+  type FocusReceipt, type FocusStep,
+} from './workout-focus';
 
 import '../styles/workout-focus.css';
 
@@ -77,6 +80,14 @@ function FocusFooter({
   unit: Unit;
 }) {
   const waiting = rest.value.running && restSeconds.value > 0;
+  const registerButton = useRef<HTMLButtonElement>(null);
+  const focusAfterSkip = useRef(false);
+  useLayoutEffect(() => {
+    if (!waiting && focusAfterSkip.current) {
+      focusAfterSkip.current = false;
+      registerButton.current?.focus();
+    }
+  }, [waiting]);
   const count = step.setIndex + 1;
   // Keep the main action under the thumb; skip and mark are always separate taps.
   return (
@@ -91,7 +102,7 @@ function FocusFooter({
         </span>
       </div>
       {!waiting ? (
-        <button key="register" class="btn primary lg block" type="submit" form={FOCUS_FORM}>
+        <button key="register" ref={registerButton} class="btn primary lg block" type="submit" form={FOCUS_FORM}>
           <Icon name="check" /> Registrar serie {count}
         </button>
       ) : (
@@ -103,6 +114,7 @@ function FocusFooter({
             // The action switches synchronously when clearing rest. Do not let
             // the browser reuse this click to submit the new series button.
             event.preventDefault();
+            focusAfterSkip.current = event.detail === 0;
             stopRestTimer();
           }}
         >
@@ -120,8 +132,9 @@ function FocusEntry({
   unit,
   group,
   total,
-  nextName,
+  nextStepLabel,
   onDetails,
+  onRegister,
 }: {
   sessionId: string;
   entry: ActiveEntry;
@@ -129,8 +142,9 @@ function FocusEntry({
   unit: Unit;
   group: ReturnType<typeof supersetPosition>;
   total: number;
-  nextName: string | null;
+  nextStepLabel: string | null;
   onDetails: () => void;
+  onRegister: (step: FocusStep) => void;
 }) {
   const [missingReps, setMissingReps] = useState(false);
   const [choice, setChoice] = useState<'notes' | 'plates' | null>(null);
@@ -189,7 +203,7 @@ function FocusEntry({
     }
     setMissingReps(false);
     writeRpeIfChanged(rpeInput.current);
-    toggleSetAt(step.entryIndex, step.setIndex, true);
+    onRegister(step);
   }
 
   return (
@@ -205,7 +219,7 @@ function FocusEntry({
         </div>
         <div class="fw-exercise-heading">
           <div>
-            <h2 id="focus-exercise">{entry.name}</h2>
+            <h2 id="focus-exercise" class="fw-step-heading" tabIndex={-1}>{entry.name}</h2>
             <p class="sub">
               {exercise ? `${groupLabel(exercise.group)} · ` : ''}
               {completed} de {entry.sets.length} series
@@ -271,6 +285,28 @@ function FocusEntry({
               </div>
             );
           })}
+          <div class="fw-rep-shortcuts" role="group" aria-label="Ajustar repeticiones sin teclado">
+            <span>Ajustar reps</span>
+            {([-1, 1] as const).map((delta) => (
+              <button
+                key={delta}
+                type="button"
+                class="btn"
+                disabled={nudgeFocusReps(current.reps, delta) === null}
+                aria-label={delta === 1 ? 'Sumar una repetición' : 'Restar una repetición'}
+                onClick={() => {
+                  const live = readLive();
+                  if (!live) return;
+                  const next = nudgeFocusReps(live.reps, delta);
+                  if (next === null) return;
+                  editSet(step.entryIndex, step.setIndex, 'reps', next);
+                  setMissingReps(false);
+                }}
+              >
+                {delta === 1 ? '+1' : '−1'}
+              </button>
+            ))}
+          </div>
           {missingReps ? (
             <div id="focus-reps-error" class="tiny warn fw-cue" role="alert">
               Escribe al menos una repetición para registrar la serie.
@@ -306,12 +342,10 @@ function FocusEntry({
         </div>
       </section>
       <div class="card fw-next">
-        {nextName ? (
-          <div>
-            <span class="tiny muted">Siguiente ejercicio</span>
-            <strong>{nextName}</strong>
-          </div>
-        ) : null}
+        <div>
+          <span class="tiny muted">Después de esta serie</span>
+          <strong>{nextStepLabel ?? 'Finalizar sesión'}</strong>
+        </div>
         <button type="button" class="btn quiet" onClick={onDetails}>
           Ver rutina <Icon name="chev-r" />
         </button>
@@ -359,11 +393,39 @@ export function FocusedWorkout({
   onAdd: () => void;
 }) {
   const [options, setOptions] = useState(false);
+  const [receipt, setReceipt] = useState<FocusReceipt | null>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const keyboard = useRef(false);
+  const lastFooterTap = useRef(-Infinity);
+  const moveFocus = useRef(false);
+  const undoable = canUndoFocusSet(session, receipt);
   const step = nextFocusStep(session.entries);
+  const ei = step?.entryIndex;
+  const si = step?.setIndex;
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    container.current?.querySelector<HTMLElement>('.fw-step-heading')?.focus();
+  }, [receipt, ei, si]);
+  const register = (target: FocusStep) => {
+    toggleSetAt(target.entryIndex, target.setIndex, true);
+    const saved = active.peek();
+    if (!saved || saved.id !== session.id) return;
+    const next = { ...target, session: saved };
+    if (!canUndoFocusSet(saved, next)) return;
+    moveFocus.current = keyboard.current;
+    setReceipt(next);
+  };
+  const undo = () => {
+    if (!receipt || !canUndoFocusSet(active.peek(), receipt)) return;
+    moveFocus.current = keyboard.current;
+    toggleSetAt(receipt.entryIndex, receipt.setIndex, false);
+    setReceipt(null);
+  };
   const stats = progress(session);
   const pct = Math.round(stats.pct * 100);
   const entry = step ? session.entries[step.entryIndex] : null;
-  const upcoming = step ? nextFocusExercise(session.entries, step) : null;
+  const upcoming = step ? focusStepAfter(session.entries, step) : null;
   const showDetails = () => onDetails(step?.entryIndex ?? null);
   const finishEarly = () => {
     if (
@@ -379,7 +441,30 @@ export function FocusedWorkout({
   };
 
   return (
-    <div class="fw">
+    <div
+      class="fw"
+      ref={container}
+      onKeyDownCapture={(event) => {
+        keyboard.current = true;
+        if (event.repeat && (event.key === 'Enter' || event.key === ' ') &&
+          event.target instanceof Element && event.target.closest(`#${FOCUS_FORM}, .fw-footer, .fw-receipt`)) {
+          event.preventDefault();
+        }
+      }}
+      onClickCapture={(event) => {
+        if (event.detail === 0 || !(event.target instanceof Element) ||
+          !event.target.closest('.fw-footer button')) return;
+        const now = performance.now();
+        // A fast second tap must not trigger the *new* action at the same position.
+        if (now - lastFooterTap.current < 350) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        lastFooterTap.current = now;
+      }}
+      onPointerDownCapture={() => { keyboard.current = false; }}
+    >
       <header class="fw-nav">
         <button
           class="icon-btn"
@@ -430,6 +515,21 @@ export function FocusedWorkout({
         ) : null}
       </section>
       <FocusRest />
+      <div class={undoable ? 'fw-receipt' : 'fw-receipt-empty'}>
+        <span role="status" aria-atomic="true">
+          {undoable && receipt ? (
+            <>
+              <strong>Serie {receipt.setIndex + 1} registrada</strong>
+              <span>{session.entries[receipt.entryIndex].name}</span>
+            </>
+          ) : null}
+        </span>
+        {undoable ? (
+          <button type="button" class="btn quiet" onClick={undo}>
+            Deshacer
+          </button>
+        ) : null}
+      </div>
       {message}
       {entry && step ? (
         <>
@@ -441,8 +541,9 @@ export function FocusedWorkout({
             unit={session.unit}
             group={supersetPosition(session.entries, step.entryIndex)}
             total={session.entries.length}
-            nextName={upcoming === null ? null : session.entries[upcoming].name}
+            nextStepLabel={upcoming ? `${session.entries[upcoming.entryIndex].name} · Serie ${upcoming.setIndex + 1}` : null}
             onDetails={showDetails}
+            onRegister={register}
           />
           <FocusFooter
             step={step}
@@ -454,7 +555,7 @@ export function FocusedWorkout({
       ) : (
         <>
           <section class="card fw-idle">
-            <h2>{stats.done > 0 ? 'Todas las series registradas' : 'Añade tu primer ejercicio'}</h2>
+            <h2 class="fw-step-heading" tabIndex={-1}>{stats.done > 0 ? 'Todas las series registradas' : 'Añade tu primer ejercicio'}</h2>
             <button type="button" class="btn quiet" onClick={showDetails}>
               Ver rutina
             </button>

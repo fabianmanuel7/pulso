@@ -19,7 +19,6 @@ import {
   daysSince,
   durationOf,
   e1rm,
-  exerciseSeries,
   lastTrained,
   prs,
   sessionDate,
@@ -255,76 +254,90 @@ export interface ExerciseComparisonSet {
   setIndex: number;
 }
 
-export interface ExerciseSessionComparison {
+export interface ExerciseComparisonPair {
   latest: ExerciseSessionReps;
   previous: ExerciseSessionReps | null;
   /** Per-set delta, only when completed positions and known loads match. */
   repsDelta: number[] | null;
 }
 
-/** Reps from the two latest sessions that contain completed sets for this exercise. */
-export function compareExerciseSessions(
-  sessions: readonly Session[],
-  exId: string,
-  bodyweight = false,
-): ExerciseSessionComparison | null {
-  const matching = sessions
-    .map((session) => {
-      const sets = session.entries
-        .filter((entry) => entry.exId === exId)
-        .flatMap((entry, occurrence) => entry.sets.flatMap((set, index) =>
-          set.done && set.reps > 0
-            ? [{
-                weight: typeof set.weight === 'number' && Number.isFinite(set.weight) ? set.weight : null,
-                reps: set.reps,
-                occurrence,
-                setIndex: Number.isInteger(set.setIndex) && (set.setIndex ?? -1) >= 0 ? (set.setIndex ?? index) : index,
-              }]
-            : [],
-        ));
-      sets.sort((a, b) => a.occurrence - b.occurrence || a.setIndex - b.setIndex);
-      return { session, sets };
-    })
-    .filter(({ sets }) => sets.length > 0)
-    .sort((a, b) => {
-      const byDate = sessionDate(b.session).localeCompare(sessionDate(a.session));
-      if (byDate) return byDate;
-      const ta = Date.parse(a.session.endedAt ?? a.session.startedAt);
-      const tb = Date.parse(b.session.endedAt ?? b.session.startedAt);
-      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0) || b.session.id.localeCompare(a.session.id);
-    });
-  const latestRow = matching[0];
-  if (!latestRow) return null;
-  const snapshot = (row: (typeof matching)[number]): ExerciseSessionReps => ({
-    id: row.session.id,
-    date: sessionDate(row.session),
-    unit: row.session.unit,
-    sets: row.sets,
+export interface ExerciseSessionComparison extends ExerciseComparisonPair {
+  /** Optional alternative to the previous session, never selected silently. */
+  comparable: { previous: ExerciseSessionReps; repsDelta: number[] } | null;
+}
+
+/** Newest first: the logged workout date wins over an unreliable legacy timestamp. */
+function exerciseHistory(sessions: readonly Session[], exId: string): ExerciseSessionReps[] {
+  const rows = sessions.flatMap((session) => {
+    const sets = session.entries
+      .filter((entry) => entry.exId === exId)
+      .flatMap((entry, occurrence) => entry.sets.flatMap((set, index) =>
+        set.done && Number.isFinite(set.reps) && set.reps > 0
+          ? [{
+              weight: typeof set.weight === 'number' && Number.isFinite(set.weight) ? set.weight : null,
+              reps: set.reps,
+              occurrence,
+              setIndex: Number.isInteger(set.setIndex) && (set.setIndex ?? -1) >= 0 ? (set.setIndex ?? index) : index,
+            }]
+          : [],
+      ));
+    if (!sets.length) return [];
+    sets.sort((a, b) => a.occurrence - b.occurrence || a.setIndex - b.setIndex);
+    const time = Date.parse(session.endedAt ?? session.startedAt);
+    return [{
+      time: Number.isFinite(time) ? time : 0,
+      snapshot: { id: session.id, date: sessionDate(session), unit: session.unit, sets },
+    }];
   });
-  const latest = snapshot(latestRow);
-  const older = matching[1];
-  if (!older) return { latest, previous: null, repsDelta: null };
-  const previous = snapshot(older);
-  const sameLoadPattern = latest.sets.length === previous.sets.length &&
-    latest.sets.every((set, index) => {
-      const old = previous.sets[index];
-      const priorSet = latest.sets[index - 1];
-      if (
-        !old || set.occurrence !== old.occurrence || set.setIndex !== old.setIndex ||
-        (priorSet?.occurrence === set.occurrence && priorSet.setIndex === set.setIndex)
-      ) return false;
-      if (set.weight === null || old.weight === null) {
-        return bodyweight && (set.weight ?? 0) === 0 && (old.weight ?? 0) === 0;
+  rows.sort((a, b) => b.snapshot.date.localeCompare(a.snapshot.date) ||
+    b.time - a.time || b.snapshot.id.localeCompare(a.snapshot.id));
+  return rows.map(({ snapshot }) => snapshot);
+}
+
+function repDeltas(
+  latest: ExerciseSessionReps, previous: ExerciseSessionReps, bodyweight: boolean,
+): number[] | null {
+  if (latest.sets.length !== previous.sets.length) return null;
+  const deltas: number[] = [];
+  for (const [index, set] of latest.sets.entries()) {
+    const old = previous.sets[index];
+    const priorSet = latest.sets[index - 1];
+    if (!old || set.occurrence !== old.occurrence || set.setIndex !== old.setIndex ||
+      (priorSet?.occurrence === set.occurrence && priorSet.setIndex === set.setIndex)) return null;
+    if (set.weight === null || old.weight === null) {
+      // No external load is meaningful for known bodyweight exercises only.
+      if (!bodyweight || (set.weight ?? 0) !== 0 || (old.weight ?? 0) !== 0) return null;
+    } else if (Math.abs(toKg(set.weight, latest.unit) - toKg(old.weight, previous.unit)) >= 0.01) {
+      return null;
+    }
+    deltas.push(set.reps - old.reps);
+  }
+  return deltas;
+}
+
+function compareHistory(rows: ExerciseSessionReps[], bodyweight: boolean): ExerciseSessionComparison | null {
+  const [latest, previous] = rows;
+  if (!latest) return null;
+  const repsDelta = previous ? repDeltas(latest, previous, bodyweight) : null;
+  let comparable: ExerciseSessionComparison['comparable'] = null;
+  if (!repsDelta) {
+    for (let index = 2; index < rows.length; index++) {
+      const older = rows[index];
+      if (!older) continue;
+      const delta = repDeltas(latest, older, bodyweight);
+      if (delta) {
+        comparable = { previous: older, repsDelta: delta };
+        break;
       }
-      return Math.abs(toKg(set.weight, latest.unit) - toKg(old.weight, previous.unit)) < 0.01;
-    });
-  return {
-    latest,
-    previous,
-    repsDelta: sameLoadPattern
-      ? latest.sets.map((set, index) => set.reps - (previous.sets[index]?.reps ?? set.reps))
-      : null,
-  };
+    }
+  }
+  return { latest, previous: previous ?? null, repsDelta, comparable };
+}
+
+export function compareExerciseSessions(
+  sessions: readonly Session[], exId: string, bodyweight = false,
+): ExerciseSessionComparison | null {
+  return compareHistory(exerciseHistory(sessions, exId), bodyweight);
 }
 
 /** Snapshot para el encabezado de esta semana (semana local de lunes a domingo). */
@@ -360,82 +373,52 @@ export interface ExerciseProgressSummary {
   repsTrend: { date: string; reps: number }[];
 }
 
-/** Última sesión y mejor serie de un ejercicio. Un empate conserva la serie más antigua. */
+/** Use the same completed sets and chronology as the comparison table. */
+function summarizeHistory(history: ExerciseSessionReps[]): ExerciseProgressSummary | null {
+  if (!history.length) return null;
+  const trend: ExerciseProgressSummary['trend'] = [];
+  const repsTrend: ExerciseProgressSummary['repsTrend'] = [];
+  let best: ExerciseProgressSummary['best'] | undefined;
+  let latest: ExerciseProgressSummary['latest'] | undefined;
+  const beats = (a: { e1rm: number; reps: number }, b: { e1rm: number; reps: number }) =>
+    a.e1rm > b.e1rm || (a.e1rm === 0 && b.e1rm === 0 && a.reps > b.reps);
+  for (const row of [...history].reverse()) {
+    let sessionBest: ExerciseProgressSummary['best'] | undefined;
+    let maxReps = 0;
+    for (const set of row.sets) {
+      const weight = set.weight === null ? null : toKg(set.weight, row.unit);
+      const candidate = { weight, reps: set.reps, e1rm: e1rm(weight, set.reps), date: row.date };
+      if (!sessionBest || beats(candidate, sessionBest)) sessionBest = candidate;
+      if (!best || beats(candidate, best)) best = candidate;
+      maxReps = Math.max(maxReps, set.reps);
+    }
+    if (sessionBest) {
+      latest = { weight: sessionBest.weight, reps: sessionBest.reps };
+      trend.push({ date: row.date, e1rm: sessionBest.e1rm });
+      repsTrend.push({ date: row.date, reps: maxReps });
+    }
+  }
+  return latest && best ? { date: history[0].date, latest, best, trend, repsTrend } : null;
+}
+
 export function exerciseProgressSummary(
-  sessions: readonly Session[],
-  exId: string,
+  sessions: readonly Session[], exId: string,
 ): ExerciseProgressSummary | null {
-  const points = exerciseSeries(sessions, exId);
-  if (!points.length) return null;
-  const matching = sessions
-    .filter((session) =>
-      session.entries.some(
-        (entry) => entry.exId === exId && entry.sets.some((set) => set.done && set.reps > 0),
-      ),
-    )
-    .sort((a, b) => {
-      const ta = Date.parse(a.endedAt ?? a.startedAt);
-      const tb = Date.parse(b.endedAt ?? b.startedAt);
-      return (
-        (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0) ||
-        sessionDate(b).localeCompare(sessionDate(a)) ||
-        b.id.localeCompare(a.id)
-      );
-    });
-  const lastSession = matching[0];
-  if (!lastSession) return null;
-  const latestEntries = lastSession.entries.filter((entry) => entry.exId === exId);
-  const latestDone = latestEntries.flatMap((entry) =>
-    entry.sets.filter((set) => set.done && set.reps > 0),
-  );
-  if (!latestDone.length) return null;
-  const bestSet = (sets: typeof latestDone, unit: Session['unit']) =>
-    sets.reduce((best, set) => {
-      const e = e1rm(setKg(set, unit), set.reps);
-      const bestE = e1rm(setKg(best, unit), best.reps);
-      return e > bestE || (e === bestE && e === 0 && set.reps > best.reps) ? set : best;
-    });
-  const lastBest = bestSet(latestDone, lastSession.unit);
-  const allDone = sessions.flatMap((session) =>
-    session.entries
-      .filter((entry) => entry.exId === exId)
-      .flatMap((entry) =>
-        entry.sets.filter((set) => set.done && set.reps > 0).map((set) => ({ session, set })),
-      ),
-  );
-  const best = allDone.reduce(
-    (bestSoFar, current) => {
-      const e = e1rm(setKg(current.set, current.session.unit), current.set.reps);
-      return e > bestSoFar.e1rm ||
-        (e === bestSoFar.e1rm && e === 0 && current.set.reps > bestSoFar.reps)
-        ? {
-            weight: current.set.weight == null ? null : setKg(current.set, current.session.unit),
-            reps: current.set.reps,
-            e1rm: e,
-            date: sessionDate(current.session),
-          }
-        : bestSoFar;
-    },
-    { weight: null as number | null, reps: 0, e1rm: 0, date: '' },
-  );
-  return {
-    date: sessionDate(lastSession),
-    latest: {
-      weight: lastBest.weight == null ? null : setKg(lastBest, lastSession.unit),
-      reps: lastBest.reps,
-    },
-    best,
-    trend: points.map((point) => ({ date: point.iso, e1rm: point.e1rm })),
-    repsTrend: sessions
-      .map((session) => {
-        const reps = session.entries
-          .filter((entry) => entry.exId === exId)
-          .flatMap((entry) => entry.sets)
-          .filter((set) => set.done && set.reps > 0)
-          .reduce((bestReps, set) => Math.max(bestReps, set.reps), 0);
-        return { date: sessionDate(session), reps };
-      })
-      .filter((point) => point.reps > 0)
-      .sort((a, b) => a.date.localeCompare(b.date)),
-  };
+  return summarizeHistory(exerciseHistory(sessions, exId));
+}
+
+/** One extraction/sort for both the table and chart on the exercise screen. */
+export function exerciseProgressDetail(sessions: readonly Session[], exId: string, bodyweight: boolean) {
+  const rows = exerciseHistory(sessions, exId);
+  return { stats: summarizeHistory(rows), comparison: compareHistory(rows, bodyweight) };
+}
+
+/** Eight chronological observations per mobile chart, starting at the newest window. */
+export function trendWindow<T>(history: readonly T[], offset: number) {
+  const pageSize = 8;
+  const maxOffset = Math.max(0, Math.ceil(history.length / pageSize) - 1);
+  const page = Math.max(0, Math.min(maxOffset, Math.trunc(offset) || 0));
+  const end = Math.max(0, history.length - page * pageSize);
+  const start = Math.max(0, end - pageSize);
+  return { rows: history.slice(start, end), start, end, page, maxOffset };
 }
