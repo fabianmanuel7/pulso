@@ -17,6 +17,7 @@ import { LastStimulus } from './LastStimulus';
 import { DemoDataPanel } from './DemoDataPanel';
 import { PrTableButton } from './PrTableModal';
 import { SessionHistory } from './SessionHistory';
+import { ProgressUpdateNotice } from './ProgressUpdateNotice';
 import {
   currentWeekSummary,
   exerciseProgressDetail,
@@ -434,10 +435,11 @@ export function ProgressView() {
     requestAnimationFrame(() => root.current?.querySelector<HTMLSelectElement>('[data-progress-picker]')?.focus());
   };
 
-  if (!sessions.value.length) return <><DemoDataPanel /><EmptyAction /></>;
+  if (!sessions.value.length) return <><ProgressUpdateNotice /><DemoDataPanel /><EmptyAction /></>;
 
   return (
     <div class="pg2-view" ref={root}>
+      <ProgressUpdateNotice />
       <div class="pg2-progress-tabs" role="tablist" aria-label="Vistas de progreso">
         {PROGRESS_TABS.map(({ id, label }, index) => (
           <button

@@ -23,3 +23,5 @@
 En el mismo build se validaron el título largo a 320 px, RPE 7,5 en una única serie, RPE vacío, recarga del descanso con el mismo instante de fin, y una superserie desigual de dos y tres series en modo simple y normal.
 
 **7. Que el pie fijo no tape lo que recibe foco.** En paisaje 640×320, el centro de Deshacer quedaba oculto al navegar con Tab, incluso con texto normal. Al simular texto al 200 %, también quedaban ocultos otros controles y el temporizador se solapaba con sus botones en 320×640. Se reservó espacio de desplazamiento para el pie y se permitió que los botones de descanso bajaran de fila. En Chromium se comprobó el elemento bajo el centro del foco (no sólo su caja) antes y durante el descanso, en ambos tamaños y escalas. Se conservaron Registrar, Deshacer y el toque directo sin abrir un campo. La escala amplió tipografía por CSS; no fue una prueba del ajuste de sistema en Android.
+
+En una verificación de perfiles, se cambió de Alfa (kg) a Beta (lb) con descansos activos y se volvió. Las series y el plazo de Alfa se conservaron; sumar 15 s desde Beta sólo cambió su propio plazo. Cancelar la confirmación de cambio no alteró datos.

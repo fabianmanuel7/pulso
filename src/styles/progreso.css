@@ -146,6 +146,23 @@
   grid-column: 1 / -1;
 }
 
+.pg2-update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.pg2-update-notice p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.pg2-update-notice .btn {
+  min-height: 44px;
+}
+
 .pg2-section-empty {
   padding: 10px 0 2px;
   color: var(--muted);

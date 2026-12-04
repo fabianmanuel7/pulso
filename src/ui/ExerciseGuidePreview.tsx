@@ -37,7 +37,7 @@ function ExerciseDemoThumb({ phase }: { phase: ExerciseGuidePhase }) {
   );
 }
 
-function OfflineGuideAction({ guide }: { guide: ExerciseGuide }) {
+function OfflineGuideAction({ guide, onSaved }: { guide: ExerciseGuide; onSaved: () => void }) {
   const [status, setStatus] = useState<GuideAvailability | 'checking' | 'saving' | 'incomplete'>(
     'checking',
   );
@@ -64,7 +64,9 @@ function OfflineGuideAction({ guide }: { guide: ExerciseGuide }) {
     const id = ++requestId.current;
     setStatus('saving');
     void offlineGuide(sources(), true).then((result) => {
-      if (requestId.current === id) setStatus(result === 'missing' ? 'incomplete' : result);
+      if (requestId.current !== id) return;
+      setStatus(result === 'missing' ? 'incomplete' : result);
+      if (result === 'saved') onSaved();
     });
   };
   const label = status === 'incomplete' ? 'Reintentar guardado' : 'Guardar guía sin conexión';
@@ -150,7 +152,11 @@ function ExerciseDemoModal({
           <div class="simple-demo-single-label">{phase.label}</div>
         )}
         {cue ? <p class="simple-demo-cue">{cue}</p> : null}
-        <OfflineGuideAction guide={guide} />
+        <OfflineGuideAction
+          guide={guide}
+          // Una descarga confirmada puede recuperar una fase que falló en este visor.
+          onSaved={() => setFailedSources((previous) => (previous.length ? [] : previous))}
+        />
       </div>
     </Modal>
   );
