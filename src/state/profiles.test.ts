@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defaultEquipment } from '@/domain/data';
 import { PLATES_DEFAULT } from '@/domain/defaults';
-import type { Session } from '@/domain/types';
+import type { ActiveSession, Session } from '@/domain/types';
 
 const mem = new Map<string, string>();
 const savedKeys: string[] = [];
@@ -255,4 +255,73 @@ describe('backup conjunto', () => {
       expect(store.settings.value.ai.apiKey).toBe('importada');
     },
   );
+});
+
+describe('salir de un perfil con un borrador que no pudo persistir', () => {
+  function setupVolatile() {
+    const target = store.createProfile('Ana');
+    if (!target) throw new Error('perfil de prueba');
+    const original: ActiveSession = {
+      id: 'entreno-volatil', name: 'Rutina', routineId: null,
+      startedAt: '2026-12-04T02:00:00Z', unit: 'kg', entries: [],
+      notes: '', dayIso: '2026-12-04', source: 'manual',
+    };
+    store.refresh();
+    expect(store.writeActive(original)).toBe('saved');
+    failingStorageKey = 'pulso.state';
+    expect(store.writeActive({ ...original, notes: 'Solo memoria' }, original.id)).toBe('memory');
+    return { target, original };
+  }
+
+  it('se queda en el mismo perfil cuando la cuota impide persistir y reintenta después', () => {
+    const { target } = setupVolatile();
+    expect(store.changeProfile(target.id)).toMatchObject({ ok: false });
+    expect(store.active.value?.notes).toBe('Solo memoria');
+    expect(store.readState().active?.notes).toBe('');
+    expect(profiles.activeProfileId.value).toBe(DEFAULT.id);
+    failingStorageKey = null;
+    expect(store.changeProfile(target.id)).toEqual({ ok: true });
+    expect(store.readProfileState(DEFAULT.id).active?.notes).toBe('Solo memoria');
+    expect(store.readProfileState(target.id).active ?? null).toBeNull();
+  });
+
+  it('si el puntero no se guarda revierte el borrador y puede reintentar', () => {
+    const { target } = setupVolatile();
+    const before = new Map(mem);
+    failingStorageKey = profiles.ACTIVE_PROFILE_KEY;
+    expect(store.changeProfile(target.id)).toMatchObject({ ok: false });
+    expect(mem).toEqual(before);
+    expect(store.active.value?.notes).toBe('Solo memoria');
+    failingStorageKey = null;
+    expect(store.changeProfile(target.id).ok).toBe(true);
+    expect(store.readProfileState(DEFAULT.id).active?.notes).toBe('Solo memoria');
+  });
+
+  it('crear y cambiar no deja un perfil huérfano ante fallo del índice', () => {
+    setupVolatile();
+    const before = new Map(mem);
+    failingStorageKey = profiles.PROFILES_KEY;
+    expect(store.createAndSwitchProfile('Nuevo').ok).toBe(false);
+    expect(mem).toEqual(before);
+    expect(profiles.profiles.value).toHaveLength(2);
+    failingStorageKey = null;
+    expect(store.createAndSwitchProfile('Nuevo').ok).toBe(true);
+    expect(profiles.profiles.value).toHaveLength(3);
+    expect(store.readState().settings.name).toBe('Nuevo');
+    expect(store.readProfileState(DEFAULT.id).active?.notes).toBe('Solo memoria');
+  });
+
+  it('no vuelca el borrador si la misma sesión cambió en almacenamiento', () => {
+    const { original, target } = setupVolatile();
+    failingStorageKey = null;
+    expect(store.writeState({ ...store.readState(), active: {
+      ...original, notes: 'Una edición más nueva', updatedAt: '2026-12-04T03:30:00Z',
+    } })).toBe(true);
+    const before = new Map(mem);
+    const result = store.changeProfile(target.id);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toContain('sesión cambió');
+    expect(mem).toEqual(before);
+    expect(store.active.value?.notes).toBe('Solo memoria');
+  });
 });

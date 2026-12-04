@@ -8,13 +8,13 @@ import { useState } from 'preact/hooks';
 
 import { timeAgo } from '@/domain/dates';
 import { MAX_PROFILES, activeProfileId, profileInitial, profiles } from '@/state/profiles';
-import { active, createProfile, switchProfile } from '@/state/store';
+import { active, changeProfile, createAndSwitchProfile } from '@/state/store';
 
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 
 const SESSION_WARNING =
-  'Tienes una sesión en curso. Se guardará en este perfil y podrás retomarla al volver.';
+  'Tienes una sesión en curso. Pulso intentará guardarla antes de cambiar de perfil. ¿Continuar?';
 
 function Avatar({ name, color, big }: { name: string; color: string; big?: boolean }) {
   return (
@@ -30,37 +30,27 @@ export function ProfileSheet({ onClose, onManage }: { onClose: () => void; onMan
   const [name, setName] = useState('');
   const [error, setError] = useState('');
 
+  const confirmSwitch = () => !active.value || window.confirm(SESSION_WARNING);
+
   const choose = (id: string): void => {
     if (id === current) {
       onClose();
       return;
     }
-    if (active.value && !window.confirm(SESSION_WARNING)) return;
-    if (!switchProfile(id)) {
-      setError('No se pudo cambiar de perfil.');
+    if (!confirmSwitch()) return;
+    const result = changeProfile(id);
+    if (!result.ok) {
+      setError(result.message);
       return;
     }
     location.reload();
   };
 
   const create = (): void => {
-    const clean = name.trim();
-    if (!clean) {
-      setError('Ponle un nombre al perfil.');
-      return;
-    }
-    if (active.value && !window.confirm(SESSION_WARNING)) return;
-    const profile = createProfile(clean);
-    if (!profile) {
-      setError(
-        list.length >= MAX_PROFILES
-          ? `Máximo ${MAX_PROFILES} perfiles en este dispositivo.`
-          : 'No se pudo crear el perfil.',
-      );
-      return;
-    }
-    if (!switchProfile(profile.id)) {
-      setError('No se pudo cambiar al perfil nuevo.');
+    if (!confirmSwitch()) return;
+    const result = createAndSwitchProfile(name);
+    if (!result.ok) {
+      setError(result.message);
       return;
     }
     location.reload();
@@ -77,7 +67,7 @@ export function ProfileSheet({ onClose, onManage }: { onClose: () => void; onMan
         </button>
       }
     >
-      <div class="tiny muted">Cambiar de perfil guarda la sesión en curso de este.</div>
+      <div class="tiny muted">Antes de cambiar, Pulso comprueba que el entreno no se pierda.</div>
       <div class="list card flush mt-s">
         {list.map((profile) => {
           const isActive = profile.id === current;

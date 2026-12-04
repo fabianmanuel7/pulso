@@ -20,7 +20,7 @@ import { mergeSeed, pruneLegacyStock } from '@/domain/library';
 import { int, num, uid } from '@/domain/num';
 import { normalizePlates } from '@/domain/plates';
 import { normalizeActiveSession } from '@/domain/session';
-import { stampChanges, withDiscarded, withTombstone } from '@/domain/sync';
+import { stampChanges, syncMetaOf, withDiscarded, withTombstone } from '@/domain/sync';
 import type {
   ActiveSession,
   AppState,
@@ -33,7 +33,7 @@ import type {
 } from '@/domain/types';
 import { toast } from '@/ui/toast';
 
-import { ACTIVE_PROFILE_KEY, AI_KEY_KEY, MAX_PROFILES, PROFILES_KEY, activeProfile, activeProfileId, addProfileRecord, corruptPrefixFor, dataKeysFor, normalizeProfileList, profiles, readSharedApiKey, removeProfileRecord, restKeyFor, seedKeyFor, setActiveProfileId, setupKeyFor, stateKeyFor, updateProfileRecord, writeSharedApiKey, type Profile } from './profiles';
+import { ACTIVE_PROFILE_KEY, AI_KEY_KEY, MAX_PROFILES, PROFILES_KEY, activeProfile, activeProfileId, addProfileRecord, corruptPrefixFor, dataKeysFor, draftProfileRecord, normalizeProfileList, profiles, readSharedApiKey, removeProfileRecord, restKeyFor, seedKeyFor, setupKeyFor, stateKeyFor, touchProfile, updateProfileRecord, writeSharedApiKey, type Profile } from './profiles';
 
 export const STATE_KEY = 'pulso.state';
 /**
@@ -1246,11 +1246,19 @@ export function importState(raw: unknown): AppState {
        onboarding visto; las claves desconocidas de `meta` se conservan */
     meta: { ...(isPlainObject(incoming.meta) ? incoming.meta : {}), onboarded: true },
   };
-  writeState(next);
+  // Keep the state, the shared API key and the profile display name in the
+  // same batch. Do not publish signals or clear active/rest before it commits.
+  const id = activeProfileId.value;
+  const name = next.settings.name.trim();
+  const index = name ? profiles.value.map((profile) =>
+    profile.id === id ? { ...profile, name } : profile,
+  ) : undefined;
+  commitProfileBatch({
+    writes: [{ id, state: next }],
+    index,
+    sharedApiKey: settings.ai.apiKey,
+  });
   refresh();
-  if (next.settings.name.trim()) {
-    updateProfileRecord(activeProfileId.value, { name: next.settings.name });
-  }
   runStateReplacedHooks();
   return readState();
 }
@@ -1298,9 +1306,52 @@ export function createProfile(name: string): Profile | null {
   return profile;
 }
 
-/** Cambia el perfil activo. La UI recarga para reinicializar los signals. */
+export type SwitchProfileResult = {ok: true} | {ok: false; message: string};
+
+/** Confirma el puntero y el borrador de salida en el mismo lote que la creación opcional. */
+function changeProfileBatch(id: string, created?: Profile): SwitchProfileResult {
+  if (!created && id === activeProfileId.peek()) return {ok: true};
+  const draft = profileSwitchDraft();
+  if (typeof draft === 'string') return {ok: false, message: draft};
+  const writes = draft ? [draft] : [];
+  if (created) {
+    const fresh = defaultState();
+    fresh.settings.name = created.name;
+    fresh.meta = { onboarded: true };
+    writes.push({ id: created.id, state: fresh });
+  }
+  try {
+    commitProfileBatch({
+      writes,
+      activeId: id,
+      ...(created ? { index: [...profiles.peek(), created], seededIds: [created.id] } : {}),
+    });
+  } catch {
+    return {ok: false, message: draft
+      ? 'No se pudo guardar la sesión y cambiar de perfil. La pestaña sigue abierta; libera espacio e inténtalo de nuevo.'
+      : 'No se pudo cambiar de perfil. La pestaña sigue abierta; vuelve a intentarlo.'};
+  }
+  if (draft) pendingActiveWrite = null;
+  if (!created) touchProfile(id);
+  return {ok: true};
+}
+
+/** La UI recarga solo si el puntero quedó guardado. */
+export function changeProfile(id: string): SwitchProfileResult {
+  return changeProfileBatch(id);
+}
+
 export function switchProfile(id: string): boolean {
-  return setActiveProfileId(id);
+  return changeProfile(id).ok;
+}
+
+/** Crea un perfil y cambia a él sin dejar una copia huérfana si falla la escritura. */
+export function createAndSwitchProfile(name: string): SwitchProfileResult {
+  const created = draftProfileRecord(name);
+  if (!created) return {ok: false, message: profiles.peek().length >= MAX_PROFILES
+    ? `Máximo ${MAX_PROFILES} perfiles en este dispositivo.`
+    : 'Ponle un nombre al perfil.'};
+  return changeProfileBatch(created.id, created);
 }
 
 /** Renombra un perfil; si es el activo, actualiza también sus ajustes. */
@@ -1547,29 +1598,92 @@ function asActive(value: unknown): ActiveSession | null {
     : null;
 }
 
-/** Guarda la sesión en curso (`pulso.state.active`), tal cual la lee antes. */
-export function writeActive(next: ActiveSession | null): boolean {
-  const normalized = next ? normalizeActiveSession(next) : null;
-  const state = readState();
-  state.active = normalized;
-  const saved = writeState(state);
-  active.value = normalized;
-  return saved;
+export type ActiveWriteResult = 'saved' | 'memory' | 'stale';
+
+// Si el primer guardado falló (cuota, p. ej.), la sesión sigue siendo editable
+// aquí. Sólo se tolera almacenamiento vacío: nunca otro liveId o un cierre.
+let memoryOnlyActiveId: string | null = null;
+
+function workoutWasClosed(state: AppState, id: string): boolean {
+  return asSessions(state.sessions).some((saved) => saved.liveId === id && saved.partial !== true);
 }
 
-/**
- * Descarta la sesión en curso y recuerda su id: como la sesión en curso se
- * sincroniza sola, sin este tombstone el otro dispositivo la devolvería en la
- * siguiente sincronización.
- */
-export function discardActive(): boolean {
-  const current = active.value;
+function staleWorkout(state: AppState, id: string): boolean {
+  if (workoutWasClosed(state, id) || syncMetaOf(state).discarded.includes(id)) return true;
+  const stored = asActive(state.active)?.id ?? null;
+  return stored !== id && !(stored === null && memoryOnlyActiveId === id);
+}
+
+/** Reintento del borrador después de cuota, sin pisar la base de otra pestaña. */
+let pendingActiveWrite: {
+  profileId: string;
+  session: ActiveSession;
+  base: string;
+  conflict: boolean;
+} | null = null;
+
+const activeFingerprint = (value: unknown): string => JSON.stringify(asActive(value));
+
+function noteFailedActiveWrite(next: ActiveSession, persisted: unknown, saved: boolean): void {
+  if (saved) {
+    pendingActiveWrite = null;
+    return;
+  }
+  const earlier = pendingActiveWrite;
+  const previous = active.peek();
+  const profileId = activeProfileId.peek();
+  const base = activeFingerprint(persisted);
+  if (earlier?.profileId === profileId && earlier.session === previous &&
+      earlier.session.id === next.id) {
+    pendingActiveWrite = { ...earlier, session: next };
+  } else {
+    pendingActiveWrite = { profileId, session: next, base,
+      conflict: base !== activeFingerprint(previous) };
+  }
+}
+
+/** No restaura una sesión que otra pestaña cambió, cerró o descartó. */
+function profileSwitchDraft(): {id: string; state: AppState} | string | null {
+  const pending = pendingActiveWrite;
+  if (!pending || pending.profileId !== activeProfileId.peek() || pending.session !== active.peek()) {
+    return null;
+  }
   const state = readState();
-  const withTomb = current ? withDiscarded(state, current.id) : state;
+  if (pending.conflict || activeFingerprint(state.active) !== pending.base ||
+      syncMetaOf(state).discarded.includes(pending.session.id) ||
+      workoutWasClosed(state, pending.session.id)) {
+    return 'La sesión cambió o se cerró fuera de esta pestaña. No se cambió de perfil para no sobrescribir tus datos.';
+  }
+  return {id: pending.profileId, state: {...state, active: pending.session}};
+}
+
+/** Relee al editar; un inicio explícito conserva su flujo por separado. */
+export function writeActive(next: ActiveSession, editLiveId?: string): ActiveWriteResult {
+  const state = readState();
+  if (editLiveId !== undefined && staleWorkout(state, editLiveId)) return 'stale';
+  const hadStoredWorkout = asActive(state.active) !== null;
+  const normalized = normalizeActiveSession(next);
+  const persisted = state.active;
+  state.active = normalized;
+  const saved = writeState(state);
+  memoryOnlyActiveId = !saved && !hadStoredWorkout ? normalized.id : null;
+  noteFailedActiveWrite(normalized, persisted, saved);
+  active.value = normalized;
+  return saved ? 'saved' : 'memory';
+}
+
+/** Descarta sólo el mismo entreno que mostró la confirmación. */
+export function discardActive(): ActiveWriteResult {
+  const current = active.peek();
+  if (!current) return 'stale';
+  const state = readState();
+  if (staleWorkout(state, current.id)) return 'stale';
+  const withTomb = withDiscarded(state, current.id);
   withTomb.active = null;
   const saved = writeState(withTomb);
+  memoryOnlyActiveId = null;
   active.value = null;
-  return saved;
+  return saved ? 'saved' : 'memory';
 }
 
 /**
@@ -1590,7 +1704,7 @@ function byStartedAtDesc(a: Session, b: Session): number {
   return 0;
 }
 
-export type CommitWorkoutResult = 'saved' | 'save' | 'already-saved';
+export type CommitWorkoutResult = 'saved' | 'save' | 'already-saved' | 'stale';
 
 /**
  * Guarda el cierre (o un bloque parcial) en una sola escritura. Al decidir,
@@ -1600,6 +1714,7 @@ export type CommitWorkoutResult = 'saved' | 'save' | 'already-saved';
 export function commitWorkout(
   session: Session,
   remaining: ActiveSession | null = null,
+  editLiveId?: string,
 ): CommitWorkoutResult {
   const state = readState();
   const previous = asSessions(state.sessions);
@@ -1608,6 +1723,7 @@ export function commitWorkout(
   if (session.liveId && previous.some((saved) =>
     saved.liveId === session.liveId && saved.partial !== true,
   )) return 'already-saved';
+  if (editLiveId !== undefined && staleWorkout(state, editLiveId)) return 'stale';
 
   const all = [session, ...previous].filter((item) => item.demo !== true).sort(byStartedAtDesc);
   state.sessions = all;
@@ -1623,6 +1739,7 @@ export function commitWorkout(
   state.schedule = plan;
   state.active = remaining;
   if (!writeState(state)) return 'save';
+  memoryOnlyActiveId = null;
   sessions.value = all;
   schedule.value = plan;
   active.value = remaining;

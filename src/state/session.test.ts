@@ -552,3 +552,67 @@ describe('cerrar tras otro cierre guardado del mismo entreno', () => {
     expect(store.sessions.value[0]?.id).not.toBe(sample.id);
   });
 });
+
+describe('ediciones de un entreno antiguo en otra pestaña', () => {
+  const staleRepsEdit = () => session.editSet(0, 1, 'reps', 76);
+
+  it('no repone una sesión ya cerrada al editar series', () => {
+    const old = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    session.toggleSetAt(0, 0, true);
+    const saved = {
+      id: 'cerrada-en-otra-pestaña',
+      liveId: old.id,
+      date: old.dayIso,
+      unit: old.unit,
+      startedAt: old.startedAt,
+      entries: [],
+    } as Session;
+    // Escribe sin refrescar los signals de la pestaña que conserva la sesión.
+    expect(store.writeState({ ...store.readState(), active: null, sessions: [saved] })).toBe(true);
+    staleRepsEdit();
+    expect(store.readState().active).toBeNull();
+    expect(store.readState().sessions).toMatchObject([saved]);
+    expect(session.finishSession()).toEqual({ ok: false, reason: 'already-saved' });
+  });
+
+  it('no reemplaza ni descarta el entreno nuevo, ni toca el descanso guardado', () => {
+    const old = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    session.toggleSetAt(0, 0, true);
+    session.startRestTimer(30, 'Descanso antiguo');
+    const replacement = { ...old, id: 'otro-live-id', name: 'Entreno nuevo' };
+    const restKey = store.currentRestKey();
+    const newRest = { endsAt: Date.now() + 90_000, total: 90, label: 'Descanso del entreno nuevo' };
+    expect(store.writeState({ ...store.readState(), active: replacement })).toBe(true);
+    expect(store.writeStored(restKey, newRest)).toBe(true);
+    const originalState = mem.get(store.STATE_KEY);
+    const originalRest = mem.get(restKey);
+    staleRepsEdit();
+    session.toggleSetAt(0, 1, true);
+    expect(session.finishSession()).toEqual({ ok: false, reason: 'stale' });
+    session.discardSession();
+    expect(mem.get(store.STATE_KEY)).toBe(originalState);
+    expect(mem.get(restKey)).toBe(originalRest);
+    expect(session.rest.value.running).toBe(false); // apaga sólo el contador obsoleto local
+  });
+
+  it('conserva la edición en memoria tras la primera escritura fallida y recupera el guardado', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const setItem = localStorage.setItem.bind(localStorage);
+    const fail = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === store.STATE_KEY) throw new Error('Cuota de prueba');
+      setItem(key, value);
+    });
+    const started = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    try {
+      staleRepsEdit();
+      expect(session.active.value?.entries[0]?.sets[1]?.reps).toBe(76);
+      expect(store.readState().active ?? null).toBeNull();
+    } finally {
+      fail.mockRestore();
+      warn.mockRestore();
+    }
+    session.editSet(0, 1, 'weight', 15);
+    expect(store.readState().active?.id).toBe(started.id);
+    expect(store.readState().active?.entries[0]?.sets[1]).toMatchObject({ reps: 76, weight: 15 });
+  });
+});

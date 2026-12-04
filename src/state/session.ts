@@ -82,6 +82,7 @@ import {
 } from '@/platform/keepAlive';
 import { notifyEnd, pageNotify, requestNotifyPermission } from '@/platform/notify';
 import { postToSW } from '@/platform/sw';
+import { toast } from '@/ui/toast';
 import {
   active,
   commitWorkout,
@@ -112,18 +113,30 @@ export { active };
 /** Segundos de sesión, para el cronómetro (el bucle los refresca una vez por segundo). */
 export const sessionSeconds = signal(0);
 
-function setActive(next: ActiveSession | null, stamp = true): void {
-  /* sella la escritura: es lo que decide, al fusionar con el otro dispositivo,
-     de dónde salen el orden de los ejercicios y las notas (ver
-     `mergeActiveSessions`). `stamp: false` es para una sesión que llega YA
-     fusionada: no debe parecer recién editada aquí. */
-  const stamped = next && stamp ? { ...next, updatedAt: new Date(NOW()).toISOString() } : next;
-  /* al empezar (o editar) una sesión, el resumen de la anterior deja de aplicar:
-     si no se limpiara, el aviso de «sesión guardada» podría reaparecer encima de
-     un entreno nuevo */
-  if (stamped) lastFinished.value = null;
-  writeActive(stamped); /* ya actualiza la signal `active` */
-  sessionSeconds.value = stamped ? elapsed(stamped) : 0;
+/** No escribas `pulso.rest` ni envíes cancel al SW desde una vista obsoleta. */
+function forgetRestHere(): void {
+  rest.value = stopRest();
+  restSeconds.value = 0;
+  keepAliveOff();
+}
+
+const staleWorkoutNotice = 'El entreno cambió en otra pestaña. Recarga esta pestaña para actualizarla.';
+
+function rejectWorkoutChange(): void {
+  forgetRestHere();
+  toast(staleWorkoutNotice, { kind: 'warn' });
+}
+
+function setActive(next: ActiveSession, editLiveId?: string): boolean {
+  // Los efectos de sesión y de descanso sólo siguen si la escritura no es obsoleta.
+  const stamped = { ...next, updatedAt: new Date(NOW()).toISOString() };
+  if (writeActive(stamped, editLiveId) === 'stale') {
+    rejectWorkoutChange();
+    return false;
+  }
+  lastFinished.value = null;
+  sessionSeconds.value = elapsed(stamped);
+  return true;
 }
 
 function elapsed(session: ActiveSession): number {
@@ -131,10 +144,9 @@ function elapsed(session: ActiveSession): number {
 }
 
 /** Aplica una transformación pura y persiste el resultado. */
-function update(fn: (session: ActiveSession) => ActiveSession): void {
+function update(fn: (session: ActiveSession) => ActiveSession): boolean {
   const current = active.value;
-  if (!current) return;
-  setActive(fn(current));
+  return !!current && setActive(fn(current), current.id);
 }
 
 /**
@@ -342,7 +354,7 @@ export function addEntries(entries: readonly ActiveEntry[]): number | null {
      o al sincronizar el otro dispositivo lo volvería a quitar */
   const readded = new Set(entries.map((entry) => entry.exId));
   const stillFinished = (current.finished ?? []).filter((exId) => !readded.has(exId));
-  update((session) => {
+  const accepted = update((session) => {
     const base: typeof session = { ...session };
     if (stillFinished.length) base.finished = stillFinished;
     else delete base.finished;
@@ -350,6 +362,7 @@ export function addEntries(entries: readonly ActiveEntry[]): number | null {
     for (const entry of freshSupersetIds(entries, taken)) next = addEntry(next, entry);
     return next;
   });
+  if (!accepted) return null;
   justAdded.value = first;
   return first;
 }
@@ -401,16 +414,16 @@ export function applyPlateWeight(entryIndex: number, weight: number): void {
   });
 }
 
-export const removeExercise = (index: number): void => update((s) => removeEntry(s, index));
+export const removeExercise = (index: number): void => void update((s) => removeEntry(s, index));
 export const moveExercise = (index: number, delta: number): void =>
-  update((s) => moveEntry(s, index, delta));
-export const addSet = (index: number): void => update((s) => addSetTo(s, index));
+  void update((s) => moveEntry(s, index, delta));
+export const addSet = (index: number): void => void update((s) => addSetTo(s, index));
 export const removeSet = (index: number, setIndex: number): void =>
-  update((s) => removeSetFrom(s, index, setIndex));
+  void update((s) => removeSetFrom(s, index, setIndex));
 export const setEntryRest = (index: number, sec: number): void =>
-  update((s) => setRestSecOn(s, index, sec));
+  void update((s) => setRestSecOn(s, index, sec));
 export const setNotes = (index: number, notes: string, coachNoteShared = false): void =>
-  update((s) => setEntryNotes(s, index, notes, coachNoteShared));
+  void update((s) => setEntryNotes(s, index, notes, coachNoteShared));
 export function setSavedAdaptiveFeedback(
   sessionId: string,
   entryIndex: number,
@@ -440,7 +453,7 @@ export function editSet(
   if (!current) return;
   const before = current.entries[index]?.sets[setIndex];
   const next = editSetField(current, index, setIndex, field, value, new Date(NOW()).toISOString());
-  setActive(next);
+  if (!setActive(next, current.id)) return;
   if (before?.done && !next.entries[index]?.sets[setIndex]?.done && rest.value.running) {
     stopRestTimer();
   }
@@ -455,14 +468,14 @@ export function setRpe(index: number, setIndex: number, value: number | ''): voi
 export function setSessionNotes(notes: string): void {
   const current = active.value;
   if (!current) return;
-  setActive({ ...current, notes });
+  setActive({ ...current, notes }, current.id);
 }
 
 /** Renombrar la sesión en curso (`Entrenamiento libre` → `Empuje A`). */
 export function renameSession(name: string): void {
   const current = active.value;
   if (!current) return;
-  setActive({ ...current, name: name.trim() || current.name });
+  setActive({ ...current, name: name.trim() || current.name }, current.id);
 }
 
 /**
@@ -480,8 +493,8 @@ export function toggleSetAt(index: number, setIndex: number, on?: boolean): void
     now: new Date(NOW()).toISOString(),
   });
   if (!result) return;
+  if (!setActive(result.session, current.id)) return;
   ensureAudio();
-  setActive(result.session);
   if (result.rest.action === 'start') {
     startRestTimer(result.rest.sec, result.rest.label);
   } else if (result.rest.action === 'cancel') {
@@ -490,7 +503,7 @@ export function toggleSetAt(index: number, setIndex: number, on?: boolean): void
 }
 
 /** Resultado de cerrar la sesión: guardada o el motivo por el que no se pudo. */
-export type FinishResult = { ok: true; session: Session } | { ok: false; reason: 'empty' | 'save' | 'already-saved' };
+export type FinishResult = { ok: true; session: Session } | { ok: false; reason: 'empty' | 'save' | 'already-saved' | 'stale' };
 
 /**
  * La sesión que se acaba de guardar, para la hoja de fin de sesión.
@@ -514,8 +527,11 @@ export function finishSession(notes?: string): FinishResult {
   const done = finishActive(current, { notes });
   if (!done) return { ok: false, reason: 'empty' };
   const volume = sessionProgress(current).volume;
-  const saved = commitWorkout(done);
-  if (saved !== 'saved') return { ok: false, reason: saved };
+  const saved = commitWorkout(done, null, current.id);
+  if (saved !== 'saved') {
+    if (saved === 'stale') forgetRestHere();
+    return { ok: false, reason: saved };
+  }
   lastFinished.value = done;
   sessionSeconds.value = 0;
   stopRestTimer();
@@ -533,7 +549,10 @@ export function finishSession(notes?: string): FinishResult {
 }
 
 export function discardSession(): void {
-  discardActive();
+  if (discardActive() === 'stale') {
+    rejectWorkoutChange();
+    return;
+  }
   stopRestTimer();
   keepAliveOff();
   wakeLockOff();
@@ -542,7 +561,7 @@ export function discardSession(): void {
 /** Resultado de completar un ejercicio sin cerrar la rutina. */
 export type FinishEntryResult =
   | { ok: true; session: Session; remaining: number }
-  | { ok: false; reason: 'empty' | 'no-entry' | 'save' | 'already-saved' };
+  | { ok: false; reason: 'empty' | 'no-entry' | 'save' | 'already-saved' | 'stale' };
 
 /**
  * «Completar ejercicio» de la sesión en curso: lo guarda como una sesión aparte
@@ -572,8 +591,11 @@ export function finishEntryAt(index: number): FinishEntryResult {
   const remaining = result.remaining ? { ...result.remaining, finished, updatedAt: now } : null;
 
   /* UNA escritura: el registro y la sesión que queda se guardan juntos o nada */
-  const saved = commitWorkout(result.session, remaining);
-  if (saved !== 'saved') return { ok: false, reason: saved };
+  const saved = commitWorkout(result.session, remaining, current.id);
+  if (saved !== 'saved') {
+    if (saved === 'stale') forgetRestHere();
+    return { ok: false, reason: saved };
+  }
   sessionSeconds.value = remaining ? elapsed(remaining) : 0;
 
   stopRestTimer();

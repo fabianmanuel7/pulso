@@ -782,6 +782,45 @@ describe('export / import', () => {
     expect(store.meta.value.onboarded).toBe(true);
   });
 
+  it.each(['pulso.state', 'pulso.ai-key', 'pulso.profiles'])(
+    'no publica ni modifica el perfil si falla %s al importar una copia individual',
+    (blockedKey) => {
+      store.patchSettings({ ai: { ...store.settings.value.ai, apiKey: 'clave-qa-vieja' } });
+      store.appendSessions([realSession('s_previa_cuota')]);
+      store.setDay('2026-09-28', { status: 'planned', title: 'Mi plan' });
+      store.writeStored(store.currentRestKey(), { endsAt: Date.now() + 60_000, total: 60 });
+      const persistedBefore = new Map(mem);
+      const sessionsBefore = store.sessions.value;
+      const settingsBefore = store.settings.value;
+      const afterReplace = vi.fn();
+      store.onStateReplaced(afterReplace);
+
+      const setItem = localStorage.setItem.bind(localStorage);
+      const quota = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+        if (key === blockedKey && (value.includes('Copia QA cuota') || value === 'clave-qa-nueva-larga')) {
+          throw new Error('QuotaExceededError');
+        }
+        setItem(key, value);
+      });
+      try {
+        expect(() => store.importState({
+          settings: {
+            name: 'Copia QA cuota',
+            ai: { apiKey: 'clave-qa-nueva-larga' },
+          },
+          sessions: [],
+          equipment: {},
+        })).toThrow('No se pudieron guardar los cambios');
+        expect(mem).toEqual(persistedBefore);
+        expect(store.sessions.value).toBe(sessionsBefore);
+        expect(store.settings.value).toBe(settingsBefore);
+        expect(afterReplace).not.toHaveBeenCalled();
+      } finally {
+        quota.mockRestore();
+      }
+    },
+  );
+
   it('con algo que no parece copia lanza y no toca lo guardado', () => {
     store.appendSessions([realSession('s_mia')]);
     expect(() => store.importState({ version: 1 })).toThrow();
