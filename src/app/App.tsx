@@ -336,8 +336,9 @@ export function App() {
 
         {!storageAvailable ? (
           <div class="card tight">
-            <div class="tiny warn">
-              localStorage está bloqueado: los ajustes no se guardan entre recargas.
+            <div class="tiny warn" role="status">
+              No se pueden guardar los entrenos ni los ajustes en este navegador. No cierres ni
+              recargues la pestaña si tienes una sesión abierta.
             </div>
           </div>
         ) : null}

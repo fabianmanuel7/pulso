@@ -56,7 +56,8 @@ import {
   bulkSetAllowed,
   bulkSetExerciseFlag,
   clearDemo,
-  createProfile,
+  changeProfile,
+  createAndSwitchProfile,
   deleteProfile,
   demoData,
   demoMode,
@@ -68,7 +69,6 @@ import {
   importProfilesBackup,
   importState,
   isProfilesBackup,
-  looksLikeState,
   patchSettings,
   profileSessionCount,
   removeExercise,
@@ -81,7 +81,6 @@ import {
   settings,
   storageAvailable,
   storageBytes,
-  switchProfile,
   togglePlate,
   updatePlate,
 } from '@/state/store';
@@ -103,6 +102,7 @@ import {
   SwitchRow,
   TextRow,
 } from '@/ui/kit';
+import { backupPreviewText, individualBackupPreview, profilesBackupPreview } from './backup-preview';
 import { toast } from '@/ui/toast';
 
 const SUBS = [
@@ -136,48 +136,25 @@ function SecPerfil() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
 
-  const changeProfile = (id: string): void => {
-    if (id === activeProfileId.value) return;
-    if (
-      activeSession.value &&
-      !window.confirm(
-        'Tienes una sesión en curso. Se guardará en este perfil y podrás retomarla al volver.',
-      )
-    ) {
-      return;
-    }
-    if (!switchProfile(id)) {
-      setProfileMsg('No se pudo cambiar de perfil.');
+  const confirmSwitch = () => !activeSession.value || window.confirm(
+    'Tienes una sesión en curso. Pulso intentará guardarla antes de cambiar de perfil. ¿Continuar?',
+  );
+
+  const selectProfile = (id: string): void => {
+    if (id === activeProfileId.value || !confirmSwitch()) return;
+    const result = changeProfile(id);
+    if (!result.ok) {
+      setProfileMsg(result.message);
       return;
     }
     location.reload();
   };
 
   const addProfile = (): void => {
-    const clean = newProfile.trim();
-    if (!clean) {
-      setProfileMsg('Ponle un nombre al perfil.');
-      return;
-    }
-    if (
-      activeSession.value &&
-      !window.confirm(
-        'Tienes una sesión en curso. Se guardará en este perfil y podrás retomarla al volver.',
-      )
-    ) {
-      return;
-    }
-    const profile = createProfile(clean);
-    if (!profile) {
-      setProfileMsg(
-        profiles.value.length >= MAX_PROFILES
-          ? `Máximo ${MAX_PROFILES} perfiles en este dispositivo.`
-          : 'No se pudo crear el perfil.',
-      );
-      return;
-    }
-    if (!switchProfile(profile.id)) {
-      setProfileMsg('No se pudo cambiar al perfil nuevo.');
+    if (!confirmSwitch()) return;
+    const result = createAndSwitchProfile(newProfile);
+    if (!result.ok) {
+      setProfileMsg(result.message);
       return;
     }
     location.reload();
@@ -279,7 +256,7 @@ function SecPerfil() {
                         <button
                           type="button"
                           class="btn sm"
-                          onClick={() => changeProfile(profile.id)}
+                          onClick={() => selectProfile(profile.id)}
                         >
                           Usar
                         </button>
@@ -1812,44 +1789,47 @@ function SecDatos() {
           onClick={() => {
             void pickTextFile().then((text) => {
               if (text === null) return;
+              let raw: unknown;
               try {
-                const raw: unknown = JSON.parse(text);
-                if (isProfilesBackup(raw)) {
-                  const count = raw.profiles.length;
-                  if (
-                    !window.confirm(
-                      `Se reemplazarán los perfiles actuales por los ${count} del archivo.`,
-                    )
-                  ) {
-                    return;
-                  }
-                  try {
-                    const imported = importProfilesBackup(raw);
-                    setMsg(`Importados ${imported} perfiles. Recargando…`);
-                    setTimeout(() => location.reload(), 600);
-                  } catch (err) {
-                    setMsg(err instanceof Error ? err.message : 'No se pudieron importar los perfiles.');
-                  }
+                raw = JSON.parse(text);
+              } catch {
+                setMsg('No se pudo leer el archivo (¿JSON válido?).');
+                return;
+              }
+              if (isProfilesBackup(raw)) {
+                const preview = profilesBackupPreview(raw.profiles);
+                if (!preview) {
+                  setMsg('La copia incluye perfiles inválidos. No se ha importado nada.');
                   return;
                 }
-                if (!looksLikeState(raw)) {
-                  setMsg('Ese archivo no parece una copia de Pulso.');
-                  return;
+                const count = raw.profiles.length;
+                if (!window.confirm(
+                  `Se reemplazarán los perfiles actuales por los ${count} del archivo.\n\n${backupPreviewText(preview)}`,
+                )) return;
+                try {
+                  const imported = importProfilesBackup(raw);
+                  setMsg(`Importados ${imported} perfiles. Recargando…`);
+                  setTimeout(() => location.reload(), 600);
+                } catch (err) {
+                  setMsg(err instanceof Error ? err.message : 'No se pudieron importar los perfiles.');
                 }
-                /* igual que antes (`views-settings.js`): se confirma ANTES de pisar nada */
-                if (
-                  !window.confirm(
-                    'Se reemplazarán todos los datos del perfil actual por los del archivo.',
-                  )
-                ) {
-                  return;
-                }
+                return;
+              }
+              const preview = individualBackupPreview(raw);
+              if (!preview) {
+                setMsg('Ese archivo no parece una copia de Pulso.');
+                return;
+              }
+              if (!window.confirm(
+                `Se reemplazarán todos los datos del perfil actual por los del archivo.\n\n${backupPreviewText(preview)}`,
+              )) return;
+              try {
                 const next = importState(raw);
                 setMsg(
                   `Importadas ${countOf(next.sessions)} sesiones y ${countOf(next.routines)} rutinas.`,
                 );
-              } catch {
-                setMsg('No se pudo leer el archivo (¿JSON válido?).');
+              } catch (err) {
+                setMsg(err instanceof Error ? err.message : 'No se pudo guardar la copia en este dispositivo.');
               }
             });
           }}

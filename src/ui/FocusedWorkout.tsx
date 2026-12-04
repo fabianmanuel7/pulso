@@ -18,7 +18,7 @@ import {
   rest,
   restSeconds,
   setRpe,
-  stopRestTimer,
+  skipVisibleRest,
   subRestSeconds,
   toggleSetAt,
 } from '@/state/session';
@@ -28,6 +28,7 @@ import { ExerciseGuidePreview } from './ExerciseGuidePreview';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
+import { keepManualRestFocus } from './rest-controls-focus';
 import { markedForFocus, nextFocusExercise, nextFocusStep, type FocusStep } from './workout-focus';
 
 import '../styles/workout-focus.css';
@@ -51,13 +52,13 @@ function FocusRest() {
         {state.label ? <span class="fw-rest-label">{state.label}</span> : null}
       </div>
       <div class="fw-rest-actions">
-        <button type="button" class="btn" disabled={!seconds} onClick={() => subRestSeconds(15)}>
+        <button type="button" class="btn" disabled={!seconds} onClick={(event) => subRestSeconds(15, keepManualRestFocus(event))}>
           −15 s
         </button>
-        <button type="button" class="btn" onClick={() => addRestSeconds(15)}>
+        <button type="button" class="btn" onClick={(event) => addRestSeconds(15, keepManualRestFocus(event))}>
           +15 s
         </button>
-        <button type="button" class="btn quiet" onClick={stopRestTimer}>
+        <button type="button" class="btn quiet" onClick={(event) => skipVisibleRest(keepManualRestFocus(event))}>
           {seconds ? 'Saltar' : 'Seguir'}
         </button>
       </div>
@@ -103,7 +104,7 @@ function FocusFooter({
             // The action switches synchronously when clearing rest. Do not let
             // the browser reuse this click to submit the new series button.
             event.preventDefault();
-            stopRestTimer();
+            skipVisibleRest(keepManualRestFocus(event));
           }}
         >
           Saltar descanso
@@ -403,7 +404,7 @@ export function FocusedWorkout({
           ···
         </button>
       </header>
-      <section class="fw-summary" aria-labelledby="focus-workout-title">
+      <section class="fw-summary" aria-labelledby="focus-workout-title" tabIndex={-1} data-rest-resume>
         <h1 id="focus-workout-title">{session.name || 'Entrenamiento'}</h1>
         <p class="sub">
           {session.entries.length} {session.entries.length === 1 ? 'ejercicio' : 'ejercicios'}

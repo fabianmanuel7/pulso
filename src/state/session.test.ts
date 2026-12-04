@@ -413,3 +413,410 @@ describe('finishEntryAt', () => {
     expect(session.active.value?.finished).toBeUndefined();
   });
 });
+
+describe('cerrar tras otro cierre guardado del mismo entreno', () => {
+  it('rehúsa ambos botones obsoletos sin escribir ni limpiar la sesión local, el descanso o la sesión nueva', () => {
+    session.startFromPlan([{ exId: firstId(), weight: 15, repMin: 8, repMax: 8, sets: 1 }]);
+    session.toggleSetAt(0, 0);
+    const stale = session.active.value;
+    const first = session.finishSession();
+    expect(first.ok).toBe(true);
+    if (!first.ok || !stale) throw new Error('no se preparó el cierre anterior');
+
+    const newer = session.startFreeSession();
+    session.startRestTimer(30, 'Descanso local de la otra pestaña');
+    const restBefore = session.rest.value;
+    const persisted = mem.get(store.STATE_KEY);
+    const restPersisted = mem.get(store.currentRestKey());
+    session.active.value = stale;
+    session.lastFinished.value = null;
+    try {
+      expect(session.finishSession()).toEqual({ ok: false, reason: 'already-saved' });
+      expect(session.finishEntryAt(0)).toEqual({ ok: false, reason: 'already-saved' });
+      expect(mem.get(store.STATE_KEY)).toBe(persisted);
+      expect(mem.get(store.currentRestKey())).toBe(restPersisted);
+      expect(session.active.value).toBe(stale);
+      expect(session.rest.value).toBe(restBefore);
+      expect(session.lastFinished.value).toBeNull();
+      expect(store.readState().active?.id).toBe(newer.id);
+      expect(store.schedule.value[first.session.date]?.sessionId).toBe(first.session.id);
+      expect(store.sessions.value.filter((saved) => saved.liveId === stale.id)).toEqual([first.session]);
+    } finally {
+      session.stopRestTimer();
+    }
+  });
+
+  it('un bloque parcial del mismo liveId no veta terminar los ejercicios restantes', () => {
+    const [a, b] = store.exercises.value;
+    const live = session.startFromPlan([{ exId: a.id, sets: 1 }, { exId: b.id, sets: 1 }]);
+    session.toggleSetAt(0, 0);
+    const partial = session.finishEntryAt(0);
+    expect(partial).toMatchObject({ ok: true, remaining: 1, session: { liveId: live.id, partial: true } });
+    session.toggleSetAt(0, 0);
+    const closed = session.finishSession();
+    expect(closed).toMatchObject({ ok: true, session: { liveId: live.id } });
+    expect(store.sessions.value.filter((saved) => saved.liveId === live.id)).toHaveLength(2);
+    expect(store.sessions.value.filter((saved) => saved.liveId === live.id && saved.partial !== true)).toHaveLength(1);
+  });
+
+  it('una sesión nunca persistida por cuota se puede guardar cuando vuelve a haber espacio', () => {
+    const blocked = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw Error('cuota'); });
+    try {
+      session.startFromPlan([{ exId: firstId(), sets: 1 }]);
+      session.toggleSetAt(0, 0);
+      expect(session.active.value?.entries[0].sets[0].done).toBe(true);
+      expect(store.readState().active).toBeFalsy();
+      expect(session.finishSession()).toEqual({ ok: false, reason: 'save' });
+    } finally {
+      blocked.mockRestore();
+    }
+    expect(session.finishSession()).toMatchObject({ ok: true });
+    expect(store.sessions.value).toHaveLength(1);
+  });
+
+  it('un liveId igual en otro perfil no bloquea el cierre local ni mezcla los historiales', () => {
+    const live = session.startFromPlan([{ exId: firstId(), sets: 1 }]);
+    session.toggleSetAt(0, 0);
+    const other = store.createProfile('Otro perfil sintético');
+    if (!other) throw new Error('no se creó el otro perfil');
+    const sample: Session = {
+      id: 'qa-otro-perfil', liveId: live.id, date: today(), unit: 'kg',
+      startedAt: '2026-09-24T10:00:00.000Z',
+      entries: [{ exId: firstId(), sets: [{ weight: 80, reps: 8, done: true }] }],
+    };
+    store.writeProfileState(other.id, { ...store.defaultState(), sessions: [sample] });
+    const before = store.readProfileState(other.id);
+    expect(session.finishEntryAt(0)).toMatchObject({ ok: true, remaining: 0, session: { liveId: live.id } });
+    expect(store.readProfileState(other.id)).toEqual(before);
+    expect(store.sessions.value).toHaveLength(1);
+    expect(store.sessions.value[0]?.id).not.toBe(sample.id);
+  });
+});
+
+describe('ediciones de un entreno antiguo en otra pestaña', () => {
+  const staleRepsEdit = () => session.editSet(0, 1, 'reps', 76);
+
+  it('no repone una sesión ya cerrada al editar series', () => {
+    const old = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    session.toggleSetAt(0, 0, true);
+    const saved = {
+      id: 'cerrada-en-otra-pestaña',
+      liveId: old.id,
+      date: old.dayIso,
+      unit: old.unit,
+      startedAt: old.startedAt,
+      entries: [],
+    } as Session;
+    // Escribe sin refrescar los signals de la pestaña que conserva la sesión.
+    expect(store.writeState({ ...store.readState(), active: null, sessions: [saved] })).toBe(true);
+    staleRepsEdit();
+    expect(store.readState().active).toBeNull();
+    expect(store.readState().sessions).toMatchObject([saved]);
+    expect(session.finishSession()).toEqual({ ok: false, reason: 'already-saved' });
+  });
+
+  it('no reemplaza ni descarta el entreno nuevo, ni toca el descanso guardado', () => {
+    const old = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    session.toggleSetAt(0, 0, true);
+    session.startRestTimer(30, 'Descanso antiguo');
+    const replacement = { ...old, id: 'otro-live-id', name: 'Entreno nuevo' };
+    const restKey = store.currentRestKey();
+    const newRest = { endsAt: Date.now() + 90_000, total: 90, label: 'Descanso del entreno nuevo' };
+    expect(store.writeState({ ...store.readState(), active: replacement })).toBe(true);
+    expect(store.writeStored(restKey, newRest)).toBe(true);
+    const originalState = mem.get(store.STATE_KEY);
+    const originalRest = mem.get(restKey);
+    staleRepsEdit();
+    session.toggleSetAt(0, 1, true);
+    expect(session.finishSession()).toEqual({ ok: false, reason: 'stale' });
+    session.discardSession();
+    expect(mem.get(store.STATE_KEY)).toBe(originalState);
+    expect(mem.get(restKey)).toBe(originalRest);
+    expect(session.rest.value.running).toBe(false); // apaga sólo el contador obsoleto local
+  });
+
+  it('conserva la edición en memoria tras la primera escritura fallida y recupera el guardado', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const setItem = localStorage.setItem.bind(localStorage);
+    const fail = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === store.STATE_KEY) throw new Error('Cuota de prueba');
+      setItem(key, value);
+    });
+    const started = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    try {
+      staleRepsEdit();
+      expect(session.active.value?.entries[0]?.sets[1]?.reps).toBe(76);
+      expect(store.readState().active ?? null).toBeNull();
+    } finally {
+      fail.mockRestore();
+      warn.mockRestore();
+    }
+    session.editSet(0, 1, 'weight', 15);
+    expect(store.readState().active?.id).toBe(started.id);
+    expect(store.readState().active?.entries[0]?.sets[1]).toMatchObject({ reps: 76, weight: 15 });
+  });
+});
+
+describe('descanso automático con otras pestañas', () => {
+  const begin = Date.parse('2026-12-04T09:00:00.000Z');
+
+  it.each([
+    { replacement: { endsAt: begin + 90_000, total: 90, label: 'Descanso nuevo' } },
+    { replacement: null },
+  ])('no escribe ni cancela desde la pestaña vieja: $replacement', async ({ replacement }) => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(12, 'Descanso antiguo');
+      const key = store.currentRestKey();
+      expect(store.writeStored(key, replacement)).toBe(true);
+      const persisted = mem.get(key);
+      send.mockClear();
+
+      // Antes de una transición todavía actualiza la vista, sin leer storage.
+      const reads = vi.spyOn(localStorage, 'getItem');
+      vi.setSystemTime(begin + 4000);
+      session.loop();
+      expect(session.restSeconds.value).toBe(8);
+      expect(reads).not.toHaveBeenCalled();
+
+      vi.setSystemTime(begin + 12_100);
+      session.loop();
+      expect(reads).toHaveBeenCalledExactlyOnceWith(key);
+      expect(session.rest.value.running).toBe(false);
+      expect(mem.get(key)).toBe(persisted);
+      expect(send).not.toHaveBeenCalled();
+
+      vi.setSystemTime(begin + 44_000);
+      session.loop();
+      expect(mem.get(key)).toBe(persisted);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('ni el autocierre del aviso anterior borra un descanso iniciado después', async () => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(12, 'Primer descanso');
+      vi.setSystemTime(begin + 12_100);
+      session.loop();
+      expect(session.rest.value.doneFired).toBe(true);
+      const key = store.currentRestKey();
+      const replacement = { endsAt: begin + 100_000, total: 90, label: 'Nuevo mientras se veía el aviso' };
+      store.writeStored(key, replacement);
+      send.mockClear();
+      vi.setSystemTime(begin + 44_000);
+      session.loop();
+      expect(session.rest.value.running).toBe(false);
+      expect(store.readStored(key)).toEqual(replacement);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('un descanso propio mantiene tics, un aviso de fin y su cierre', async () => {
+    const sw = await import('@/platform/sw');
+    const audio = await import('@/platform/audio');
+    const notify = await import('@/platform/notify');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    const beep = vi.spyOn(audio, 'beep').mockImplementation(() => {});
+    const end = vi.spyOn(notify, 'notifyEnd').mockReturnValue(true);
+    const settings = store.settings.peek();
+    store.settings.value = { ...settings, notify: true, countdownTick: true };
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(12, 'Descanso actual');
+      const key = store.currentRestKey();
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'schedule-rest' }));
+      send.mockClear();
+      vi.setSystemTime(begin + 9000);
+      session.loop();
+      expect(beep.mock.calls.filter(([effect]) => effect === 'tick')).toHaveLength(1);
+      expect(session.restSeconds.value).toBe(3);
+      vi.setSystemTime(begin + 12_100);
+      session.loop();
+      expect(session.rest.value.doneFired).toBe(true);
+      expect(send).toHaveBeenCalledExactlyOnceWith({ type: 'cancel-rest' });
+      vi.setSystemTime(begin + 13_000);
+      session.loop();
+      expect(end).toHaveBeenCalledTimes(1);
+      expect(beep.mock.calls.filter(([effect]) => effect === 'end')).toHaveLength(1);
+      vi.setSystemTime(begin + 44_000);
+      session.loop();
+      expect(session.rest.value.running).toBe(false);
+      expect(mem.has(key)).toBe(false);
+      expect(end).toHaveBeenCalledTimes(1);
+    } finally {
+      store.settings.value = settings;
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it.each(['cuota', 'sin lectura'])('mantiene el descanso local con %s', async (kind) => {
+    const sw = await import('@/platform/sw');
+    const audio = await import('@/platform/audio');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    const beep = vi.spyOn(audio, 'beep').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      // Deja un punto de partida conocido para simular también un primer guardado fallido.
+      session.stopRestTimer();
+      const key = store.currentRestKey();
+      const setItem = localStorage.setItem.bind(localStorage);
+      if (kind === 'cuota') {
+        vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
+          if (k === key) throw new Error('Cuota de prueba');
+          setItem(k, v);
+        });
+      } else {
+        const getItem = localStorage.getItem.bind(localStorage);
+        vi.spyOn(localStorage, 'getItem').mockImplementation((k) => {
+          if (k === key) throw new Error('Lectura no disponible');
+          return getItem(k);
+        });
+      }
+      session.startRestTimer(12, 'Descanso sólo local');
+      const persisted = mem.get(key);
+      send.mockClear();
+      vi.setSystemTime(begin + 6000);
+      session.loop();
+      expect(session.restSeconds.value).toBe(6);
+      vi.setSystemTime(begin + 12_100);
+      session.loop();
+      expect(session.rest.value.doneFired).toBe(true);
+      expect(beep.mock.calls.filter(([effect]) => effect === 'end')).toHaveLength(1);
+      if (kind === 'sin lectura') expect(send).not.toHaveBeenCalled();
+      vi.setSystemTime(begin + 44_000);
+      session.loop();
+      expect(session.rest.value.running).toBe(false);
+      expect(mem.get(key)).toBe(persisted);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe('controles manuales del descanso visible', () => {
+  const begin = Date.parse('2026-12-04T09:30:00.000Z');
+
+  it.each([
+    ['sumar', (hide: () => void) => session.addRestSeconds(15, hide)],
+    ['restar', (hide: () => void) => session.subRestSeconds(15, hide)],
+    ['saltar', (hide: () => void) => session.skipVisibleRest(hide)],
+  ] as const)('ignora %s desde una vista vieja sin escribir o avisar globalmente', async (_label, act) => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    const hide = vi.fn();
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(45, 'Descanso de esta vista');
+      const key = store.currentRestKey();
+      const current = { endsAt: begin + 90_000, total: 90, label: 'Descanso de otra pestaña' };
+      store.writeStored(key, current);
+      send.mockClear();
+      act(hide);
+      expect(hide).toHaveBeenCalledTimes(1);
+      expect(session.rest.value.running).toBe(false);
+      expect(store.readStored(key)).toEqual(current);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('en el descanso vigente conserva ±15 y permite extender o seguir desde Completado', async () => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    const hide = vi.fn();
+    const settings = store.settings.peek();
+    store.settings.value = { ...settings, notify: true };
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(45, 'Descanso de prueba');
+      const key = store.currentRestKey();
+      session.addRestSeconds(15, hide);
+      expect(session.rest.value.endsAt).toBe(begin + 60_000);
+      session.subRestSeconds(15, hide);
+      expect(session.rest.value.endsAt).toBe(begin + 45_000);
+      expect(hide).not.toHaveBeenCalled();
+      vi.setSystemTime(begin + 46_000);
+      session.loop();
+      expect(session.rest.value.doneFired).toBe(true);
+      send.mockClear();
+      session.subRestSeconds(15, hide);
+      expect(session.rest.value.doneFired).toBe(true);
+      expect(send).not.toHaveBeenCalled();
+      session.addRestSeconds(15, hide);
+      expect(session.restSeconds.value).toBe(15);
+      expect(store.readStored(key)).toMatchObject({ endsAt: begin + 61_000, total: 15 });
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'schedule-rest' }));
+      expect(hide).not.toHaveBeenCalled();
+      vi.setSystemTime(begin + 62_000);
+      session.loop();
+      session.skipVisibleRest(hide);
+      expect(store.readStored(key)).toBeNull();
+      expect(hide).toHaveBeenCalledTimes(1);
+    } finally {
+      store.settings.value = settings;
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('ajusta o salta en memoria si la lectura no es posible, sin escribir ni mandar mensajes', async () => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(45, 'Temporizador local');
+      const key = store.currentRestKey();
+      const persisted = mem.get(key);
+      const getItem = localStorage.getItem.bind(localStorage);
+      vi.spyOn(localStorage, 'getItem').mockImplementation((k) => {
+        if (k === key) throw new Error('Lectura no disponible');
+        return getItem(k);
+      });
+      send.mockClear();
+      session.addRestSeconds(15);
+      expect(session.restSeconds.value).toBe(60);
+      session.subRestSeconds(15);
+      expect(session.restSeconds.value).toBe(45);
+      session.skipVisibleRest();
+      expect(session.rest.value.running).toBe(false);
+      expect(mem.get(key)).toBe(persisted);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('iniciar un descanso nuevo es una acción intencional y no depende del visible', () => {
+    session.startRestTimer(20, 'Anterior');
+    const key = store.currentRestKey();
+    store.writeStored(key, { endsAt: Date.now() + 90_000, total: 90, label: 'Otro' });
+    session.startRestTimer(60, 'Reinicio intencional');
+    expect(session.rest.value.label).toBe('Reinicio intencional');
+    expect(store.readStored(key)).toMatchObject({ total: 60, label: 'Reinicio intencional' });
+  });
+});

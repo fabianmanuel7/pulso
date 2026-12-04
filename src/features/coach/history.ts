@@ -26,6 +26,7 @@ import { norm, similarity, trunc } from '@/domain/text';
 import { fromKg, unitLabel } from '@/domain/units';
 import type { Exercise, Session, SessionEntry, Unit } from '@/domain/types';
 import { planChangesFor } from './insights';
+import { sharedWorkoutNote } from './note-consent';
 
 /** Caracteres máximos de una ficha del historial consolidado. */
 export const HISTORY_LINE_MAX = 180;
@@ -342,7 +343,7 @@ function rowsOf(sessions: readonly Session[], exId: string, query: HistoryQuery)
         .filter((set) => set.done && num(set.reps))
         .map((set) => ({ kg: round(setKg(set, session.unit), 2), reps: num(set.reps) })),
       top: { iso, kg: top.kg, reps: top.reps, best: top.best },
-      notes: String(entry.notes ?? '').trim(),
+      notes: sharedWorkoutNote(entry),
     });
   }
   return rows;
@@ -361,7 +362,7 @@ function fullLines(label: string, rows: readonly Row[], limit: number, unit: Uni
   for (const row of shown) {
     const detail = row.sets.map((set) => pair(set.kg, set.reps, unit)).join(', ');
     let line = `- ${row.iso}: ${detail} · e1RM ${weight(row.top.best, unit)} ${unitLabel(unit)}`;
-    if (row.notes) line += ` · notas: ${row.notes}`;
+    if (row.notes) line += ` · feedback compartido: ${row.notes}`;
     out.push(line);
   }
   if (rows.length > shown.length) {

@@ -52,7 +52,7 @@ import {
   setRpe,
   setSessionNotes,
   startFreeSession,
-  stopRestTimer,
+  skipVisibleRest,
   subRestSeconds,
   toggleSetAt,
 } from '@/state/session';
@@ -67,6 +67,8 @@ import { PlatesModal } from './PlatesModal';
 import { Ring } from './Ring';
 import { RoutinePickerModal } from './RoutinePickerModal';
 import { toast } from './toast';
+import { keepManualRestFocus } from './rest-controls-focus';
+import { updateWorkoutNoteText } from './workout-note-draft';
 
 /** Reloj de la sesión. Aislado a propósito: es lo que se repinta cada segundo. */
 function Clock() {
@@ -149,13 +151,23 @@ function RestBox({ free = false }: { free?: boolean }) {
               : `sugerido para este ejercicio · total ${fmtMmss(info.total)}`}
         </div>
         <div class="sr-actions">
-          <button class="btn sm" onClick={() => subRestSeconds(15)}>
+          <button
+            class="btn sm"
+            disabled={info.over}
+            onClick={(event) => subRestSeconds(15, keepManualRestFocus(event))}
+          >
             −15 s
           </button>
-          <button class="btn sm" onClick={() => addRestSeconds(15)}>
+          <button
+            class="btn sm"
+            onClick={(event) => addRestSeconds(15, keepManualRestFocus(event))}
+          >
             +15 s
           </button>
-          <button class="btn sm ghost" onClick={stopRestTimer}>
+          <button
+            class="btn sm ghost"
+            onClick={(event) => skipVisibleRest(keepManualRestFocus(event))}
+          >
             {info.over ? 'Continuar' : 'Saltar'}
           </button>
         </div>
@@ -194,13 +206,26 @@ export function RestDock({ show }: { show: boolean }) {
       <div class="rest-dock-inner">
         <Ring frac={info.frac} size={34} width={3.5} over={info.over} />
         <span class={`rest-dock-time${info.over ? ' over' : ''}`}>{fmtMmss(left)}</span>
-        <button class="btn sm" tabIndex={tab} onClick={() => subRestSeconds(15)}>
+        <button
+          class="btn sm"
+          tabIndex={tab}
+          disabled={info.over}
+          onClick={(event) => subRestSeconds(15, keepManualRestFocus(event))}
+        >
           -15 s
         </button>
-        <button class="btn sm" tabIndex={tab} onClick={() => addRestSeconds(15)}>
+        <button
+          class="btn sm"
+          tabIndex={tab}
+          onClick={(event) => addRestSeconds(15, keepManualRestFocus(event))}
+        >
           +15 s
         </button>
-        <button class="btn sm ghost" tabIndex={tab} onClick={stopRestTimer}>
+        <button
+          class="btn sm ghost"
+          tabIndex={tab}
+          onClick={(event) => skipVisibleRest(keepManualRestFocus(event))}
+        >
           {info.over ? 'Continuar' : 'Saltar'}
         </button>
       </div>
@@ -500,8 +525,7 @@ function EntryCard(props: {
 }) {
   const { entry: en, index: i, total, unit, onPlates } = props;
   const [notesOpen, setNotesOpen] = useState(false);
-  const [notesDraft, setNotesDraft] = useState('');
-  const [shareNoteDraft, setShareNoteDraft] = useState(false);
+  const [noteDraft, setNoteDraft] = useState({ text: '', share: false });
   const [cueOpen, setCueOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const [restDraft, setRestDraft] = useState('');
@@ -550,13 +574,12 @@ function EntryCard(props: {
   const canShowDemo = !props.collapsed;
 
   const cancelNotes = () => {
-    setNotesDraft(en.notes);
-    setShareNoteDraft(en.coachNoteShared === true);
+    setNoteDraft({ text: en.notes, share: en.coachNoteShared === true });
     setNotesOpen(false);
     menuButton.current?.focus();
   };
   const saveNotes = () => {
-    setNotes(i, notesDraft, shareNoteDraft);
+    setNotes(i, noteDraft.text, noteDraft.share);
     setNotesOpen(false);
     menuButton.current?.focus();
   };
@@ -720,8 +743,7 @@ function EntryCard(props: {
                   if (notesOpen) {
                     cancelNotes();
                   } else {
-                    setNotesDraft(en.notes);
-                    setShareNoteDraft(en.coachNoteShared === true);
+                    setNoteDraft({ text: en.notes, share: en.coachNoteShared === true });
                     setNotesOpen(true);
                   }
                   setMenuOpen(false);
@@ -855,10 +877,11 @@ function EntryCard(props: {
                 class="input sm"
                 placeholder="Cómo te sentiste, molestias…"
                 aria-label={`Nota personal de ${en.name}`}
-                value={notesDraft}
-                onInput={(event: Event) =>
-                  setNotesDraft((event.currentTarget as HTMLInputElement).value)
-                }
+                value={noteDraft.text}
+                onInput={(event: Event) => {
+                  const text = (event.currentTarget as HTMLInputElement).value;
+                  setNoteDraft((current) => updateWorkoutNoteText(current, text));
+                }}
                 onKeyDown={(event: KeyboardEvent) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
@@ -872,13 +895,18 @@ function EntryCard(props: {
               <label class="row tiny muted" style="gap:8px; margin:8px 0">
                 <input
                   type="checkbox"
-                  checked={shareNoteDraft}
-                  onChange={(event: Event) =>
-                    setShareNoteDraft((event.currentTarget as HTMLInputElement).checked)
-                  }
+                  checked={noteDraft.share}
+                  disabled={!noteDraft.text.trim()}
+                  onChange={(event: Event) => {
+                    const share = (event.currentTarget as HTMLInputElement).checked;
+                    setNoteDraft((current) => ({ ...current, share }));
+                  }}
                 />
                 Compartir esta nota con el Coach
               </label>
+              <div class="tiny muted mb-s">
+                Si cambias el texto, vuelve a marcar la casilla para compartirlo.
+              </div>
               <div class="row wrap" style="gap:6px">
                 <button type="button" class="btn sm primary" onClick={saveNotes}>
                   Guardar
@@ -1173,6 +1201,8 @@ export function SessionCard() {
   }
 
   const prog = sessionProgress(session);
+  const closedElsewhere = 'Este entreno ya está guardado. Recarga esta pestaña para actualizarla.';
+  const changedElsewhere = 'El entreno cambió en otra pestaña. Recarga esta pestaña para actualizarla.';
   const completeEntry = (index: number): void => {
     const entry = session.entries[index];
     const volume = entry ? entryVolume(entry, session.unit) : 0;
@@ -1180,9 +1210,13 @@ export function SessionCard() {
     if (!result.ok) {
       setMessage({
         text:
-          result.reason === 'save'
-            ? 'No se pudo guardar el ejercicio. Inténtalo de nuevo.'
-            : 'Marca alguna serie con repeticiones antes de completar.',
+          result.reason === 'already-saved'
+            ? closedElsewhere
+            : result.reason === 'stale'
+              ? changedElsewhere
+              : result.reason === 'save'
+                ? 'No se pudo guardar el ejercicio. Inténtalo de nuevo.'
+                : 'Marca alguna serie con repeticiones antes de completar.',
         tone: 'warn',
       });
       return;
@@ -1211,7 +1245,11 @@ export function SessionCard() {
       });
     } else {
       setMessage({
-        text: 'No se pudo guardar la sesión. Inténtalo de nuevo.',
+        text: result.reason === 'already-saved'
+          ? closedElsewhere
+          : result.reason === 'stale'
+            ? changedElsewhere
+            : 'No se pudo guardar la sesión. Inténtalo de nuevo.',
         tone: 'warn',
       });
     }
@@ -1264,7 +1302,13 @@ export function SessionCard() {
           }}><Icon name="chev-l" /> Volver a una serie a la vez</button>
         </div>
       ) : null}
-      <div class={`card accent dockable${resting ? ' rest-card' : ''}${docked ? ' is-docked' : ''}`}>
+      <div
+        class={`card accent dockable${resting ? ' rest-card' : ''}${docked ? ' is-docked' : ''}`}
+        role="region"
+        aria-label="Resumen de la sesión"
+        tabIndex={-1}
+        data-rest-resume
+      >
         {resting && view === 'rest' ? (
           <RestBox />
         ) : (

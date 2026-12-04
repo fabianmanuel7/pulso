@@ -401,6 +401,44 @@ describe('runCoachTask', () => {
     expect(out.text).toContain('Con esos datos');
     expect(out.text).not.toContain('```consulta');
   });
+  it('aplica en el prompt y al consultar historial el consentimiento de cada nota', async () => {
+    const entry = SESION.entries[0];
+    const samples = [
+      { notes: 'anotación antigua sin permiso' },
+      { personalNote: 'anotación actual privada', coachNoteShared: false },
+      { personalNote: 'anotación actual autorizada', coachNoteShared: true },
+      { notes: 'anotación antigua autorizada', coachNoteShared: true },
+      { personalNote: 'actual y única autorizada', notes: 'anterior suplida', coachNoteShared: true },
+    ] satisfies Partial<typeof entry>[];
+    seedSessions(samples.map((sample, i) => ({
+      ...SESION,
+      id: `nota-qa-${i}`,
+      date: `2026-09-2${i}`,
+      notes: 'anotación privada de toda la sesión',
+      entries: [{ ...entry, ...sample }],
+    })));
+    const before = structuredClone(store.sessions.value);
+    const gen = makeGen([
+      res(`\`\`\`consulta\n{"ejercicio":"${NOMBRE}","tipo":"full"}\n\`\`\``),
+      res('Respuesta local simulada'),
+    ]);
+
+    await coach.runCoachTask('chat', { userText: 'Revisa mis series' }, { generateFn: gen });
+
+    expect(gen).toHaveBeenCalledTimes(2);
+    for (const outbound of [gen.mock.calls[0]?.[0].system, gen.mock.calls[1]?.[0].prompt]) {
+      expect(outbound).not.toContain('anotación antigua sin permiso');
+      expect(outbound).not.toContain('anotación actual privada');
+      expect(outbound).not.toContain('anotación privada de toda la sesión');
+      expect(outbound).not.toContain('anterior suplida');
+      expect(outbound).toContain('anotación actual autorizada');
+      expect(outbound).toContain('anotación antigua autorizada');
+      expect(outbound).toContain('actual y única autorizada');
+    }
+    expect(gen.mock.calls[1]?.[0].prompt).toContain('DATOS DE LA CONSULTA');
+    expect(store.sessions.value).toEqual(before);
+  });
+
 
   it('P6: el bucle de consulta respeta el tope de turnos y acota lo que añade', async () => {
     seedSessions([SESION]);

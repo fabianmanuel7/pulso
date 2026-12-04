@@ -214,18 +214,23 @@ export function replaceProfiles(list: readonly Profile[]): void {
   if (clean.length) persist(clean);
 }
 
-/** Crea el registro del perfil (sin estado): los datos los escribe `store.ts`. */
-export function addProfileRecord(name: string): Profile | null {
+/** Prepara un perfil sin publicar el índice. Sirve para crear y cambiar en un lote. */
+export function draftProfileRecord(name: string): Profile | null {
   const clean = name.trim();
   if (!clean || profiles.value.length >= MAX_PROFILES) return null;
-  const profile: Profile = {
+  return {
     id: uid('p'),
     name: clean,
     color: PROFILE_COLORS[profiles.value.length % PROFILE_COLORS.length],
     createdAt: new Date().toISOString(),
     lastUsedAt: new Date().toISOString(),
   };
-  persist([...profiles.value, profile]);
+}
+
+/** Crea el registro del perfil (sin estado): los datos los escribe `store.ts`. */
+export function addProfileRecord(name: string): Profile | null {
+  const profile = draftProfileRecord(name);
+  if (profile) persist([...profiles.value, profile]);
   return profile;
 }
 
