@@ -52,7 +52,7 @@ import {
   setRpe,
   setSessionNotes,
   startFreeSession,
-  stopRestTimer,
+  skipVisibleRest,
   subRestSeconds,
   toggleSetAt,
 } from '@/state/session';
@@ -67,6 +67,7 @@ import { PlatesModal } from './PlatesModal';
 import { Ring } from './Ring';
 import { RoutinePickerModal } from './RoutinePickerModal';
 import { toast } from './toast';
+import { keepManualRestFocus } from './rest-controls-focus';
 import { updateWorkoutNoteText } from './workout-note-draft';
 
 /** Reloj de la sesión. Aislado a propósito: es lo que se repinta cada segundo. */
@@ -150,13 +151,23 @@ function RestBox({ free = false }: { free?: boolean }) {
               : `sugerido para este ejercicio · total ${fmtMmss(info.total)}`}
         </div>
         <div class="sr-actions">
-          <button class="btn sm" onClick={() => subRestSeconds(15)}>
+          <button
+            class="btn sm"
+            disabled={info.over}
+            onClick={(event) => subRestSeconds(15, keepManualRestFocus(event))}
+          >
             −15 s
           </button>
-          <button class="btn sm" onClick={() => addRestSeconds(15)}>
+          <button
+            class="btn sm"
+            onClick={(event) => addRestSeconds(15, keepManualRestFocus(event))}
+          >
             +15 s
           </button>
-          <button class="btn sm ghost" onClick={stopRestTimer}>
+          <button
+            class="btn sm ghost"
+            onClick={(event) => skipVisibleRest(keepManualRestFocus(event))}
+          >
             {info.over ? 'Continuar' : 'Saltar'}
           </button>
         </div>
@@ -195,13 +206,26 @@ export function RestDock({ show }: { show: boolean }) {
       <div class="rest-dock-inner">
         <Ring frac={info.frac} size={34} width={3.5} over={info.over} />
         <span class={`rest-dock-time${info.over ? ' over' : ''}`}>{fmtMmss(left)}</span>
-        <button class="btn sm" tabIndex={tab} onClick={() => subRestSeconds(15)}>
+        <button
+          class="btn sm"
+          tabIndex={tab}
+          disabled={info.over}
+          onClick={(event) => subRestSeconds(15, keepManualRestFocus(event))}
+        >
           -15 s
         </button>
-        <button class="btn sm" tabIndex={tab} onClick={() => addRestSeconds(15)}>
+        <button
+          class="btn sm"
+          tabIndex={tab}
+          onClick={(event) => addRestSeconds(15, keepManualRestFocus(event))}
+        >
           +15 s
         </button>
-        <button class="btn sm ghost" tabIndex={tab} onClick={stopRestTimer}>
+        <button
+          class="btn sm ghost"
+          tabIndex={tab}
+          onClick={(event) => skipVisibleRest(keepManualRestFocus(event))}
+        >
           {info.over ? 'Continuar' : 'Saltar'}
         </button>
       </div>
@@ -1278,7 +1302,13 @@ export function SessionCard() {
           }}><Icon name="chev-l" /> Volver a una serie a la vez</button>
         </div>
       ) : null}
-      <div class={`card accent dockable${resting ? ' rest-card' : ''}${docked ? ' is-docked' : ''}`}>
+      <div
+        class={`card accent dockable${resting ? ' rest-card' : ''}${docked ? ' is-docked' : ''}`}
+        role="region"
+        aria-label="Resumen de la sesión"
+        tabIndex={-1}
+        data-rest-resume
+      >
         {resting && view === 'rest' ? (
           <RestBox />
         ) : (

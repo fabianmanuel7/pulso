@@ -770,3 +770,113 @@ describe('descanso automático con otras pestañas', () => {
     }
   });
 });
+
+describe('controles manuales del descanso visible', () => {
+  const begin = Date.parse('2026-12-04T09:30:00.000Z');
+
+  it.each([
+    ['sumar', (hide: () => void) => session.addRestSeconds(15, hide)],
+    ['restar', (hide: () => void) => session.subRestSeconds(15, hide)],
+    ['saltar', (hide: () => void) => session.skipVisibleRest(hide)],
+  ] as const)('ignora %s desde una vista vieja sin escribir o avisar globalmente', async (_label, act) => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    const hide = vi.fn();
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(45, 'Descanso de esta vista');
+      const key = store.currentRestKey();
+      const current = { endsAt: begin + 90_000, total: 90, label: 'Descanso de otra pestaña' };
+      store.writeStored(key, current);
+      send.mockClear();
+      act(hide);
+      expect(hide).toHaveBeenCalledTimes(1);
+      expect(session.rest.value.running).toBe(false);
+      expect(store.readStored(key)).toEqual(current);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('en el descanso vigente conserva ±15 y permite extender o seguir desde Completado', async () => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    const hide = vi.fn();
+    const settings = store.settings.peek();
+    store.settings.value = { ...settings, notify: true };
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(45, 'Descanso de prueba');
+      const key = store.currentRestKey();
+      session.addRestSeconds(15, hide);
+      expect(session.rest.value.endsAt).toBe(begin + 60_000);
+      session.subRestSeconds(15, hide);
+      expect(session.rest.value.endsAt).toBe(begin + 45_000);
+      expect(hide).not.toHaveBeenCalled();
+      vi.setSystemTime(begin + 46_000);
+      session.loop();
+      expect(session.rest.value.doneFired).toBe(true);
+      send.mockClear();
+      session.subRestSeconds(15, hide);
+      expect(session.rest.value.doneFired).toBe(true);
+      expect(send).not.toHaveBeenCalled();
+      session.addRestSeconds(15, hide);
+      expect(session.restSeconds.value).toBe(15);
+      expect(store.readStored(key)).toMatchObject({ endsAt: begin + 61_000, total: 15 });
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'schedule-rest' }));
+      expect(hide).not.toHaveBeenCalled();
+      vi.setSystemTime(begin + 62_000);
+      session.loop();
+      session.skipVisibleRest(hide);
+      expect(store.readStored(key)).toBeNull();
+      expect(hide).toHaveBeenCalledTimes(1);
+    } finally {
+      store.settings.value = settings;
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('ajusta o salta en memoria si la lectura no es posible, sin escribir ni mandar mensajes', async () => {
+    const sw = await import('@/platform/sw');
+    const send = vi.spyOn(sw, 'postToSW').mockReturnValue(true);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(begin);
+      session.startRestTimer(45, 'Temporizador local');
+      const key = store.currentRestKey();
+      const persisted = mem.get(key);
+      const getItem = localStorage.getItem.bind(localStorage);
+      vi.spyOn(localStorage, 'getItem').mockImplementation((k) => {
+        if (k === key) throw new Error('Lectura no disponible');
+        return getItem(k);
+      });
+      send.mockClear();
+      session.addRestSeconds(15);
+      expect(session.restSeconds.value).toBe(60);
+      session.subRestSeconds(15);
+      expect(session.restSeconds.value).toBe(45);
+      session.skipVisibleRest();
+      expect(session.rest.value.running).toBe(false);
+      expect(mem.get(key)).toBe(persisted);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('iniciar un descanso nuevo es una acción intencional y no depende del visible', () => {
+    session.startRestTimer(20, 'Anterior');
+    const key = store.currentRestKey();
+    store.writeStored(key, { endsAt: Date.now() + 90_000, total: 90, label: 'Otro' });
+    session.startRestTimer(60, 'Reinicio intencional');
+    expect(session.rest.value.label).toBe('Reinicio intencional');
+    expect(store.readStored(key)).toMatchObject({ total: 60, label: 'Reinicio intencional' });
+  });
+});

@@ -28,6 +28,7 @@ import { Icon } from './Icon';
 import { Kpi } from './kit';
 import { Modal } from './Modal';
 import { newPrs, prsBefore } from './progress-helpers';
+import { SessionEntryNote } from './session-entry-note';
 import { toast } from './toast';
 
 import '../styles/progreso.css';
@@ -157,6 +158,7 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
                     {prIds.has(entry.exId) ? <span class="badge a">PR</span> : null}
                   </div>
                   <div class="li-sub num pg2-sets">{text || 'sin series'}</div>
+                  <SessionEntryNote entry={entry} plan={session.plan} />
                 </div>
               </div>
             );

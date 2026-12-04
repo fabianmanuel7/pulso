@@ -38,7 +38,7 @@ import {
   startFromPlan,
   startFromRoutine,
   startRestTimer,
-  stopRestTimer,
+  skipVisibleRest,
 } from '@/state/session';
 import { exercises, routines, schedule, sessions, setDay, settings } from '@/state/store';
 import { restoreDayPlanPatch, restDayPatch } from './calendar-helpers';
@@ -49,6 +49,7 @@ import type { TodayPlan } from './hoy-helpers';
 import { Icon } from './Icon';
 import { Kpi, SectionHead } from './kit';
 import { PlatesCard } from './PlatesCard';
+import { keepManualRestFocus } from './rest-controls-focus';
 import { routineSets } from './routines-helpers';
 import { toast } from './toast';
 
@@ -288,7 +289,11 @@ function FreeTimer({ onClose }: { onClose: () => void }) {
           <span class="badge a">crono</span>
         </div>
         <div class="row mt-s" style="gap:8px">
-          <button type="button" class="btn sm ghost grow" onClick={stopRestTimer}>
+          <button
+            type="button"
+            class="btn sm ghost grow"
+            onClick={(event) => skipVisibleRest(keepManualRestFocus(event))}
+          >
             Cancelar temporizador
           </button>
           <button type="button" class="btn sm quiet" onClick={onClose}>

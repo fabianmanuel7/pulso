@@ -29,6 +29,13 @@
   white-space: normal;
 }
 
+.pg2-entry-note {
+  margin: 4px 0 0;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .pg2-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

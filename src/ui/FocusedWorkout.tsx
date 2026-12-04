@@ -18,7 +18,7 @@ import {
   rest,
   restSeconds,
   setRpe,
-  stopRestTimer,
+  skipVisibleRest,
   subRestSeconds,
   toggleSetAt,
 } from '@/state/session';
@@ -46,6 +46,7 @@ function FocusRest({ onKeyboardContinue }: { onKeyboardContinue: () => void }) {
   const state = rest.value;
   const seconds = restSeconds.value;
   if (!state.running) return null;
+  const keyboardFocus = (event: MouseEvent) => event.detail === 0 ? onKeyboardContinue : undefined;
   return (
     <section class="fw-rest" aria-label="Descanso">
       <span class="fw-rest-icon">
@@ -59,10 +60,15 @@ function FocusRest({ onKeyboardContinue }: { onKeyboardContinue: () => void }) {
         {state.label ? <span class="fw-rest-label">{state.label}</span> : null}
       </div>
       <div class="fw-rest-actions">
-        <button type="button" class="btn" disabled={!seconds} onClick={() => subRestSeconds(15)}>
+        <button
+          type="button"
+          class="btn"
+          disabled={!seconds}
+          onClick={(event) => subRestSeconds(15, keyboardFocus(event))}
+        >
           −15 s
         </button>
-        <button type="button" class="btn" onClick={() => addRestSeconds(15)}>
+        <button type="button" class="btn" onClick={(event) => addRestSeconds(15, keyboardFocus(event))}>
           +15 s
         </button>
         <button
@@ -71,8 +77,7 @@ function FocusRest({ onKeyboardContinue }: { onKeyboardContinue: () => void }) {
           onClick={(event) => {
             // Este control desaparecerá al cerrar el descanso. No perder el
             // foco ni invocar otra acción al usar el teclado o un lector.
-            if (event.detail === 0) onKeyboardContinue();
-            stopRestTimer();
+            skipVisibleRest(keyboardFocus(event));
           }}
         >
           {seconds ? 'Saltar' : 'Seguir'}
@@ -134,8 +139,9 @@ function FocusFooter({
             // The action switches synchronously when clearing rest. Do not let
             // the browser reuse this click to submit the new series button.
             event.preventDefault();
-            focusAfterSkip.current = event.detail === 0;
-            stopRestTimer();
+            skipVisibleRest(() => {
+              focusAfterSkip.current = event.detail === 0;
+            });
           }}
         >
           Saltar descanso

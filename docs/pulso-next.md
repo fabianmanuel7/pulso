@@ -19,11 +19,11 @@ npm run verify
 npm run preview -- --host 127.0.0.1
 ```
 
-Abre la URL local que indique Vite. Usa un perfil temporal del navegador para no mezclar datos de prueba. El preview sirve el build de producción, necesario para probar el service worker.
+Usa Node.js 22, igual que en GitHub Actions. Abre la URL local que indique Vite. Usa un perfil temporal del navegador para no mezclar datos de prueba. El preview sirve el build de producción, necesario para probar el service worker.
 
 - **Entreno:** activa el modo súper simple. Registra series en dos ejercicios, corrige una serie recién marcada y comprueba que el formulario conserva las cargas y las reps. Repite con la última serie y comprueba que no se finalice sola.
 - **Progreso:** registra el mismo ejercicio en tres sesiones con cargas A → B → A. Comprueba que se pueda distinguir la sesión anterior (B) de la comparación a igual carga (A).
-- **Sin conexión:** carga la app y abre una guía antes de desconectarte. Recarga, confirma que la app abre y que la guía ya vista sigue disponible. Comprueba por separado los avisos de descanso en el dispositivo y navegador que usas para entrenar.
+- **Sin conexión:** abre la guía de Sentadilla Copa y toca **Guardar guía sin conexión** sin pasar aún a la fase Final. Después de la confirmación, corta la red, recarga y vuelve a esa guía: deben verse Inicio y Final. Los avisos de descanso con el móvil bloqueado se prueban por separado en el teléfono que usas para entrenar.
 
 ## Registro y selección de iteraciones
 

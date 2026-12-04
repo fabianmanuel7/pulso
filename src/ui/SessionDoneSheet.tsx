@@ -27,6 +27,7 @@ import { setSavedAdaptiveFeedback } from '@/state/session';
 import { Icon } from './Icon';
 import { Kpi } from './kit';
 import { Modal } from './Modal';
+import { SessionEntryNote } from './session-entry-note';
 import type { SessionDoneSummary } from './session-done-helpers';
 
 import '../styles/progreso.css';
@@ -205,6 +206,7 @@ export function SessionDoneSheet({
                     <div class="li-main">
                       <div class="li-title">{ex ? ex.name : entry.name || entry.exId}</div>
                       <div class="li-sub num">{text || 'sin series'}</div>
+                      <SessionEntryNote entry={entry} plan={session.plan} />
                     </div>
                   </div>
                 );

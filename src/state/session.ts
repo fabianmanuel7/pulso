@@ -759,18 +759,58 @@ export function stopRestTimer(): void {
   keepAliveOff();
 }
 
-/** `+15 s`: con el descanso ya terminado arranca una cuenta nueva (ver `domain/rest.ts`). */
-export function addRestSeconds(sec = 15): void {
-  setRest(addRest(rest.value, sec, NOW()));
-  scheduleRestNotice();
-  keepAliveWith();
+type BeforeRestHidden = () => void;
+
+function actOnVisibleRest(
+  intent: 'add' | 'sub' | 'skip',
+  sec: number,
+  beforeHidden?: BeforeRestHidden,
+): void {
+  const current = rest.peek();
+  if (!current.running) return;
+  const now = NOW();
+  if (intent === 'sub' && remainingSec(current, now) === 0) return;
+
+  const ownership = checkRestOwnership();
+  if (ownership === 'stale') {
+    beforeHidden?.();
+    forgetRestHere();
+    toast('El descanso cambió en otra pestaña. No se modificó el temporizador actual.', {
+      kind: 'warn',
+    });
+    return;
+  }
+  if (intent === 'skip') {
+    beforeHidden?.();
+    if (ownership === 'current') stopRestTimer();
+    else forgetRestHere();
+    return;
+  }
+
+  const next = intent === 'add' ? addRest(current, sec, now) : subRest(current, sec, now);
+  if (ownership === 'current') {
+    setRest(next);
+    scheduleRestNotice();
+  } else {
+    // Sin lectura compartida verificable, sólo se cambia la cuenta de esta vista.
+    publishLocalRest(next, now);
+  }
+  if (intent === 'add') keepAliveWith();
   beep('tick', settings.value);
 }
 
-export function subRestSeconds(sec = 15): void {
-  setRest(subRest(rest.value, sec, NOW()));
-  scheduleRestNotice();
-  beep('tick', settings.value);
+/** `+15 s` puede abrir otra cuenta desde «Completado» para este mismo descanso. */
+export function addRestSeconds(sec = 15, beforeHidden?: BeforeRestHidden): void {
+  actOnVisibleRest('add', sec, beforeHidden);
+}
+
+export function subRestSeconds(sec = 15, beforeHidden?: BeforeRestHidden): void {
+  actOnVisibleRest('sub', sec, beforeHidden);
+}
+
+/** Para botones del temporizador que ve el usuario, no para cambios de sesión. */
+export function skipVisibleRest(beforeHidden?: BeforeRestHidden): void {
+  actOnVisibleRest('skip', 0, beforeHidden);
 }
 
 /**
