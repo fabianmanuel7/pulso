@@ -21,6 +21,44 @@
   flex-shrink: 0;
 }
 
+/* Sólo el detalle del historial: se apilan los grupos si no caben.
+   Ayuda acompaña a Repetir, con Cerrar entre esa acción y Eliminar. */
+.pg2-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+  gap: 12px;
+}
+
+.pg2-detail-actions > div {
+  display: flex;
+  flex: 1 1 12rem;
+  min-width: 0;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.pg2-detail-actions .btn {
+  min-width: 0;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pg2-detail-actions .help-btn {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.pg2-detail-secondary {
+  flex-wrap: wrap;
+}
+
+.pg2-detail-actions .pg2-detail-secondary .btn {
+  flex: 1 1 min(100%, 6em);
+}
+
 /* Los grupos y las series no se cortan con «…»: `.li-sub` de base.css va con
    `nowrap` y aquí hacen falta dos líneas. La especificidad va explícita porque
    `.list-item.li-sub` manda si no. */

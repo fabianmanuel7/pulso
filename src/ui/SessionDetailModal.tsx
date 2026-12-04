@@ -78,18 +78,22 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
       title={session.name || 'Entrenamiento'}
       onClose={onClose}
       foot={
-        <>
-          <button type="button" class="btn ghost" onClick={onClose}>
-            Cerrar
-          </button>
-          <button type="button" class="btn danger" onClick={remove}>
-            Eliminar
-          </button>
-          <button type="button" class="btn primary" onClick={repeat}>
-            Repetir sesión
-          </button>
-          <HelpBtn id="flow.repeat" title="Repetir una sesión" />
-        </>
+        <div class="pg2-detail-actions">
+          <div>
+            <button type="button" class="btn primary" onClick={repeat}>
+              Repetir sesión
+            </button>
+            <HelpBtn id="flow.repeat" title="Repetir una sesión" />
+          </div>
+          <div class="pg2-detail-secondary">
+            <button type="button" class="btn ghost" onClick={onClose}>
+              Cerrar
+            </button>
+            <button type="button" class="btn danger" onClick={remove}>
+              Eliminar
+            </button>
+          </div>
+        </div>
       }
     >
       <div class="tiny muted pg2-sub">
