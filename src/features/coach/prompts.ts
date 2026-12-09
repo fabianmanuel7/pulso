@@ -38,7 +38,7 @@ export const DEFAULT_SYSTEM = [
   '- Usa preferentemente ejercicios de la lista de ejercicios permitidos que recibes en el contexto (respeta el nombre exacto de los que ya existen).',
   '- También puedes proponer ejercicios NUEVOS, pero solo si se ajustan a su material y a los grupos musculares del catálogo; nunca copies, reformules ni te acerques a los PROHIBIDOS de la lista.',
   '- Respeta el equipamiento e inventario del usuario: no propongas material que no tenga ni pesos imposibles de cargar.',
-  '- Aplica sobrecarga progresiva usando el historial y los récords; indica un peso objetivo concreto por ejercicio.',
+  '- Aplica sobrecarga progresiva usando el historial y los récords. Fija un peso objetivo solo cuando los datos lo permitan.',
   '- Decide tú el descanso óptimo entre series de cada ejercicio (compuestos grandes 180-240 s, auxiliares 90-120 s, aislamientos 60-75 s) y devuélvelo en el campo rest; el usuario no configura los descansos.',
   '- Incluye descansos entre series y justifica brevemente cada decisión del plan.',
   '- Si el usuario pide JSON, devuelve ÚNICAMENTE el JSON, sin texto adicional ni markdown.',
@@ -247,8 +247,11 @@ function localHead(opts: BuildRequestOpts, label: string): string[] {
   ];
 }
 
+function weightInstruction(unit: BuildRequestOpts['unit'] = 'kg'): string {
+  return `weight en ${unit}, con una carga compatible con su inventario. Omite weight si no hay datos para fijar la carga. Usa 0 para peso corporal.`;
+}
+
 function suggestPrompt(opts: BuildRequestOpts): string {
-  const unit = opts.unit ?? 'kg';
   const lines = [
     ...localHead(
       opts,
@@ -258,7 +261,7 @@ function suggestPrompt(opts: BuildRequestOpts): string {
     'Devuelve SOLO un JSON: la forma exacta la fija el esquema de la respuesta (title, focus, rationale[] y exercises[] con name/sets/repMin/repMax/weight/rest/notes).',
     'Restricciones: entre 4 y 7 ejercicios; usa nombres de la lista de ejercicios permitidos siempre que encajen;',
     'si NINGUNO encaja con su material, puedes inventar uno: márcalo con "isNew":true en ese mismo objeto y llévale "group", "equip", "type" (y opcionalmente "unilateral"/"desc"); el resto de nombres siguen teniendo que ser de la lista;',
-    `weight en ${unit} (0 si es peso corporal) y debe ser cargable con su inventario;`,
+    weightInstruction(opts.unit),
     'ordena de compuesto a aislado; incluye 1 bloque de core;',
     ...supersetLine(opts),
     'asigna en rest el descanso óptimo de cada ejercicio (compuestos grandes 180-240 s, auxiliares 90-120 s, aislamientos 60-75 s).',
@@ -280,6 +283,7 @@ function planPrompt(opts: BuildRequestOpts): string {
     ...supersetLine(opts),
     'asigna en rest el descanso óptimo de cada ejercicio (compuestos grandes 180-240 s, auxiliares 90-120 s, aislamientos 60-75 s);',
     'Es preferible que los títulos de los días no reutilicen los nombres de las rutinas guardadas del usuario: describe el foco con tus propias palabras.',
+    weightInstruction(opts.unit),
     'los días de descanso van con exercises vacío; ajusta los pesos al historial y al inventario disponible.',
   ];
   lines.push(...questionTail(opts));

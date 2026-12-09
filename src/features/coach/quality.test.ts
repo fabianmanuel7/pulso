@@ -5,7 +5,7 @@
  *
  * 1. `suggest` con `responseSchema` → ¿el payload parsea con `parse.ts` sin
  *    rescate del plan local?
- * 2. `plan` con `responseSchema` y `maxOutputTokens` 8192 → ¿sale entero o se
+ * 2. `plan` con `responseSchema` y el presupuesto de producción → ¿sale entero o se
  *    corta en `MAX_TOKENS` (con thinking, los tokens de razonamiento descuentan
  *    del mismo tope)?
  * 3. `chat` con HISTORIAL PREVIO (3 turnos con récords pegados) → ¿el modelo
@@ -13,7 +13,8 @@
  * 4. la MISMA petición de `suggest` con `thinkingLevel: 'low'` y `'high'` →
  *    comparativa de latencia, tokens (salida y de razonamiento) y calidad.
  *
- * Presupuesto duro: **5 llamadas** (1 + 1 + 1 + 2). Por eso el bloque de red
+ * Presupuesto duro: **6 invocaciones** a `generate` (1 + 1 + 1 + 2 + 1); los reintentos
+ * internos del cliente pueden aumentar las peticiones HTTP reales. Por eso el bloque de red
  * solo se activa con `COACH_TEST_QUALITY=1` además de la API key: sin esa
  * variable el archivo se salta entero y `npm run test` sigue costando lo de
  * siempre (smoke 2 + edge ≤ 20).
@@ -23,6 +24,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { adaptiveLoadOptions, buildAdaptiveDecision } from '@/domain/adaptive';
 import { equipPreset, findExerciseByName, isAvailable } from '@/domain/data';
 import { addDays, today } from '@/domain/dates';
 import type { Session, SessionEntry, SetLog } from '@/domain/types';
@@ -37,7 +39,7 @@ import type { TestThinking } from './testnet';
 const MODEL = TEST_MODEL;
 /** Techo por test: la API real tarda 30-180 s por llamada (o más con thinking). */
 const TIMEOUT = 300_000;
-const MAX_CALLS = 5;
+const MAX_CALLS = 6;
 const API_KEY = loadTestKey();
 
 /** El bloque de red solo con `COACH_TEST_QUALITY=1` (o true/yes/sí). */
@@ -176,20 +178,175 @@ function quality(payload: unknown): {
   rationale: boolean;
 } {
   const raw = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
-  const list = Array.isArray(raw.exercises)
-    ? (raw.exercises as Record<string, unknown>[])
-    : [];
+  const list = Array.isArray(raw.exercises) ? (raw.exercises as Record<string, unknown>[]) : [];
   const lib = store.exercises.value.filter((ex) => ex.allowed);
   const known = list.filter(
-    (item) =>
-      typeof item.name === 'string' && lib.some((ex) => ex.name === item.name),
+    (item) => typeof item.name === 'string' && lib.some((ex) => ex.name === item.name),
   ).length;
   const rationale =
     typeof raw.rationale === 'string'
       ? raw.rationale.trim().length > 0
       : Array.isArray(raw.rationale) && raw.rationale.length > 0;
-  return { count: list.length, known, title: typeof raw.title === 'string' ? raw.title : '', rationale };
+  return {
+    count: list.length,
+    known,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    rationale,
+  };
 }
+
+type AdaptiveCase = {
+  id: string;
+  name: string;
+  action: 'SUBE' | 'MANTIENE' | 'BAJA';
+  weight: number;
+};
+
+const ADAPTIVE_IDS = {
+  press: 'PULSO_PRESS',
+  row: 'PULSO_REMO',
+  squat: 'PULSO_SENTADILLA',
+} as const;
+
+/** Fixture aislado: un ejercicio al tope, uno en rango y uno con dos intentos
+ *  completos bajo el mínimo y RPE alto. Las sesiones comparten la prescripción. */
+function seedAdaptiveFixture(): AdaptiveCase[] {
+  const defs = [
+    {
+      key: ADAPTIVE_IDS.press,
+      name: N_PRESS,
+      weight: 20,
+      reps: [12, 12, 12, 12],
+      dates: [-4],
+      rpe: 6,
+    },
+    {
+      key: ADAPTIVE_IDS.row,
+      name: N_REMO,
+      weight: 60,
+      reps: [10, 10, 10, 10],
+      dates: [-4],
+      rpe: 7,
+    },
+    {
+      key: ADAPTIVE_IDS.squat,
+      name: N_SENT,
+      weight: 30,
+      reps: [7, 7, 7, 7],
+      dates: [-7, -4],
+      rpe: 9,
+    },
+  ] as const;
+  const prescription = { sets: 4, repMin: 8, repMax: 12, rest: 90 };
+  const items = defs.map((def) => ({ exId: idOf(def.name), ...prescription, weight: def.weight }));
+  const routineId = 'quality-adaptive';
+  store.addRoutine({ id: routineId, name: 'Prueba adaptativa', source: 'manual', items });
+
+  const list: Session[] = [];
+  for (const def of defs) {
+    const exId = idOf(def.name);
+    for (const offset of def.dates) {
+      const date = addDays(HOY, offset);
+      const entry: SessionEntry = {
+        exId,
+        name: def.name,
+        group: findExerciseByName(store.exercises.value, def.name)?.group ?? '',
+        sets: def.reps.map((reps) => ({ weight: def.weight, reps, done: true, rpe: def.rpe })),
+      };
+      list.push({
+        id: `qa-${def.key}-${date}`,
+        name: 'Prueba adaptativa',
+        routineId,
+        date,
+        startedAt: `${date}T09:30:00`,
+        endedAt: `${date}T10:00:00`,
+        unit: 'kg',
+        entries: [entry],
+        plan: [{ exId, ...prescription, weight: def.weight }],
+      });
+    }
+  }
+  const state = store.readState();
+  state.sessions = list;
+  store.writeState(state);
+  store.refresh();
+
+  return defs.map((def) => {
+    const exId = idOf(def.name);
+    const exercise = store.exercises.value.find((candidate) => candidate.id === exId);
+    if (!exercise) throw new Error(`falta el ejercicio del fixture: ${def.name}`);
+    const decision = buildAdaptiveDecision({
+      sessions: store.sessions.value,
+      exId,
+      prescription: { ...prescription, weight: def.weight },
+      unit: 'kg',
+      increment: store.settings.value.increment,
+      plates: store.settings.value.plates,
+      bars: store.settings.value.bars,
+      ...adaptiveLoadOptions(exercise, store.settings.value, store.equipment.value),
+    });
+    const weight = decision.recommendation.sets[0]?.weight;
+    if (typeof weight !== 'number') throw new Error(`el motor no calculó carga para ${def.name}`);
+    const action = weight > def.weight ? 'SUBE' : weight < def.weight ? 'BAJA' : 'MANTIENE';
+    return { id: def.key, name: def.name, action, weight };
+  });
+}
+
+/** Exige tres filas inequívocas: referencias sueltas a cifras no pueden pasar. */
+function parseAdaptiveAnswer(text: string): Map<string, { action: string; weight: number }> {
+  const body = text
+    .replace(/```(?:text)?\s*/gi, '')
+    .replace(/```/g, '')
+    .trim();
+  const lines = body
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const rows = new Map<string, { action: string; weight: number }>();
+  for (const line of lines) {
+    const match =
+      /^(PULSO_PRESS|PULSO_REMO|PULSO_SENTADILLA)\s*\|\s*(SUBE|MANTIENE|BAJA)\s*\|\s*(\d+(?:[.,]\d{1,2})?)$/.exec(
+        line,
+      );
+    const [id, action, rawWeight] = match?.slice(1) ?? [];
+    if (!id || !action || !rawWeight || rows.has(id))
+      throw new Error(`fila adaptativa inválida o duplicada: ${line}`);
+    rows.set(id, {
+      action,
+      weight: Number(rawWeight.replace(',', '.')),
+    });
+  }
+  return rows;
+}
+
+function primeQualityState(apiKey = API_KEY): void {
+  mem.clear();
+  store.writeState(store.defaultState());
+  store.refresh();
+  store.applyEquipment(equipPreset('gym'));
+  store.patchSettings({
+    ai: {
+      ...store.settings.value.ai,
+      apiKey,
+      model: MODEL,
+      thinkingLevel: TEST_THINKING,
+      memory: '',
+    },
+  });
+}
+
+describe('fixture adaptativo sintético de calidad', () => {
+  beforeEach(() => primeQualityState(''));
+
+  it('produce subida, mantenimiento y bajada con recomendaciones concretas del motor, sin red', () => {
+    const cases = seedAdaptiveFixture();
+    expect(cases.map(({ action }) => action)).toEqual(['SUBE', 'MANTIENE', 'BAJA']);
+    expect(cases.every(({ weight }) => Number.isFinite(weight) && weight > 0)).toBe(true);
+    console.log(
+      `[quality] fixture adaptativo → ${cases.map(({ id, action, weight }) => `${id}=${action} ${weight} kg`).join(' · ')}`,
+    );
+  });
+});
 
 /** Sin API key o sin `COACH_TEST_QUALITY=1` el bloque de red entero se salta. */
 function suite(name: string, fn: () => void): void {
@@ -199,26 +356,12 @@ function suite(name: string, fn: () => void): void {
 
 if (!ENABLED && API_KEY) {
   console.warn(
-    '[quality] bloque de calidad de red DESCARTADO: exporta COACH_TEST_QUALITY=1 para ejecutarlo (5 llamadas)',
+    '[quality] bloque de calidad de red DESCARTADO: exporta COACH_TEST_QUALITY=1 para ejecutarlo (6 llamadas)',
   );
 }
 
 suite('calidad de los modos nuevos contra Gemini (API real)', () => {
-  beforeEach(() => {
-    mem.clear();
-    store.writeState(store.defaultState());
-    store.refresh();
-    store.applyEquipment(equipPreset('gym'));
-    store.patchSettings({
-      ai: {
-        ...store.settings.value.ai,
-        apiKey: API_KEY,
-        model: MODEL,
-        thinkingLevel: TEST_THINKING,
-        memory: '',
-      },
-    });
-  });
+  beforeEach(() => primeQualityState());
 
   it(
     '1 · suggest con responseSchema → payload parseado, sin rescate del plan local',
@@ -229,12 +372,19 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
       console.log(
         `[quality] 1 · suggest · origin=${out.origin} · finish=${out.finish ?? '?'}` +
           ` · usage=${JSON.stringify(out.usage)} · ${out.ms} ms` +
+          ` · fallback=${JSON.stringify(out.fallback)}` +
           ` · ejercicios=${q.count} (en biblioteca: ${q.known}) · title="${q.title}"` +
           ` · thoughts=${JSON.stringify((out.thoughts ?? '').slice(0, 160))}`,
       );
       expect(out.origin, 'la tarea se resolvió en el dispositivo').toBe('model');
-      expect(out.fallback, `fallback al plan local: ${JSON.stringify(out.fallback)}`).toBeUndefined();
-      expect(out.payload, `payload sin parsear (finish=${out.finish}): ${out.text.slice(0, 300)}`).toBeTruthy();
+      expect(
+        out.fallback,
+        `fallback al plan local: ${JSON.stringify(out.fallback)}`,
+      ).toBeUndefined();
+      expect(
+        out.payload,
+        `payload sin parsear (finish=${out.finish}): ${out.text.slice(0, 300)}`,
+      ).toBeTruthy();
       expect(Array.isArray((out.payload as { exercises?: unknown }).exercises)).toBe(true);
       expect(q.count, `nº de ejercicios = ${q.count}`).toBeGreaterThanOrEqual(4);
       expect(q.count).toBeLessThanOrEqual(7);
@@ -246,7 +396,7 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
   );
 
   it(
-    '2 · plan con responseSchema + maxOutputTokens 8192 → 7 días y sin MAX_TOKENS',
+    '2 · plan con responseSchema → 7 días y sin MAX_TOKENS',
     async () => {
       seedFixture();
       const out = await coach.runCoachTask('plan', {}, { generateFn: realGenerate });
@@ -255,22 +405,26 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
         : [];
       console.log(
         `[quality] 2 · plan · origin=${out.origin} · finish=${out.finish ?? '?'}` +
-          ` · usage=${JSON.stringify(out.usage)} · ${out.ms} ms · días=${days.length}` +
+          ` · usage=${JSON.stringify(out.usage)} · fallback=${JSON.stringify(out.fallback)}` +
+          ` · ${out.ms} ms · días=${days.length}` +
           ` · thoughts=${JSON.stringify((out.thoughts ?? '').slice(0, 160))}`,
       );
       expect(out.origin, 'la tarea se resolvió en el dispositivo').toBe('model');
-      expect(out.payload, `payload sin parsear (finish=${out.finish}): ${out.text.slice(0, 300)}`).toBeTruthy();
+      expect(
+        out.payload,
+        `payload sin parsear (finish=${out.finish}): ${out.text.slice(0, 300)}`,
+      ).toBeTruthy();
       expect(days.length, `days.length = ${days.length}`).toBe(7);
       for (const day of days) {
         expect(String(day.date), `fecha rara: ${String(day.date)}`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-        expect(['entreno', 'cardio', 'movilidad', 'descanso'], `tipo: ${String(day.type)}`).toContain(
-          String(day.type),
-        );
+        expect(
+          ['entreno', 'cardio', 'movilidad', 'descanso'],
+          `tipo: ${String(day.type)}`,
+        ).toContain(String(day.type));
       }
       expect(
         out.finish,
-        'el plan se cortó en MAX_TOKENS: con thinking high los tokens de razonamiento ' +
-          `descuentan del tope de 8192 · usage=${JSON.stringify(out.usage)}`,
+        `el plan agotó el presupuesto de salida · usage=${JSON.stringify(out.usage)}`,
       ).not.toBe('MAX_TOKENS');
     },
     TIMEOUT,
@@ -294,7 +448,8 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
       const out = await coach.runCoachTask(
         'chat',
         {
-          userText: '¿Qué récord tengo en press de piso y qué peso me recomiendas para la próxima serie?',
+          userText:
+            '¿Qué récord tengo en press de piso y qué peso me recomiendas para la próxima serie?',
           history,
           /* una sola llamada: el presupuesto es de 5 y aquí mide la memoria del
              turno, no el bucle de consulta (eso ya está cubierto en edge 2) */
@@ -310,7 +465,10 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
           ` · texto=${JSON.stringify(out.text.slice(0, 600))}`,
       );
       expect(out.origin).toBe('model');
-      expect(out.text, `no cita el record de 90 kg del historial previo: ${out.text.slice(0, 400)}`).toContain('90');
+      expect(
+        out.text,
+        `no cita el record de 90 kg del historial previo: ${out.text.slice(0, 400)}`,
+      ).toContain('90');
       expect(lower, 'la respuesta ni nombra el press de piso').toContain('press');
     },
     TIMEOUT,
@@ -327,11 +485,7 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
         daysPerWeek: store.settings.value.daysPerWeek,
       });
 
-      /* El MISMO techo que aplica `runCoachTask` a `suggest`/`plan` (8192):
-         con thinking los tokens de razonamiento descuentan del tope, y a 4096
-         (default de `aiGenOptions`) el JSON sale cortado — comprobado en el
-         smoke con thinking high. La comparativa mide calidad/latencia, no un
-         límite que la app no usa en estas dos tareas. */
+      /* Usa el presupuesto de producción para cada nivel de razonamiento. */
       const run = async (level: TestThinking): Promise<GenResult> =>
         realGenerate({
           apiKey: API_KEY,
@@ -339,7 +493,7 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
           system: req.system,
           prompt: req.prompt,
           json: req.json,
-          maxOutputTokens: 8192,
+          maxOutputTokens: coach.jsonTaskMaxOutputTokens(store.settings.value.ai.maxTokens, level),
           ...(req.responseSchema ? { responseSchema: req.responseSchema } : {}),
           thinkingLevel: level,
         });
@@ -377,6 +531,60 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
           ` · high: ${high.ms} ms / ${JSON.stringify(high.usage)}` +
           ` · ratio latencia=${(high.ms / Math.max(1, low.ms)).toFixed(2)}x`,
       );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    '5 · chat de una consulta: refleja subida, mantenimiento y bajada del motor adaptativo',
+    async () => {
+      const cases = seedAdaptiveFixture();
+      expect(
+        cases.map((item) => item.action),
+        'el fixture debe activar los tres caminos del motor',
+      ).toEqual(['SUBE', 'MANTIENE', 'BAJA']);
+      const prompt = [
+        'Usa las DECISIONES LOCALES PARA LA PRÓXIMA SESIÓN y confirma la recomendación para estos tres ejercicios.',
+        'Devuelve exactamente tres líneas, sin introducción, conclusión ni markdown, en el mismo orden:',
+        `Etiquetas: PULSO_PRESS = ${N_PRESS}; PULSO_REMO = ${N_REMO}; PULSO_SENTADILLA = ${N_SENT}.`,
+        'Filas exactas, sin nombres entre paréntesis:',
+        'PULSO_PRESS|SUBE/MANTIENE/BAJA|peso_en_kg',
+        'PULSO_REMO|SUBE/MANTIENE/BAJA|peso_en_kg',
+        'PULSO_SENTADILLA|SUBE/MANTIENE/BAJA|peso_en_kg',
+        'El peso debe ser el recomendado por el motor local para cada ejercicio, con punto decimal y hasta dos decimales.',
+      ].join('\n');
+      const out = await coach.runCoachTask(
+        'chat',
+        { userText: prompt, consultRounds: 0 },
+        { generateFn: realGenerate },
+      );
+      console.log(
+        `[quality] 5 · adaptive-chat · origin=${out.origin} · finish=${out.finish ?? '?'}` +
+          ` · usage=${JSON.stringify(out.usage)} · ${out.ms} ms` +
+          ` · texto=${JSON.stringify(out.text.slice(0, 500))}`,
+      );
+      expect(out.origin, 'la respuesta debe venir de Gemini, no de un aviso local').toBe('model');
+      expect(out.fallback, 'chat no debe resolverse con fallback').toBeUndefined();
+      expect(
+        out.consulted,
+        'consultRounds=0 debe mantener una sola consulta sin rondas extra',
+      ).toEqual([]);
+
+      const rows = parseAdaptiveAnswer(out.text);
+      expect([...rows.keys()], 'faltan filas o su orden no coincide con el encargo').toEqual(
+        cases.map((item) => item.id),
+      );
+      for (const expected of cases) {
+        const actual = rows.get(expected.id);
+        expect(actual, `falta ${expected.id}`).toBeDefined();
+        expect(actual?.action, `${expected.name}: acción distinta a la calculada localmente`).toBe(
+          expected.action,
+        );
+        expect(
+          actual?.weight,
+          `${expected.name}: carga distinta a la recomendación local`,
+        ).toBeCloseTo(expected.weight, 2);
+      }
     },
     TIMEOUT,
   );

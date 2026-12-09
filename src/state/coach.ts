@@ -265,15 +265,6 @@ const ANALYZE_WEEKS = 6;
 export const MAX_CONSULT_ROUNDS = 5;
 
 /**
- * Tope de salida en las tareas de JSON (`suggest`/`plan`), sea cual sea el
- * `settings.ai.maxTokens` del usuario: un plan de 7 días × 6 ejercicios es un
- * JSON de kB y con los 4096 por defecto se llega al borde (finish `MAX_TOKENS`
- * = payload corto = `parse` devuelve null y se cae al plan local). No es más
- * gasto, solo es el TECHO: lo que no se usa no se factura.
- */
-const JSON_TASK_MAX_TOKENS = 8192;
-
-/**
  * Aviso cuando no hay API key y la tarea no tiene plan local. Corto y amable,
  * sin throw: la app sigue siendo utilizable a medias sin configurar nada.
  */
@@ -585,6 +576,15 @@ export function aiGenOptions(ai: Settings['ai'], req: CoachRequest): GenOpts {
   return opts;
 }
 
+/** El presupuesto de JSON también cubre el razonamiento del modelo. */
+export function jsonTaskMaxOutputTokens(
+  configuredMax: number | undefined,
+  thinkingLevel: GenOpts['thinkingLevel'],
+): number {
+  const minimum = thinkingLevel === 'high' || thinkingLevel === 'xhigh' ? 16_384 : 8192;
+  return Math.max(configuredMax ?? 4096, minimum);
+}
+
 /* ---------- plan local (sin IA) ---------- */
 
 /** ¿Es una de las dos tareas que el planificador local sabe resolver solo? */
@@ -770,13 +770,8 @@ export async function runCoachTask(
   if (isLocalTask(task)) reqOpts.local = buildLocal(task, snap, todayIso, from);
   const req = buildRequest(task, reqOpts);
   const base = aiGenOptions(ai, req);
-  /* El tope de Ajustes manda en chat/analyze; en suggest/plan (JSON largo) no
-     puede bajar del mínimo — el `?? 4096` es el default de `aiGenOptions`.
-     `maxOutputTokens` incluye los tokens de pensamiento, así que con thinking
-     alto el JSON podía quedarse sin sitio: el techo alto no cuesta más (solo se
-     factura lo generado) y evita que un plan de 7 días se corte a medias. */
   if (task === 'suggest' || task === 'plan') {
-    base.maxOutputTokens = Math.max(base.maxOutputTokens ?? 4096, JSON_TASK_MAX_TOKENS);
+    base.maxOutputTokens = jsonTaskMaxOutputTokens(base.maxOutputTokens, base.thinkingLevel);
   }
 
   /* 3 · llamada (sin key no se llega aquí; el fallo de la PRIMERA llamada en

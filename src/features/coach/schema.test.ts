@@ -57,7 +57,7 @@ describe('SUGGEST_RESPONSE_SCHEMA', () => {
   it('cada ejercicio trae los números que aplican la rutina, y los opcionales del prompt', () => {
     const ex = SUGGEST_RESPONSE_SCHEMA.properties?.exercises?.items;
     expect(ex?.type).toBe('OBJECT');
-    expect(ex?.required).toEqual(['name', 'sets', 'repMin', 'repMax', 'weight', 'rest']);
+    expect(ex?.required).toEqual(['name', 'sets', 'repMin', 'repMax', 'rest']);
     /* el prompt pide "isNew":true + "group"/"equip"/"type": si no estuvieran
        declarados, el constrained decoding se los comería y la propuesta de
        ejercicio nuevo se perdería */
@@ -66,6 +66,7 @@ describe('SUGGEST_RESPONSE_SCHEMA', () => {
       expect(Object.keys(props), `falta ${optional}`).toContain(optional);
     }
     expect(props.weight?.type).toBe('NUMBER'); /* 82.5 kg no cabe en INTEGER */
+    expect(props.weight?.description).toContain('Omítelo si se desconoce');
   });
 });
 

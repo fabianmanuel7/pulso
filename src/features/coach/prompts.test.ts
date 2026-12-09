@@ -28,6 +28,7 @@ describe('DEFAULT_SYSTEM', () => {
     expect(DEFAULT_SYSTEM).toContain('nombre exacto');
     expect(DEFAULT_SYSTEM).toContain('equipamiento e inventario');
     expect(DEFAULT_SYSTEM).toContain('sobrecarga progresiva');
+    expect(DEFAULT_SYSTEM).toContain('Fija un peso objetivo solo cuando los datos lo permitan');
     expect(DEFAULT_SYSTEM).toContain('180-240 s');
     expect(DEFAULT_SYSTEM).toContain('90-120 s');
     expect(DEFAULT_SYSTEM).toContain('60-75 s');
@@ -183,9 +184,7 @@ describe('buildRequest', () => {
 
   it('inyecta ROUTINE_INSTRUCTION SOLO en chat y se puede desactivar con routine: false', () => {
     expect(buildRequest('chat', { question: 'hola' }).system).toContain(ROUTINE_INSTRUCTION);
-    expect(buildRequest('analyze', { question: 'hola' }).system).not.toContain(
-      ROUTINE_INSTRUCTION,
-    );
+    expect(buildRequest('analyze', { question: 'hola' }).system).not.toContain(ROUTINE_INSTRUCTION);
     expect(buildRequest('suggest').system).not.toContain(ROUTINE_INSTRUCTION);
     expect(buildRequest('plan').system).not.toContain(ROUTINE_INSTRUCTION);
 
@@ -256,6 +255,16 @@ describe('buildRequest', () => {
     expect(prompt).toContain('"group"/"equip"/"type"');
     expect(prompt).toContain('48 h');
   });
+
+  it.each(['suggest', 'plan'] as const)(
+    'distingue carga desconocida de peso corporal en %s',
+    (task) => {
+      const { prompt } = buildRequest(task, { unit: 'lb' });
+      expect(prompt).toContain('weight en lb');
+      expect(prompt).toContain('Omite weight si no hay datos para fijar la carga');
+      expect(prompt).toContain('Usa 0 para peso corporal');
+    },
+  );
 
   it('la petición del usuario cierra el prompt EN CRUDO, sin etiqueta', () => {
     const req = buildRequest('suggest', { question: 'solo empuje, nada de press banca' });

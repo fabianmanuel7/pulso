@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_SETTINGS } from '@/domain/defaults';
+import { editSetField, removeSet } from '@/domain/session';
 import type {
   ActiveSession,
   ActiveSet,
@@ -108,6 +109,23 @@ const ACTIVA: ActiveSession = {
   ],
 };
 
+function activeWithRecommendation(): ActiveSession {
+  const entry = ACTIVA.entries[0];
+  const recommended = [
+    { weight: 50, reps: 12 },
+    { weight: 55, reps: 10 },
+    { weight: 60, reps: 8 },
+  ];
+  return {
+    ...ACTIVA,
+    entries: [{
+      ...entry,
+      sets: recommended.map((set, index) => ({ ...activeSet(index > 0), ...set, suggested: true })),
+      adaptation: { recommended: { sets: recommended } },
+    }],
+  };
+}
+
 const AJUSTES: Settings = {
   ...DEFAULT_SETTINGS,
   name: 'Ana',
@@ -158,6 +176,68 @@ describe('secciones del contexto', () => {
     expect(text).not.toContain('12 oct 2026 (lun)');
   });
 
+  it('usa las rutinas de la semana solicitada al calcular referencias de carga', () => {
+    const requestedRoutine = { ...RUTINA, id: 'rt-cursor', name: 'Empuje de octubre' };
+    const text = context({
+      active: ACTIVA,
+      routines: [RUTINA, requestedRoutine],
+      schedule: {
+        [HOY]: { status: 'planned', routineId: RUTINA.id },
+        '2026-10-11': { status: 'planned', routineId: requestedRoutine.id },
+      },
+      opts: { todayIso: HOY, weekFrom: '2026-10-05' },
+    });
+
+    const decisions = text.split('=== DECISIONES LOCALES PARA LA SEMANA SOLICITADA ===')[1]
+      ?.split('=== VOLUMEN POR SEMANA')[0];
+    expect(decisions).toContain(requestedRoutine.name);
+    expect(decisions).not.toContain(RUTINA.name);
+  });
+
+  it('conserva los dos decimales de un salto montable y de su explicación', () => {
+    const item = { ...RUTINA.items[0], weight: 20 };
+    const text = context({
+      exercises: [ejercicio('ex-press', 'Press de banca', 'pecho', { equip: 'barra_olimpica' })],
+      routines: [{ ...RUTINA, items: [item] }],
+      settings: {
+        ...AJUSTES,
+        bars: { ...AJUSTES.bars, olimpica: 20 },
+        plates: [{ w: 2.02, unit: 'kg', discs: 2, on: true }],
+      },
+      sessions: [{
+        ...SESION,
+        plan: [item],
+        entries: [{
+          ...SESION.entries[0],
+          sets: Array.from({ length: 4 }, () => ({ weight: 20, reps: 12, done: true })),
+        }],
+      }],
+    });
+
+    expect(text).toContain('Press de banca: 24,04 kg×10, 24,04 kg×10, 24,04 kg×10, 24,04 kg×10 · Sube a 24,04 kg');
+  });
+
+  it('conserva centésimas en el historial y en la siguiente serie anotada', () => {
+    const active = activeWithRecommendation();
+    active.entries[0].sets[0].weight = 24.04;
+    const text = context({
+      active,
+      sessions: [{
+        ...SESION,
+        entries: [{
+          ...SESION.entries[0],
+          sets: [{ weight: 24.04, reps: 8, done: true }],
+          adaptation: { recommended: { sets: [{ weight: 24.04, reps: 8 }] } },
+        }],
+      }],
+    });
+
+    expect(text).toContain('próxima serie 1: 24,04 kg anotados');
+    expect(text).toContain('Press de banca: 24,04 kg×8');
+    expect(text).toContain('recomendación local inicial: 24,04 kg×8');
+    expect(text).toContain('últ3: 24,04×8');
+  });
+
   it('describe el perfil con la fecha inyectada', () => {
     expect(text).toContain('Fecha de hoy: 2026-09-24 (jueves)');
     expect(text).toContain('Nombre: Ana');
@@ -183,7 +263,7 @@ describe('secciones del contexto', () => {
 
   it('el HISTORIAL trae la plantilla entre corchetes', () => {
     expect(text).toContain('Press de banca: 75 kg×6, 75 kg×6, 75 kg×6, 75 kg×6');
-    expect(text).toContain('[objetivo plantilla: 4x8-12 · descanso 90s · cumple 0/4]');
+    expect(text).toContain('[objetivo plantilla: 4x8-12 · descanso 90s · reps en rango 0/4]');
   });
 
   it('el ESTADO ACTUAL trae estímulos, récords y totales', () => {
@@ -230,7 +310,7 @@ describe('secciones nuevas del coach', () => {
       ],
     };
     const text = context({ sessions: [pounds] });
-    expect(text).toContain('Press de banca: 45,4 kg×8');
+    expect(text).toContain('Press de banca: 45,36 kg×8');
     expect(text).not.toContain('Press de banca: 100×8');
   });
 
@@ -332,21 +412,21 @@ describe('cumple/no cumple contra el rango de la plantilla', () => {
     context({ sessions: [sesionCon(reps)], routines: [rutinaDe(item)] });
 
   it('rutina 6-10 con una serie de 6 → cumple 1/1', () => {
-    expect(texto(6)).toContain('[objetivo plantilla: 4x6-10 · descanso 90s · cumple 1/1]');
+    expect(texto(6)).toContain('[objetivo plantilla: 4x6-10 · descanso 90s · reps en rango 1/1]');
   });
 
   it('rutina 6-10 con una serie de 5 → cumple 0/1', () => {
-    expect(texto(5)).toContain('[objetivo plantilla: 4x6-10 · descanso 90s · cumple 0/1]');
+    expect(texto(5)).toContain('[objetivo plantilla: 4x6-10 · descanso 90s · reps en rango 0/1]');
   });
 
   it('sin repMin en el item → fallback al rango del objetivo (8-12 de hipertrofia)', () => {
-    expect(texto(8, {})).toContain('[objetivo plantilla: 4x8-12 · descanso 90s · cumple 1/1]');
-    expect(texto(6, {})).toContain('[objetivo plantilla: 4x8-12 · descanso 90s · cumple 0/1]');
+    expect(texto(8, {})).toContain('[objetivo plantilla: 4x8-12 · descanso 90s · reps en rango 1/1]');
+    expect(texto(6, {})).toContain('[objetivo plantilla: 4x8-12 · descanso 90s · reps en rango 0/1]');
   });
 
   it('6 reps con plantilla 6-10 no aparece como «por debajo del mínimo» en el contexto', () => {
     const text = texto(6);
-    expect(text).toContain('[objetivo plantilla: 4x6-10 · descanso 90s · cumple 1/1]');
+    expect(text).toContain('[objetivo plantilla: 4x6-10 · descanso 90s · reps en rango 1/1]');
     /* la desviación queda en `matched` y el aviso de mínimo no se dispara */
     expect(text).toContain('Sin desviaciones destacadas frente a las rutinas.');
     expect(text).not.toContain('por debajo del mínimo');
@@ -483,6 +563,33 @@ describe('detalle extra que ve el coach', () => {
     expect(text.indexOf('=== SESIÓN EN CURSO')).toBeLessThan(text.indexOf('=== HISTORIAL'));
   });
 
+  it('muestra la primera serie sin marcar aunque se completen las siguientes', () => {
+    const text = context({ active: activeWithRecommendation() });
+    expect(text).toContain('2/3 hechas (1 pendiente) · próxima serie 1: 50 kg anotados, 12 reps anotadas');
+  });
+
+  it('toma los valores de la serie que queda tras eliminar una anterior', () => {
+    const active = removeSet(activeWithRecommendation(), 0, 0);
+    const entry = active.entries[0];
+    entry.sets[0] = { ...activeSet(false), weight: 55, reps: 10 };
+    const text = context({ active });
+    expect(text).toContain('1/2 hechas (1 pendiente) · próxima serie 1: 55 kg anotados, 10 reps anotadas');
+  });
+
+  it('no muestra una próxima serie si se completaron todas las que quedan', () => {
+    const text = context({ active: removeSet(activeWithRecommendation(), 0, 0) });
+    expect(text).toContain('2/2 hechas\n');
+    expect(text).not.toContain('próxima serie');
+  });
+
+  it('informa el peso editado y distingue las reps anotadas de su objetivo', () => {
+    const active = editSetField(activeWithRecommendation(), 0, 0, 'weight', 42);
+    const entry = active.entries[0];
+    entry.sets[0] = { ...entry.sets[0], reps: 11, target: 12 };
+    const text = context({ active });
+    expect(text).toContain('próxima serie 1: 42 kg anotados, 11 reps anotadas (objetivo: 12 reps)');
+  });
+
   it('resuelve el nombre del catálogo amplio en vez de mandar el slug crudo', () => {
     const exId = 'press-de-banca-con-barra';
     const sesion: Session = {
@@ -570,7 +677,7 @@ describe('detalle extra que ve el coach', () => {
     expect(text).toContain('hipótesis que no equivalen a preferencias confirmadas');
     expect(text).toContain('## Patrones aprendidos\n- A menudo deja una serie sin marcar');
     expect(text).toContain('Texto personalizado que se conserva');
-    expect(text).toContain('recomendación local: 75 kg×8, 75 kg×8 · 1/1 series registradas coinciden · dificultad reportada');
+    expect(text).toContain('recomendación local inicial: 75 kg×8, 75 kg×8 · 1/1 series registradas coinciden · dificultad reportada');
   });
 });
 
@@ -589,7 +696,7 @@ describe('plan frente a realidad en el contexto', () => {
       ],
     };
     const text = context({ sessions: [incompleta] });
-    expect(text).toContain('[objetivo plantilla: 4x8-12 · descanso 90s · cumple 1/1] (series 1/4)');
+    expect(text).toContain('[objetivo plantilla: 4x8-12 · descanso 90s · reps en rango 1/1] (series 1/4)');
   });
 
   it('lista los ejercicios del plan que no se llegaron a hacer', () => {

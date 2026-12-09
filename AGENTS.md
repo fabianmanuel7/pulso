@@ -4,7 +4,7 @@ Contexto para trabajar en esta app. Si el hilo se alarga o se pierde el contexto
 primero**: aquí está lo vital (stack, comandos, arquitectura, convenciones y las decisiones que no
 se deben "arreglar" sin querer).
 
-> Última actualización: 3-dic-2026 · progresión adaptativa, memoria del coach y consentimiento de notas.
+> Última actualización: 8-dic-2026 · contexto del coach, cargas sin datos y validación de calidad.
 
 ---
 
@@ -38,7 +38,7 @@ npm run verify     # typecheck + lint + test + build
 | Extra                     | Qué hace                                                                          |
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `npm run test:net`        | Incluye `smoke`/`edge`/`quality`, que llaman a Gemini con la key de `.env.local`. |
-| `npm run test:quality`    | Solo el test de calidad del coach (API real).                                     |
+| `npm run test:quality`    | Calidad del coach con API real. Requiere una key y `COACH_TEST_QUALITY=1`.         |
 | `npm run format`          | Prettier.                                                                         |
 | `node tools/sync-dev.mjs` | Servidor de sincronización local, sin cuenta de Cloudflare.                       |
 
@@ -247,10 +247,12 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
 - **`thinkingConfig`** admite `thinkingLevel` (`auto`, `minimal`, `low`, `medium`, `high`, `xhigh`)
   e `includeThoughts`. `client.ts` adapta `minimal` a `low` en Hydrogen. La espera automática depende
   del nivel, se puede configurar en segundos y admite cancelación. La migración v4
-  retiró `temperature` y `thinkingBudget` del estado.
+  retiró `temperature` y `thinkingBudget` del estado. En `suggest` y `plan`, el presupuesto de salida
+  incluye el razonamiento y tiene un mínimo de 16 384 tokens en `high`/`xhigh` y 8192 en los demás niveles.
 - **Validación de la salida**: lo que devuelve el modelo NO se guarda a ciegas. `domain/prescription.ts`
   (`sanitizePrescription`) acota series/reps/descanso/peso antes de crear rutinas o días, y se comparte
-  con el planificador local; la UI usa la misma función (`ui/routines-helpers.ts`).
+  con el planificador local; la UI usa la misma función (`ui/routines-helpers.ts`). El esquema permite
+  omitir `weight` si faltan datos para fijar la carga. `0` representa peso corporal.
 - **Fallback local**: `suggest`/`plan` sin key, o con fallo de red/auth/cuota o JSON ilegible, resuelven
   con `local.ts` y marcan `origin: 'local'` + `fallback` (motivo conservado para la vista). La base
   local viaja además DENTRO del prompt como borrador a mejorar (`localHead` en `prompts.ts`).
@@ -281,6 +283,9 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
   patrones observados, preservan texto personalizado y no atribuyen causas sin evidencia. Incluyen
   tendencias numéricas semanales y feedback personal solo con `coachNoteShared === true`; el coach recibe
   las notas/cues de prescripción, no las notas personales por defecto.
+- **Contexto de carga**: la sesión activa muestra los datos anotados de la primera serie pendiente
+  y el objetivo de reps si está guardado en esa serie. El historial distingue el rango de la plantilla
+  de la recomendación local inicial. Las referencias de carga del plan usan la semana del cursor.
 - **Vista previa antes de aplicar**: la propuesta enseña el impacto por fechas y días antes de escribir
   el calendario. Solo «Aplicar al calendario» confirma los cambios; pedir otra propuesta o descartarla
   no altera el plan guardado. Local e IA usan la semana del cursor y se omiten fechas de respuesta que

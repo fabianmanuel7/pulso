@@ -130,7 +130,7 @@ describe('consolidatedHistory', () => {
         unit: 'lb',
       }),
     ];
-    expect(consolidatedHistory(sessions)[0]).toContain('59,9×8 → 59,9×8');
+    expect(consolidatedHistory(sessions)[0]).toContain('59,87×8 → 59,87×8');
     expect(consolidatedHistory(sessions)[0]).toContain('mejor e1RM 75,8 kg');
     expect(consolidatedHistory(sessions, { unit: 'lb' })[0]).toContain('132×8 → 132×8');
     expect(consolidatedHistory(sessions, { unit: 'lb' })[0]).toContain('mejor e1RM 167,2 lb');

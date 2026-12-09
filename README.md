@@ -32,6 +32,17 @@ pantalla completa y funciona offline).
 > Los tests de red del coach (`smoke`/`edge`/`quality`) leen la key de `.env.local` (gitignored) y
 > hacen llamadas a Gemini. `npm run test` los excluye (pasada offline); para ejecutarlos:
 > `npm run test:net` (o `npm run test:quality` solo el de calidad).
+>
+> `quality.test.ts` necesita `COACH_TEST_QUALITY=1` además de la key. En PowerShell, la prueba
+> adaptativa puntual (una tarea `chat`, sin rondas de consulta) se ejecuta con:
+>
+> ```powershell
+> $env:COACH_TEST_QUALITY='1'; npm run test:quality -- -t '5 · chat de una consulta'
+> ```
+>
+> La batería completa de calidad usa **6 llamadas lógicas a `generate`**; los reintentos internos
+> pueden aumentar el número de peticiones HTTP reales. La prueba local del fixture no requiere
+> key ni red: `npm run test:quality -- -t 'fixture adaptativo sintético'`.
 
 ---
 

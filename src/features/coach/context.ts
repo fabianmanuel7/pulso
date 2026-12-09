@@ -84,11 +84,11 @@ function planNames(plan: unknown, nameOf: NameOf): string[] {
  * Línea de una sesión con los datos REALES serie a serie y, si salió de una
  * rutina o de un plan, el objetivo de la plantilla entre corchetes para comparar.
  *
- * `cumple k/n` se calcula contra el rango del ITEM (el que la plantilla pedía
+ * `reps en rango k/n` se calcula contra el rango del ITEM (el que la plantilla pedía
  * para ese ejercicio); `goalRange` (el `GOAL_REPS` del usuario) solo entra de
  * respaldo cuando el item no trae `repMin`/`repMax`. Comparar siempre contra el
  * global era lo que hacía que la misma línea dijera «objetivo 6-10» y
- * «cumple 0» a la vez que `APRENDIZAJE` acusaba «6 reps por debajo del mínimo
+ * «reps en rango 0/1» a la vez que `APRENDIZAJE` acusaba «6 reps por debajo del mínimo
  * (8)».
  */
 function sessionLine(
@@ -108,7 +108,7 @@ function sessionLine(
     const detail = done
       .map(
         (set) =>
-          `${set.weight === null ? 'sin peso anotado' : `${fmtN(fromKg(toKg(set.weight, session.unit), displayUnit), 1)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps)}` +
+          `${set.weight === null ? 'sin peso anotado' : `${fmtN(fromKg(toKg(set.weight, session.unit), displayUnit), 2)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps)}` +
           (set.rpe != null ? `@${fmtN(set.rpe, 1)}` : ''),
       )
       .join(', ');
@@ -126,7 +126,7 @@ function sessionLine(
       }).length;
       target =
         ` [objetivo plantilla: ${goalSets}x${repMin}-${repMax}` +
-        ` · descanso ${int(item.rest, 90)}s · cumple ${cumplidas}/${done.length}]`;
+        ` · descanso ${int(item.rest, 90)}s · reps en rango ${cumplidas}/${done.length}]`;
       if (done.length < goalSets) target += ` (series ${done.length}/${goalSets})`;
     }
     const sharedNote = sharedWorkoutNote(entry);
@@ -156,8 +156,8 @@ function sessionLine(
       return actual.weight === recommendedWeight && num(actual.reps) === num(recommended.reps);
     }).length;
     const adaptiveText = recommendedSets.length
-      ? ` [recomendación local: ${recommendedSets
-          .map((set) => `${set.weight === null ? 'sin peso' : `${fmtN(fromKg(toKg(set.weight ?? 0, session.unit), displayUnit), 1)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps ?? 0)}`)
+      ? ` [recomendación local inicial: ${recommendedSets
+          .map((set) => `${set.weight === null ? 'sin peso' : `${fmtN(fromKg(toKg(set.weight ?? 0, session.unit), displayUnit), 2)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps ?? 0)}`)
           .join(', ')}${compared ? ` · ${matched}/${compared} series registradas coinciden` : ''}${feedbackLabel ? ` · ${feedbackLabel}` : ''}]`
       : '';
     const cue = entry.cue?.trim() ? ` [consejo de rutina: ${entry.cue.trim()}]` : '';
@@ -249,7 +249,7 @@ export function buildContext(params: BuildContextParams): string {
   );
   const load = maxLoadable({ plates: settings.plates, bars: settings.bars, mode: 'bar' });
   out.push(
-    `Barra principal: ${fmtN(load.handleKg, 1)} kg | Máximo cargable total: ${fmtN(load.totalKg, 1)} kg`,
+    `Barra principal: ${fmtN(load.handleKg, 2)} kg | Máximo cargable total: ${fmtN(load.totalKg, 2)} kg`,
   );
   out.push('');
 
@@ -296,35 +296,25 @@ export function buildContext(params: BuildContextParams): string {
     for (const entry of active.entries) {
       const done = entry.sets.filter((set) => set.done).length;
       const total = entry.sets.length;
+      const pending = total - done;
+      const nextIndex = entry.sets.findIndex((set) => !set.done);
+      const next = entry.sets[nextIndex];
+      const nextSet = next
+        ? ` · próxima serie ${nextIndex + 1}: ` +
+          (next.weight === ''
+            ? 'sin peso anotado'
+            : `${fmtN(fromKg(toKg(next.weight, active.unit), settings.units), 2)} ${unitLabel(settings.units)} anotados`) +
+          (next.reps === '' ? ', sin reps anotadas' : `, ${fmtN(next.reps)} reps anotadas`) +
+          (next.target === undefined ? '' : ` (objetivo: ${fmtN(next.target)} reps)`)
+        : '';
       const note = sharedWorkoutNote(entry);
       const sharedNote = note ? ` · feedback compartido: ${note}` : '';
       out.push(
         `- ${nameOf(entry.exId, entry.name)}: ${done}/${total} hechas` +
-          (done < total ? ` (${total - done} pendientes)` : '') +
+          (pending ? ` (${pending} ${pending === 1 ? 'pendiente' : 'pendientes'})` : '') +
           (entry.basis ? ` · base local: ${entry.basis}` : '') +
           (entry.cue?.trim() ? ` · consejo de rutina: ${entry.cue.trim()}` : '') +
-          (() => {
-            const pending = entry.sets.filter((set) => !set.done);
-            const target = pending.find((set) => set.suggested) ?? pending[0];
-            const adaptation = entry.adaptation;
-            const recommended = adaptation?.recommended?.sets?.[done];
-            if (!target && !recommended) return '';
-            const weight = recommended
-              ? recommended.weight
-              : target?.weight === '' || !target
-                ? null
-                : Number(target.weight);
-            const reps = recommended?.reps ?? target?.target;
-            const loadText =
-              weight === null || weight === undefined
-                ? ''
-                : `${fmtN(fromKg(toKg(weight, active.unit), settings.units), 1)} ${unitLabel(settings.units)}`;
-            const repsText = typeof reps === 'number' && Number.isFinite(reps) ? `${fmtN(reps)} reps` : '';
-            const recommendation = [loadText, repsText].filter(Boolean).join(' × ');
-            return recommendation
-              ? ` · recomendación local actual: ${recommendation} (${pending.length} series pendientes)`
-              : ` · ${pending.length} series pendientes`;
-          })() + sharedNote,
+          nextSet + sharedNote,
       );
     }
     out.push('');
@@ -370,7 +360,7 @@ export function buildContext(params: BuildContextParams): string {
     .map(
       ({ exId, pr }) =>
         `${nameOf(exId)}: 1RM est. ${fmtN(pr.e1rm)} kg` +
-        ` (${fmtN(fromKg(pr.weight, settings.units), 1)} ${unitLabel(settings.units)}×${fmtN(pr.reps)} el ${pr.date})`,
+        ` (${fmtN(fromKg(pr.weight, settings.units), 2)} ${unitLabel(settings.units)}×${fmtN(pr.reps)} el ${pr.date})`,
     );
   if (prLines.length) out.push(`Récords (1RM estimado): ${prLines.join(' | ')}`);
   const tot = totals(sessions, todayIso);
@@ -457,11 +447,14 @@ export function buildContext(params: BuildContextParams): string {
   out.push('');
 
   /* ---------- decisiones adaptativas locales para rutinas relevantes ---------- */
-  out.push('=== DECISIONES LOCALES PARA LA PRÓXIMA SESIÓN ===');
+  const weekStart = startOfWeek(opts.weekFrom ?? todayIso);
+  const referenceStart = opts.weekFrom ? weekStart : todayIso;
+  out.push(opts.weekFrom
+    ? '=== DECISIONES LOCALES PARA LA SEMANA SOLICITADA ==='
+    : '=== DECISIONES LOCALES PARA LA PRÓXIMA SESIÓN ===');
   const relevantIds = [
-    active?.routineId,
-    schedule[todayIso]?.routineId,
-    ...Array.from({ length: 7 }, (_, index) => schedule[addDays(todayIso, index)]?.routineId),
+    ...(opts.weekFrom ? [] : [active?.routineId]),
+    ...Array.from({ length: 7 }, (_, index) => schedule[addDays(referenceStart, index)]?.routineId),
   ].filter((id): id is string => typeof id === 'string' && id.length > 0);
   const relevantRoutines = relevantIds.length
     ? sortedRoutines.filter((routine) => relevantIds.includes(routine.id)).slice(0, 2)
@@ -491,7 +484,7 @@ export function buildContext(params: BuildContextParams): string {
         const rec = decision.recommendation.sets
           .map(
             (set) =>
-              `${set.weight === null ? 'sin peso fijado' : `${fmtN(set.weight, 1)} ${unitLabel(settings.units)}`}×${fmtN(set.reps)}`,
+              `${set.weight === null ? 'sin peso fijado' : `${fmtN(set.weight, 2)} ${unitLabel(settings.units)}`}×${fmtN(set.reps)}`,
           )
           .join(', ');
         out.push(`- ${nameOf(item.exId)}: ${rec} · ${decision.basis}`);
@@ -525,7 +518,6 @@ export function buildContext(params: BuildContextParams): string {
   out.push('');
 
   /* ---------- plan semanal ---------- */
-  const weekStart = startOfWeek(opts.weekFrom ?? todayIso);
   const weekEnd = addDays(weekStart, 6);
   const horizonEnd = addDays(todayIso, 6);
   const planEnd = opts.weekFrom ? weekEnd : horizonEnd > weekEnd ? horizonEnd : weekEnd;

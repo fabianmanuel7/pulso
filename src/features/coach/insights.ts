@@ -332,7 +332,7 @@ export function buildInsights(params: BuildInsightsParams): Insights {
     }
   }
 
-  const fmtKg = (kg: number): string => `${fmtN(fromKg(kg, unit), 1)} ${unitLabel(unit)}`;
+  const fmtKg = (kg: number): string => `${fmtN(fromKg(kg, unit), 2)} ${unitLabel(unit)}`;
 
   /* ---------- victorias y avisos ---------- */
   const wins: Win[] = [];
@@ -360,9 +360,9 @@ export function buildInsights(params: BuildInsightsParams): Insights {
     }
     if (prev) {
       if (latest.kg >= prev.kg + 0.5) {
-        reasons.push(`peso ${fmtN(prev.kg, 1)} → ${fmtN(latest.kg, 1)} kg × ${latest.reps}`);
+        reasons.push(`peso ${fmtN(prev.kg, 2)} → ${fmtN(latest.kg, 2)} kg × ${latest.reps}`);
       } else if (Math.abs(latest.kg - prev.kg) <= 0.5 && latest.reps >= prev.reps + 2) {
-        reasons.push(`mismo peso (${fmtN(latest.kg, 1)} kg) y +${latest.reps - prev.reps} reps`);
+        reasons.push(`mismo peso (${fmtN(latest.kg, 2)} kg) y +${latest.reps - prev.reps} reps`);
       }
       if (latest.sets > prev.sets) {
         reasons.push(`+${latest.sets - prev.sets} serie (${latest.sets} vs ${prev.sets})`);
@@ -391,7 +391,7 @@ export function buildInsights(params: BuildInsightsParams): Insights {
           exId,
           name,
           date: latest.date,
-          text: `${name}: bajó a ${fmtN(latest.kg, 1)} kg × ${latest.reps} (sus 2 últimas: ${fmtN(prev.kg, 1)} y ${fmtN(prev2.kg, 1)} kg)`,
+          text: `${name}: bajó a ${fmtN(latest.kg, 2)} kg × ${latest.reps} (sus 2 últimas: ${fmtN(prev.kg, 2)} y ${fmtN(prev2.kg, 2)} kg)`,
         };
       } else if (sameWeight && latest.reps < Math.min(prev.reps, prev2.reps)) {
         miss = {
@@ -400,7 +400,7 @@ export function buildInsights(params: BuildInsightsParams): Insights {
           exId,
           name,
           date: latest.date,
-          text: `${name}: mismo peso (${fmtN(latest.kg, 1)} kg) pero ${latest.reps} reps frente a ${prev.reps} y ${prev2.reps}`,
+          text: `${name}: mismo peso (${fmtN(latest.kg, 2)} kg) pero ${latest.reps} reps frente a ${prev.reps} y ${prev2.reps}`,
         };
       }
     }
@@ -431,9 +431,8 @@ export function buildInsights(params: BuildInsightsParams): Insights {
       if (deviations.length >= maxDeviations) break;
       /* manda el snapshot de la sesión (lo que la plantilla pedía ESE día);
          la rutina de hoy entra solo como respaldo si el plan no lo trae */
-      const item =
-        session.plan?.find((candidate) => candidate.exId === entry.exId) ??
-        routine.items.find((candidate) => candidate.exId === entry.exId);
+      const plannedItem = session.plan?.find((candidate) => candidate.exId === entry.exId);
+      const item = plannedItem ?? routine.items.find((candidate) => candidate.exId === entry.exId);
       if (!item) continue;
       const done = entry.sets.filter((set) => set.done);
       if (!done.length) continue;
@@ -442,7 +441,7 @@ export function buildInsights(params: BuildInsightsParams): Insights {
       const targetKg =
         item.weight === null || item.weight === undefined
           ? null
-          : round(toKg(item.weight, unit), 2);
+          : round(toKg(item.weight, plannedItem ? session.unit : unit), 2);
       /* el rango del item manda; el del objetivo solo cuando el item no trae */
       const repMin = num(item.repMin, goalMin);
       const repMax = num(item.repMax, goalMax);
@@ -604,7 +603,7 @@ function buildSummary(input: SummaryInput): string[] {
     bullets.push(
       `Por debajo de la plantilla en ${below.length} ejercicio${below.length === 1 ? '' : 's'}: ${below
         .slice(0, 3)
-        .map((deviation) => `${deviation.name} ${fmtN(deviation.kg, 1)} kg × ${deviation.reps}`)
+        .map((deviation) => `${deviation.name} ${fmtN(deviation.kg, 2)} kg × ${deviation.reps}`)
         .join(', ')}.`,
     );
   }

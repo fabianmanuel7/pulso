@@ -115,7 +115,7 @@ function topOf(
   const top = done.reduce((a, b) =>
     e1rm(setKg(b, session.unit), b.reps) > e1rm(setKg(a, session.unit), a.reps) ? b : a,
   );
-  const kg = round(setKg(top, session.unit), 2);
+  const kg = setKg(top, session.unit);
   return { kg, reps: num(top.reps), best: round(e1rm(kg, top.reps), 2) };
 }
 
@@ -151,7 +151,7 @@ function buildTracks(sessions: readonly Session[]): Track[] {
 const weight = (kg: number, unit: Unit): string => fmtN(fromKg(kg, unit), 1);
 
 /** `60×6` / `57,5×8` en la unidad de salida. */
-const pair = (kg: number, reps: number, unit: Unit): string => `${weight(kg, unit)}×${reps}`;
+const pair = (kg: number, reps: number, unit: Unit): string => `${fmtN(fromKg(kg, unit), 2)}×${reps}`;
 
 /** Diferencia con signo visible: `+20` / `−2,5` (nunca el guion de `fmtN`). */
 const signed = (value: number, dec = 1): string =>
@@ -341,7 +341,7 @@ function rowsOf(sessions: readonly Session[], exId: string, query: HistoryQuery)
       iso,
       sets: entry.sets
         .filter((set) => set.done && num(set.reps))
-        .map((set) => ({ kg: round(setKg(set, session.unit), 2), reps: num(set.reps) })),
+        .map((set) => ({ kg: setKg(set, session.unit), reps: num(set.reps) })),
       top: { iso, kg: top.kg, reps: top.reps, best: top.best },
       notes: sharedWorkoutNote(entry),
     });

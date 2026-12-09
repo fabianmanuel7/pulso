@@ -42,7 +42,8 @@ const EXERCISE: ResponseSchema = {
     repMax: { type: 'INTEGER', description: 'Repeticiones máximas' },
     weight: {
       type: 'NUMBER',
-      description: 'Peso en la unidad del usuario (0 si es peso corporal)',
+      description:
+        'Peso en la unidad del usuario. Omítelo si se desconoce. Usa 0 para peso corporal.',
     },
     rest: { type: 'INTEGER', description: 'Descanso en segundos' },
     superset: {
@@ -58,7 +59,7 @@ const EXERCISE: ResponseSchema = {
     unilateral: { type: 'BOOLEAN', description: 'true si es a una mano o por lado' },
     desc: { type: 'STRING', description: 'Una frase corta del ejercicio nuevo' },
   },
-  required: ['name', 'sets', 'repMin', 'repMax', 'weight', 'rest'],
+  required: ['name', 'sets', 'repMin', 'repMax', 'rest'],
 };
 
 /** Salida de `suggest`: la misma forma que pide el prompt de `prompts.ts`. */

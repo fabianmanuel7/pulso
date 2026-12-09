@@ -343,6 +343,20 @@ describe('desviaciones', () => {
     expect(result.deviations[0].kg).toBeCloseTo(80, 1);
     expect(result.deviations[0].verdict).toBe('below');
   });
+
+  it('usa la unidad de la sesión para el objetivo guardado en su plan', () => {
+    const result = insights({
+      unit: 'lb',
+      sessions: [
+        {
+          ...press('2026-09-24', [serie(60, 10)], { routineId: 'rt1' }),
+          plan: [{ exId: 'ex-press', sets: 4, repMin: 8, repMax: 12, rest: 90, weight: 60 }],
+        },
+      ],
+      routines: [objetivo],
+    });
+    expect(result.deviations[0]).toMatchObject({ kg: 60, targetKg: 60, verdict: 'matched' });
+  });
 });
 
 /* ---------- estancados ---------- */

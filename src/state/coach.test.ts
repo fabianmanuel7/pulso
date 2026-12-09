@@ -199,30 +199,39 @@ describe('runCoachTask', () => {
     expect(gen.mock.calls[2]?.[0].prompt ?? '').not.toContain('generada en el dispositivo');
   });
 
-  it('P5: suggest/plan no bajan de 8192 tokens de salida, chat respeta el ajuste', async () => {
-    const gen = makeGen([
-      res('{"title":"x","focus":"","rationale":[],"exercises":[]}'),
-      res('{"rationale":"x","days":[]}'),
-      res('ok'),
-      res('{"title":"x","focus":"","rationale":[],"exercises":[]}'),
-    ]);
-    const conMax = (maxTokens: number): void => {
-      store.patchSettings({ ai: { ...store.settings.value.ai, apiKey: 'test-key', maxTokens } });
-    };
+  it.each([
+    ['low', 8192],
+    ['high', 16_384],
+    ['xhigh', 16_384],
+  ] as const)(
+    'suggest/plan con %s usan al menos %i tokens de salida',
+    async (thinkingLevel, minimum) => {
+      const gen = makeGen([
+        res('{"title":"x","focus":"","rationale":[],"exercises":[]}'),
+        res('{"rationale":"x","days":[]}'),
+        res('ok'),
+        res('{"title":"x","focus":"","rationale":[],"exercises":[]}'),
+      ]);
+      const conMax = (maxTokens: number): void => {
+        store.patchSettings({
+          ai: { ...store.settings.value.ai, apiKey: 'test-key', maxTokens, thinkingLevel },
+        });
+      };
 
-    conMax(2048);
-    await coach.runCoachTask('suggest', {}, { generateFn: gen });
-    expect(gen.mock.calls[0]?.[0].maxOutputTokens).toBe(8192);
-    await coach.runCoachTask('plan', {}, { generateFn: gen });
-    expect(gen.mock.calls[1]?.[0].maxOutputTokens).toBe(8192);
-    await coach.runCoachTask('chat', { userText: 'hola' }, { generateFn: gen });
-    expect(gen.mock.calls[2]?.[0].maxOutputTokens).toBe(2048);
+      conMax(2048);
+      await coach.runCoachTask('suggest', {}, { generateFn: gen });
+      expect(gen.mock.calls[0]?.[0].maxOutputTokens).toBe(minimum);
+      await coach.runCoachTask('plan', {}, { generateFn: gen });
+      expect(gen.mock.calls[1]?.[0].maxOutputTokens).toBe(minimum);
+      await coach.runCoachTask('chat', { userText: 'hola' }, { generateFn: gen });
+      expect(gen.mock.calls[2]?.[0].maxOutputTokens).toBe(2048);
 
-    /* un tope del usuario MÁS ALTO se respeta: el mínimo nunca lo recorta */
-    conMax(32768);
-    await coach.runCoachTask('suggest', {}, { generateFn: gen });
-    expect(gen.mock.calls[3]?.[0].maxOutputTokens).toBe(32768);
-  });
+      /* un tope del usuario MÁS ALTO se respeta: el mínimo nunca lo recorta */
+      conMax(32768);
+      await coach.runCoachTask('suggest', {}, { generateFn: gen });
+      expect(gen.mock.calls[3]?.[0].maxOutputTokens).toBe(32768);
+    },
+  );
 
   it('espera por intento: automática según el thinking, y `ai.timeoutSec` la pisa', async () => {
     const gen = makeGen([res('ok'), res('ok'), res('ok')]);
