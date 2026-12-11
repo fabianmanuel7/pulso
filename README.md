@@ -184,6 +184,17 @@ pantalla completa y funciona offline).
 
 ### Coach AI (Gemini)
 
+Con una clave configurada, Gemini diseña la sesión y la semana a partir del contexto. Pulso valida
+los ejercicios y las cargas antes de aplicar el resultado. Omite pesos sin referencia suficiente,
+saltos excesivos o cargas que no se pueden montar con los discos disponibles. Los objetivos por
+serie de una sesión confirmada se conservan para compararlos con lo que se hizo.
+
+- Antes de empezar puedes indicar cómo te sientes y cuánto tiempo tienes, revisar la propuesta,
+  editarla o pedir otra. Pulso puede reutilizar propuestas idénticas durante 15 minutos en memoria.
+- Al terminar puedes pedir un análisis. En el Coach también puedes revisar la semana o el mes.
+  Estas consultas se hacen a petición del usuario.
+- Los recuerdos propuestos por Gemini requieren confirmación para incorporarse a la memoria del perfil.
+
 - La vista prioriza la conversación: al empezar aparecen accesos a **Sugerir entreno** y **Planificar semana**; las demás acciones, memoria y conexión están en **Opciones** de la cabecera.
 - Chat con contexto real: perfil, objetivo, equipamiento, inventario de discos, ejercicios permitidos y
   prohibidos, historial reciente, días desde el último estímulo por grupo, récords y plan de la semana.
@@ -212,10 +223,7 @@ pantalla completa y funciona offline).
   por serie. Si conoce el modo y hay discos activos, calcula saltos montables; si no, conserva el incremento
   habitual. Tras dos fallos completos del mismo salto consolida la carga de origen y reintenta con RPE menor
   a iguales reps/carga o después de dos sesiones completas al tope en el origen. El feedback de falta de
-  tiempo no cuenta como fallo. Cuando hay una sesión activa, el coach ve esa base; también ve decisiones locales para las
-  rutinas próximas, su resultado registrado y el feedback adaptativo explícito. Las tendencias semanales se
-  describen con cifras y sin atribuir causas no registradas. Las preferencias guardadas se distinguen de los
-  patrones observados, que no se tratan como preferencias confirmadas.
+  tiempo no cuenta como fallo.
 
 ### Progreso (estadísticas)
 
@@ -324,14 +332,14 @@ plan semanal y análisis):
 7. **Volumen por semana (últimas 8)**: kg, sesiones, series y minutos por semana.
 8. **Plan semanal día a día** de la semana en curso con su estado (hecho/descanso/saltado) y los
    ejercicios ya realizados cada día.
-9. En el plan semanal y en la sesión de hoy, además se envía la propuesta local generada en el dispositivo
-   como base para que el modelo la corrija o mejore.
-10. **Decisiones adaptativas locales** para las rutinas relevantes: carga y reps por serie, explicación del
-    motor, y comparación entre la recomendación guardada y las series registradas. El feedback de dificultad
-    o falta de tiempo se incluye si el usuario lo indicó. También se incluyen preferencias de las secciones
-    editables de memoria, patrones aprendidos rotulados como observaciones, notas de rutina y solo feedback
-    personal compartido de forma explícita. Texto de memoria personalizado se conserva con procedencia sin
-    clasificar.
+9. **Evolución por ejercicio y variante** con resultados recientes, esfuerzo registrado, pausas y
+   comparación de los objetivos con lo realizado. Distingue la dificultad de la falta de tiempo.
+10. **Memoria confirmada** y observaciones de progreso identificadas por separado. En chat y análisis
+    Gemini puede consultar el historial mediante una herramienta de solo lectura con resultados limitados.
+
+En Ajustes → Coach puedes excluir el historial deportivo y la conversación previa, o la memoria
+guardada, por separado. El perfil, las plantillas, el material y lo que incluyas en la consulta
+actual siguen formando parte de la petición.
 
 Con eso el modelo sabe qué entrenaste —y qué no— tanto en tu semana en curso como a nivel global, y de ahí
 sale la recomendación de la próxima rutina. La petición sale solo hacia la API de Gemini con tu key; nada

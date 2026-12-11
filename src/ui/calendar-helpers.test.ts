@@ -254,8 +254,11 @@ describe('propuesta: local vs IA', () => {
     expect(planEngine('')).toBe('local');
   });
 
-  it('sin key la opción IA se oculta y deja el pie; con key se ofrece', () => {
-    expect(planControls(false)).toEqual({ ai: false, foot: 'sin API key: plan local' });
+  it('ofrece Gemini primero y explica el fallback local si no hay key', () => {
+    expect(planControls(false)).toEqual({
+      ai: true,
+      foot: 'Sin API key: Gemini no está disponible; se usará el plan local.',
+    });
     expect(planControls(true)).toEqual({ ai: true, foot: '' });
   });
 

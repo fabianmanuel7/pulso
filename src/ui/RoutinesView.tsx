@@ -122,6 +122,7 @@ function ProposalCard({
   library,
   discarded,
   onApply,
+  onRegenerate,
   onDiscard,
   onCreate,
   onDiscardExercise,
@@ -133,6 +134,7 @@ function ProposalCard({
   library: readonly Exercise[];
   discarded: readonly string[];
   onApply: () => void;
+  onRegenerate: () => void;
   onDiscard: () => void;
   onCreate: (proposal: AIExerciseProposal) => void;
   onDiscardExercise: (name: string) => void;
@@ -261,6 +263,10 @@ function ProposalCard({
         <button type="button" class="btn primary" onClick={onApply}>
           <Icon name="check" />
           Aplicar
+        </button>
+        <button type="button" class="btn" onClick={onRegenerate}>
+          <Icon name="refresh" />
+          Regenerar
         </button>
         <button type="button" class="btn ghost" onClick={onDiscard}>
           Descartar
@@ -942,6 +948,7 @@ export function RoutinesView({ profileId }: { profileId: string }) {
      ejercicio nuevo (para que pase a verde sin volver a pedir la propuesta). */
   const [proposalRaw, setProposalRaw] = useState<unknown>(null);
   const [proposalDiscarded, setProposalDiscarded] = useState<string[]>([]);
+  const [proposalAdjustments, setProposalAdjustments] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   /* generación local (sin API key): modal de plantillas + propuesta sin guardar */
   const [genOpen, setGenOpen] = useState(false);
@@ -974,18 +981,20 @@ export function RoutinesView({ profileId }: { profileId: string }) {
   }
 
   /** Pide una rutina al coach o, sin API key, al planificador del dispositivo. */
-  async function suggest(): Promise<void> {
+  async function suggest(regenerate = false): Promise<void> {
     if (wait.running) return;
     const signal = wait.start();
     setProposal(null);
     setProposalLocal(false);
     setProposalRaw(null);
     setProposalDiscarded([]);
+    setProposalAdjustments([]);
     try {
       /* transcript del chat como `contents`: la propuesta se apoya en lo que el
          usuario pidió y pegó antes (P1), igual que en Hoy y en el coach */
       const outcome = await runCoachTask('suggest', {
         history: promptHistory(),
+        reuse: !regenerate,
         signal,
         onSlow: wait.markSlow,
       });
@@ -994,6 +1003,7 @@ export function RoutinesView({ profileId }: { profileId: string }) {
          el crudo para poder reevaluar los nombres al crear ejercicios nuevos. */
       const raw = outcome.payload ?? parseJSON<unknown>(outcome.text);
       setProposalRaw(raw);
+      setProposalAdjustments(outcome.adjustments ?? []);
       const parsed = toSuggestion(raw, library);
       if (!parsed) {
         setNotice({
@@ -1012,8 +1022,8 @@ export function RoutinesView({ profileId }: { profileId: string }) {
           ? {
               kind: 'warn',
               text: outcome.fallback
-                ? `No pude usar la IA (${outcome.fallback.message}). Propuesta generada en tu dispositivo.`
-                : 'Propuesta generada en tu dispositivo; aquí no hace falta una API key.',
+                ? `Gemini no está disponible (${outcome.fallback.message}). Propuesta generada en tu dispositivo.`
+                : 'Sin API key de Gemini: propuesta generada en tu dispositivo.',
             }
           : null,
       );
@@ -1331,6 +1341,9 @@ export function RoutinesView({ profileId }: { profileId: string }) {
 
       {proposal ? (
         <div class="mt-s">
+          {proposalAdjustments.length ? (
+            <div class="rt-notice warn mb-s" role="status">{proposalAdjustments.join(' ')}</div>
+          ) : null}
           <ProposalCard
             proposal={proposal}
             proposalRaw={proposalRaw}
@@ -1339,6 +1352,7 @@ export function RoutinesView({ profileId }: { profileId: string }) {
             library={library}
             discarded={proposalDiscarded}
             onApply={applyProposal}
+            onRegenerate={() => void suggest(true)}
             onDiscard={() => {
               setProposal(null);
               setProposalLocal(false);
@@ -1423,20 +1437,6 @@ export function RoutinesView({ profileId }: { profileId: string }) {
             <button
               type="button"
               class="card tight rt-create-option"
-              onClick={() => {
-                setCreateOpen(false);
-                setGenOpen(true);
-              }}
-            >
-              <span class="rt-create-icon"><Icon name="wand" /></span>
-              <span>
-                <b>Usar plantilla</b>
-                <span class="tiny muted">Genera una rutina local según tu objetivo y material.</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="card tight rt-create-option"
               disabled={wait.running}
               onClick={() => {
                 setCreateOpen(false);
@@ -1445,8 +1445,22 @@ export function RoutinesView({ profileId }: { profileId: string }) {
             >
               <span class="rt-create-icon"><Icon name="sparkles" /></span>
               <span>
-                <b>Pedir al coach</b>
-                <span class="tiny muted">Usa tu historial; con API key consulta al coach y sin ella genera en tu dispositivo.</span>
+                <b>Generar con Gemini</b>
+                <span class="tiny muted">Usa tu historial; si Gemini no está disponible, te dejará una propuesta local.</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="card tight rt-create-option"
+              onClick={() => {
+                setCreateOpen(false);
+                setGenOpen(true);
+              }}
+            >
+              <span class="rt-create-icon"><Icon name="wand" /></span>
+              <span>
+                <b>Usar plantilla local</b>
+                <span class="tiny muted">Genera una rutina en este dispositivo según tu objetivo y material.</span>
               </span>
             </button>
             <HelpBtn id="rutinas.autoVsIa" title="Opciones para crear una rutina" />

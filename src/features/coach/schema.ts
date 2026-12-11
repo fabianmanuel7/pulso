@@ -16,11 +16,6 @@
  * así que aquí no se arriesga nada: lo que quede fuera del schema simplemente
  * no se pide.
  *
- * `minItems`/`maxItems` se verificaron contra la API real el 04-oct-2026: la
- * API los cumple como regla dura (pedido "un solo ejercicio" con `minItems:4`
- * → devuelve 4), así que el «entre 4 y 7» del prompt no depende de que el
- * modelo obedezca: flash-lite con thinking low llegó a devolver 3.
- *
  * Los `required` son el contrato mínimo que leen los consumidores
  * (`toSuggestion`, `normalizePlan`, `applyWeek`): todo lo demás lo rellenan
  * ellos con su propio valor por defecto. Campos opcionales como `isNew`,
@@ -40,6 +35,8 @@ const EXERCISE: ResponseSchema = {
     sets: { type: 'INTEGER', description: 'Series del ejercicio' },
     repMin: { type: 'INTEGER', description: 'Repeticiones mínimas' },
     repMax: { type: 'INTEGER', description: 'Repeticiones máximas' },
+    basis: { type: 'STRING', description: 'Explicación breve del peso y el objetivo de repeticiones.' },
+    targetReps: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'Un objetivo por serie dentro del rango indicado.' },
     weight: {
       type: 'NUMBER',
       description:
@@ -72,8 +69,8 @@ export const SUGGEST_RESPONSE_SCHEMA: ResponseSchema = {
     exercises: {
       type: 'ARRAY',
       items: EXERCISE,
-      description: 'Entre 4 y 7 ejercicios',
-      minItems: 4,
+      description: 'De 1 a 7 ejercicios según material y tiempo',
+      minItems: 1,
       maxItems: 7,
     },
   },

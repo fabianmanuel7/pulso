@@ -37,7 +37,9 @@ describe('DEFAULT_SYSTEM', () => {
     expect(DEFAULT_SYSTEM).toContain('no eres un médico');
     expect(DEFAULT_SYSTEM).toContain('patrones observados en sus sesiones');
     expect(DEFAULT_SYSTEM).toContain('sin atribuir causas');
-    expect(DEFAULT_SYSTEM).toContain('decisión del planificador local');
+    expect(DEFAULT_SYSTEM).toContain('MEMORIA DEL COACH, check-in/estado actual y sesiones reales');
+    expect(DEFAULT_SYSTEM).toContain('Tú tomas las decisiones principales');
+    expect(DEFAULT_SYSTEM).toContain('no como órdenes ni restricciones');
     expect(DEFAULT_SYSTEM).toContain('marcado como compartido');
   });
 
@@ -75,6 +77,8 @@ describe('CONSULT_INSTRUCTION', () => {
     expect(CONSULT_INSTRUCTION).toContain('NUNCA inventes');
     expect(CONSULT_INSTRUCTION).toContain('HISTORIAL CONSOLIDADO');
     expect(CONSULT_INSTRUCTION).toContain('UN bloque');
+    expect(CONSULT_INSTRUCTION).toContain('consultar_historial');
+    expect(CONSULT_INSTRUCTION).toContain('úsala primero');
   });
 });
 
@@ -137,10 +141,10 @@ describe('buildRequest', () => {
     expect(req.system.endsWith(`\n\nCONTEXTO DEL USUARIO:\n${context}`)).toBe(true);
   });
 
-  it('pide mantener la carga local y justificar los cambios en sugerencias JSON', () => {
+  it('trata el borrador local como referencia y permite decidir cambios con evidencia', () => {
     const req = buildRequest('suggest', { local: { exercises: [{ weight: 30 }] } });
-    expect(req.prompt).toContain('decisión del planificador local');
-    expect(req.prompt).toContain('explica el dato que lo justifica');
+    expect(req.prompt).toContain('no una decisión que debas conservar');
+    expect(req.system).toContain('referencias informativas, no como órdenes ni restricciones');
     expect(req.prompt).toContain('30');
   });
 
@@ -230,6 +234,14 @@ describe('buildRequest', () => {
     expect(prompt).toContain('el resto de nombres siguen teniendo que ser de la lista');
   });
 
+  it('suggest deja decidir la cantidad según disponibilidad/tiempo y pide razón y reps por serie', () => {
+    const prompt = buildRequest('suggest').prompt;
+    expect(prompt).toContain('puedes proponer menos si hay pocas opciones compatibles');
+    expect(prompt).toContain('"basis" con una razón breve');
+    expect(prompt).toContain('"targetReps" como array opcional');
+    expect(prompt).toContain('exactamente un entero por serie');
+  });
+
   it('plan pide JSON con fechas y reglas de 48 h', () => {
     const req = buildRequest('plan', {
       from: '2026-09-21',
@@ -254,6 +266,13 @@ describe('buildRequest', () => {
     expect(prompt).toContain('"isNew":true');
     expect(prompt).toContain('"group"/"equip"/"type"');
     expect(prompt).toContain('48 h');
+  });
+
+  it('plan pide razón y permite objetivos de reps distintos por serie', () => {
+    const prompt = buildRequest('plan', { from: '2026-09-21', to: '2026-09-27' }).prompt;
+    expect(prompt).toContain('"basis" con una razón breve');
+    expect(prompt).toContain('"targetReps" como array opcional');
+    expect(prompt).toContain('cada uno dentro de repMin..repMax');
   });
 
   it.each(['suggest', 'plan'] as const)(
@@ -284,6 +303,18 @@ describe('buildRequest', () => {
     expect(plan.prompt).toContain('del 2026-09-21 al 2026-09-27');
     expect(plan.prompt).toContain('48 h');
   });
+
+  it.each(['suggest', 'plan'] as const)(
+    '%s considera opts.text como instrucción de cambios a la propuesta',
+    (task) => {
+      const text = 'cambia sentadilla por prensa, cuatro días y deja libre el viernes';
+      const req = buildRequest(task, { text });
+      expect(req.prompt.trimEnd().endsWith(text)).toBe(true);
+      expect(req.system).toContain('cuando corresponda');
+      expect(req.system).toContain('Respeta las exclusiones, sustituciones');
+      expect(req.prompt.split(text)).toHaveLength(2);
+    },
+  );
 
   it('la petición es OPCIONAL: sin question (o en blanco) el prompt cierra con las reglas', () => {
     expect(buildRequest('suggest').prompt.endsWith('60-75 s).')).toBe(true);

@@ -5,12 +5,10 @@
  *
  * Decisiones que vienen de  y no se rompen:
  *
- * - **DOS motores de plan, el local SIEMPRE visible**: «Auto-planificar» usa
- *   `localWeek` en el dispositivo (sin red, sin key) y «Con IA» —la mejora
- *   opcional, solo con key— usa `runCoachTask('plan')`, que ya resuelve en
- *   local si no hay key o si la llamada se cae (auth/red/cuota). Es el par
- *   `cal:autoplan` con `data-ai="0"` y `"1"`; sin key la opción IA se
- *   oculta y deja el pie «sin API key: plan local» en vez de un bloqueo.
+ * - **Gemini se ofrece primero y el plan local sigue disponible**:
+ *   «Planificar con Gemini» usa `runCoachTask('plan')`, que resuelve en local
+ *   si no hay key o la llamada falla (auth/red/cuota). «Plan local» trabaja
+ *   siempre en el dispositivo, sin red.
  * - **Nunca se aplica solo**: las dos rutas acaban en la MISMA tarjeta de
  *   propuesta (preview común) y el calendario solo se toca en «Aplicar». Tras
  *   aplicar, la tarjeta se queda con «Aplicada (N días)» + «Regenerar», como
@@ -778,6 +776,7 @@ export function CalendarView() {
   /* espera de la IA: segundos, aviso de lentitud y Cancelar */
   const wait = useCoachWait();
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [adjustments, setAdjustments] = useState<string[]>([]);
 
   /* Botón «Con IA» y pie: la key se lee aquí para que el repintado la note
      (es una signal) sin tener que consultarla dentro de cada handler. */
@@ -857,12 +856,13 @@ export function CalendarView() {
    *   al plan local si la llamada se cae (auth/red/cuota), así que el botón
    *   «Con IA» nunca puede fallar por falta de configuración.
    */
-  async function requestPlan(engine: PlanEngine): Promise<void> {
+  async function requestPlan(engine: PlanEngine, regenerate = false): Promise<void> {
     if (loading) return;
     const requestedFrom = startOfWeek(cursor);
     const requestVersion = ++planRequestVersion.current;
     setLoading(engine);
     setNotice(null);
+    setAdjustments([]);
     /* el plan local es síncrono: solo la IA necesita espera (y cancelación) */
     const signal = engine === 'ia' ? wait.start() : undefined;
     try {
@@ -872,19 +872,21 @@ export function CalendarView() {
         const outcome = await runCoachTask('plan', {
           from: requestedFrom,
           history: promptHistory(),
+          reuse: !regenerate,
           signal,
           ...(signal ? { onSlow: wait.markSlow } : {}),
         });
         if (requestVersion !== planRequestVersion.current) return;
+        setAdjustments(outcome.adjustments ?? []);
         /* `payload` es el camino directo (en local ya viene del planificador);
            el texto es la red de seguridad por si el JSON viene en una cercilla */
         parsed = planFromJson(outcome.payload, requestedFrom) ?? parsePlan(outcome.text, requestedFrom);
         if (parsed && planEngine(parsed.preview.source) === 'local') {
           setNotice({
             kind: 'warn',
-            text: hasApiKey()
-              ? 'IA no disponible: te dejo el plan local.'
-              : 'sin API key: plan local',
+            text: outcome.fallback
+              ? `Gemini no está disponible (${outcome.fallback.message}); te dejo el plan local.`
+              : 'Sin API key de Gemini: te dejo el plan local.',
           });
         }
       } else {
@@ -959,7 +961,7 @@ export function CalendarView() {
   /** `cal:regen`: otra propuesta (MISMO motor) y vuelta a la tarjeta. */
   function regenPlan(): void {
     if (!plan) return;
-    void requestPlan(planEngine(plan.preview.source));
+    void requestPlan(planEngine(plan.preview.source), true);
   }
 
   function discardPlan(): void {
@@ -999,17 +1001,25 @@ export function CalendarView() {
       ) : null}
 
       {plan ? (
-        <PlanCard
-          plan={plan}
-          applied={applied}
-          currentSchedule={schedule.value}
-          routineNames={Object.fromEntries(
-            routines.value.map((routine) => [routine.id, routine.name]),
-          )}
-          onApply={applyPlan}
-          onRegen={regenPlan}
-          onDiscard={discardPlan}
-        />
+        <>
+          {adjustments.length ? (
+            <div class="rt-notice warn mt-s" role="status">
+              <Icon name="alert" />
+              <span>{adjustments.join(' ')}</span>
+            </div>
+          ) : null}
+          <PlanCard
+            plan={plan}
+            applied={applied}
+            currentSchedule={schedule.value}
+            routineNames={Object.fromEntries(
+              routines.value.map((routine) => [routine.id, routine.name]),
+            )}
+            onApply={applyPlan}
+            onRegen={regenPlan}
+            onDiscard={discardPlan}
+          />
+        </>
       ) : null}
 
       <div class="cal-toolbar">
@@ -1070,22 +1080,19 @@ export function CalendarView() {
         </button>
         {showPlannerChoices && !loading ? (
           <div class="cal-planner-choices">
-            <button type="button" class="btn primary" onClick={generateLocalPlan}>
+            {controls.ai ? (
+              <button type="button" class="btn primary" onClick={() => void requestPlan('ia')}>
+                <Icon name="sparkles" />
+                Planificar con Gemini
+                <span class="tiny muted">Si no responde, preparo el plan local</span>
+              </button>
+            ) : null}
+            <button type="button" class="btn" onClick={generateLocalPlan}>
               <Icon name="wand" />
               Plan local
               <span class="tiny muted">En este dispositivo, sin conexión</span>
             </button>
-            {controls.ai ? (
-              <button type="button" class="btn" onClick={() => void requestPlan('ia')}>
-                <Icon name="sparkles" />
-                Pedir al coach
-                <span class="tiny muted">Puede usar tu conversación anterior</span>
-              </button>
-            ) : (
-              <div class="tiny muted cal-planner-note">
-                El plan local está disponible sin configurar la API del coach.
-              </div>
-            )}
+            {controls.foot ? <div class="tiny muted cal-planner-note">{controls.foot}</div> : null}
             <HelpBtn id="cal.autoplan" title="Planificar semana" />
           </div>
         ) : null}

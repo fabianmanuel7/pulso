@@ -174,29 +174,59 @@ describe('runCoachTask', () => {
     expect(arg?.system).not.toContain('CONSULTA');
   });
 
-  it('suggest y plan meten la propuesta local como BORRADOR; chat no', async () => {
-    const gen = makeGen([
-      res('{"title":"x","focus":"","rationale":[],"exercises":[]}'),
-      res('{"rationale":"x","days":[]}'),
-      res('ok'),
-    ]);
+  it('Gemini decide sin un borrador del planificador local', async () => {
+    const gen = makeGen([res('{"exercises":[]}'),res('{"days":[]}')]);
+    await coach.runCoachTask('suggest', {}, {generateFn:gen});
+    await coach.runCoachTask('plan', {}, {generateFn:gen});
+    for (const [request] of gen.mock.calls) {
+      expect(request.prompt).not.toContain('generada en el dispositivo');
+      expect(request.system).not.toContain('DECISIONES LOCALES');
+      expect(request.json).toBe(true);
+    }
+  });
 
-    await coach.runCoachTask('suggest', {}, { generateFn: gen });
-    await coach.runCoachTask('plan', {}, { generateFn: gen });
-    await coach.runCoachTask('chat', { userText: 'hola' }, { generateFn: gen });
+  it('reutiliza solo propuestas solicitadas con el mismo contexto y permite regenerar', async () => {
+    const gen=makeGen([res('{"title":"A","exercises":[{"name":"Plancha"}]}')]);
+    const opts={reuse:true,userText:'Quiero 20 minutos'};
+    await coach.runCoachTask('suggest',opts,{generateFn:gen});
+    const cached=await coach.runCoachTask('suggest',opts,{generateFn:gen});
+    expect(cached.cached).toBe(true);
+    expect(gen).toHaveBeenCalledTimes(1);
+    await coach.runCoachTask('suggest',{...opts,reuse:false},{generateFn:gen});
+    store.setSettingsPath('daysPerWeek', 2);
+    await coach.runCoachTask('suggest',opts,{generateFn:gen});
+    expect(gen).toHaveBeenCalledTimes(3);
+  });
 
-    const sug = gen.mock.calls[0]?.[0].prompt ?? '';
-    expect(sug).toContain('Propuesta generada en el dispositivo');
-    /* la base no es un adorno: el prompt dice explícitamente qué hacer con ella */
-    expect(sug).toContain('decisión del planificador local');
-    expect(sug).toContain('evidencia concreta');
+  it('omite historial, chat previo, memoria y consultas si se desactivan', async () => {
+    seedSessions([SESION]);
+    store.setSettingsPath('ai.memory','PREFERENCIA PRIVADA');
+    store.setSettingsPath('ai.shareMemory',false);
+    store.setSettingsPath('ai.shareTrainingHistory',false);
+    const gen=makeGen([res('Respuesta')]);
+    await coach.runCoachTask('chat',{userText:'Hola',history:[{role:'user',text:'OTRO MENSAJE'}]},{generateFn:gen});
+    const arg=gen.mock.calls[0][0];
+    expect(arg.historyTool).toBeFalsy();
+    expect(JSON.stringify(arg)).not.toMatch(/PREFERENCIA PRIVADA|OTRO MENSAJE|Empuje A/);
+  });
 
-    const plan = gen.mock.calls[1]?.[0].prompt ?? '';
-    expect(plan).toContain('Base generada en el dispositivo');
-    /* el plan local trae los 7 días, no una lista vacía */
-    expect(plan).toContain('"days"');
+  it('responde a consultar_historial con las series sin guardar el turno técnico', async () => {
+    seedSessions([SESION]);
+    const toolParts=[{functionCall:{name:'consultar_historial',id:'q1',args:{ejercicio:NOMBRE}}}];
+    const gen=makeGen([res('',{toolParts}),res('Mejoraste')]);
+    const result=await coach.runCoachTask('chat',{userText:'¿Cómo voy?'},{generateFn:gen});
+    expect(result.consulted).toEqual([NOMBRE]);
+    expect(result.text).toBe('Mejoraste');
+    const exchange=gen.mock.calls[1][0].historyExchange!;
+    expect(exchange.modelParts).toEqual(toolParts);
+    expect(exchange.answers[0].functionResponse.id).toBe('q1');
+    expect(exchange.answers[0].functionResponse.response.result).toContain('80');
+  });
 
-    expect(gen.mock.calls[2]?.[0].prompt ?? '').not.toContain('generada en el dispositivo');
+  it('cancela el resultado si cambian los permisos durante la petición', async () => {
+    const pending = coach.runCoachTask('chat',{userText:'hola'},{generateFn:makeGen([res('respuesta')])});
+    store.setSettingsPath('ai.shareTrainingHistory',false);
+    await expect(pending).rejects.toMatchObject({name:'AbortError'});
   });
 
   it.each([
@@ -508,7 +538,7 @@ describe('runCoachTask', () => {
     ).toContain(pregunta);
   });
 
-  it('bloque ```memoria``` → se persiste en settings.ai.memory y sale del texto', async () => {
+  it('bloque ```memoria``` → requiere confirmación y sale del texto', async () => {
     const gen = makeGen([
       res('Te lo digo claro.\n\n```memoria\n- Prefiere entrenar por la mañana\n```'),
     ]);
@@ -517,11 +547,11 @@ describe('runCoachTask', () => {
 
     expect(out.text).toBe('Te lo digo claro.');
     expect(out.text).not.toContain('```memoria');
-    expect(out.memoryAdded).toHaveLength(1);
-    expect(out.memoryAdded[0]).toContain('Prefiere entrenar por la mañana');
+    expect(out.memoryAdded).toEqual([]);
+    expect(out.memoryProposed?.[0]).toContain('Prefiere entrenar por la mañana');
 
-    expect(store.settings.value.ai.memory).toContain('Prefiere entrenar por la mañana');
-    expect(store.readState().settings.ai.memory).toContain('Prefiere entrenar por la mañana');
+    expect(store.settings.value.ai.memory ?? '').not.toContain('Prefiere entrenar por la mañana');
+    expect(store.readState().settings.ai.memory ?? '').not.toContain('Prefiere entrenar por la mañana');
     expect(out.consulted).toEqual([]);
   });
 
@@ -628,11 +658,9 @@ describe('runCoachTask', () => {
 
     expect(gen).toHaveBeenCalledTimes(1);
     expect((out.payload as { title: string }).title).toBe('Propuesta IA');
-    expect(out.text).toBe(
-      '{"title":"Propuesta IA","focus":"Pecho","rationale":["por cierto"],' +
-        '"exercises":[{"name":"Press de Piso con Mancuernas","sets":4,"repMin":6,"repMax":8,' +
-        '"weight":80,"rest":180,"notes":""}]}',
-    );
+    expect(out.adjustments?.[0]).toContain('sin historial');
+    expect(JSON.parse(out.text)).toEqual(out.payload);
+    expect(out.text).not.toContain('"weight":80');
   });
 
   it('con apiKey pero fallo de auth/red/cuota en suggest → plan local, sin lanzar', async () => {
@@ -685,7 +713,7 @@ describe('runCoachTask', () => {
   });
 
   it('P2: una respuesta de la IA queda marcada como `model`, sin `fallback`', async () => {    const gen = makeGen([
-      res('{"title":"Propuesta IA","focus":"","rationale":["ok"],"exercises":[]}', {
+      res('{"title":"Propuesta IA","focus":"","rationale":["ok"],"exercises":[{"name":"Plancha"}]}', {
         usage: { prompt: 100, candidates: 50, total: 150 },
       }),
     ]);
@@ -1100,6 +1128,37 @@ describe('applySuggestionAsRoutine', () => {
 });
 
 describe('applyWeek', () => {
+  it('convierte una sola vez la carga de Gemini si cambio de libras a kg antes de entrenar', async () => {
+    const { todayPlan } = await import('@/ui/hoy-helpers');
+    store.patchSettings({ units: 'lb' });
+    coach.applyWeek({ source: 'ia', days: [
+      { date: INICIO_SEMANA, type: 'entreno', exercises: [
+        { name: NOMBRE, sets: 2, repMin: 6, repMax: 8, weight: 50, targetReps: [8, 7] },
+      ] },
+    ] }, INICIO_SEMANA);
+    store.patchSettings({ units: 'kg' });
+    const plan = todayPlan(store.schedule.value[INICIO_SEMANA], store.routines.value, [], INICIO_SEMANA);
+    const entry = sessionState.startFromPlan(plan.items, { name: 'Gemini' }).entries[0];
+    expect(entry?.sets[0]?.weight).toBeCloseTo(22.68, 2);
+    expect(entry?.adaptation?.recommended.sets[0]?.weight).toBe(entry?.sets[0]?.weight);
+  });
+
+
+  it('mantiene los objetivos de Gemini desde el calendario hasta la sesión sin inventar pesos', async () => {
+    const { todayPlan } = await import('@/ui/hoy-helpers');
+    const targetReps = [10, 9, 8];
+    const exercise = { name: NOMBRE, sets: 3, repMin: 8, repMax: 12, targetReps, basis: 'Consolidar' };
+    coach.applyWeek({ source: 'ia', days: [
+      { date: INICIO_SEMANA, type: 'entreno', exercises: [exercise] },
+    ] }, INICIO_SEMANA);
+    const plan = todayPlan(store.schedule.value[INICIO_SEMANA], store.routines.value, [], INICIO_SEMANA);
+    const started = sessionState.startFromPlan(plan.items, { name: 'Gemini' });
+    const entry = started.entries[0];
+    expect(entry?.sets.map(set => set.target)).toEqual(targetReps);
+    expect(entry?.sets.map(set => set.weight)).toEqual(['', '', '']);
+    expect(entry?.basis).toContain('Consolidar');
+  });
+
   /* El plan se aplica comparando contra HOY: los días pasados se descartan. Los
      fixtures usan una semana FUTURA fija y se le pasa a `applyWeek` el lunes de
      esa semana como `todayIso`, así el test no depende del reloj. */
@@ -1543,7 +1602,7 @@ describe('bloque ```rutina``` del chat', () => {
     expect(out.routinePayload).toMatchObject({ action: 'create', title: 'Mi rutina' });
     expect(out.text).toBe('Listo.');
     expect(out.text).not.toContain('```rutina');
-    expect(out.memoryAdded).toEqual(['- dato nuevo']);
+    expect(out.memoryProposed).toEqual(['- dato nuevo']);
   });
 
   it('sin bloque rutina el texto queda idéntico a como estaba', async () => {

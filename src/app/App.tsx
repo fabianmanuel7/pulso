@@ -204,7 +204,7 @@ export function sessionDockMode(
 function CurrentView({ tab }: { tab: Tab }) {
   switch (tab.key) {
     case 'hoy':
-      return <HoyView />;
+      return <HoyView key={activeProfileId.value} />;
     case 'ajustes':
       return <SettingsView sub={route.value.sub} />;
     case 'progreso':
@@ -214,9 +214,9 @@ function CurrentView({ tab }: { tab: Tab }) {
     case 'rutinas':
       return <RoutinesView key={activeProfileId.value} profileId={activeProfileId.value} />;
     case 'calendario':
-      return <CalendarView key={route.value.sub ?? 'calendar'} />;
+      return <CalendarView key={activeProfileId.value + '/' + (route.value.sub ?? 'calendar')} />;
     case 'coach':
-      return <CoachView />;
+      return <CoachView key={activeProfileId.value} />;
     default:
       /* todas las pestañas de `TABS` tienen su vista */
       return null;

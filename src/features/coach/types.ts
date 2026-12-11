@@ -169,6 +169,7 @@ export interface BuildInsightsParams {
 }
 
 export interface ContextOptions {
+  includeLocalDecisions?: boolean;
   /** ISO local de hoy; si falta se usa el reloj del sistema */
   todayIso?: string;
   /** cuántas sesiones entran en HISTORIAL (por defecto 10) */
@@ -228,6 +229,8 @@ export interface BuildRequestOpts {
    * rellena mandan su `ask` + lo que había escrito por aquí
    */
   question?: string;
+  /** alias del texto del turno actual; cuando ambos existen, tiene prioridad */
+  text?: string;
   /** unidad del usuario, para los prompts de JSON */
   unit?: Unit;
   /** objetivo, para los prompts de JSON */

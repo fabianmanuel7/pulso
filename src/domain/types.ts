@@ -118,6 +118,8 @@ export interface ExerciseOpts {
 }
 
 export interface AiSettings {
+  shareTrainingHistory?: boolean;
+  shareMemory?: boolean;
   apiKey: string;
   model: string;
   thinkingLevel: string;

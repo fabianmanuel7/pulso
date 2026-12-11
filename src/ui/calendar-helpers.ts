@@ -421,21 +421,18 @@ export function planEngine(source: string): PlanEngine {
 
 /** Qué ofrece la barra de planificación del Calendario. */
 export interface PlanControls {
-  /** mostrar el botón «Con IA» (la mejora opcional); el local va SIEMPRE */
+  /** mostrar Gemini primero; el plan local sigue disponible como alternativa */
   ai: boolean;
   /** pie discreto bajo los botones; `''` cuando no hace falta */
   foot: string;
 }
 
 /**
- * antes tenía dos botones (`cal:autoplan` con `data-ai="0"` y `"1"`); aquí el
- * local no se puede esconder nunca porque es el único que funciona sin
- * configurar nada. Sin key la opción IA se oculta y deja un pie discreto: no se
- * bloquea NADA, solo se explica por qué no hay dos botones.
+ * Gemini queda visible incluso sin key para explicar el fallback en el mismo
+ * flujo; el plan local sigue disponible como alternativa explícita.
  */
 export function planControls(hasKey: boolean): PlanControls {
-  const ai = hasKey;
-  return { ai, foot: ai ? '' : 'sin API key: plan local' };
+  return { ai: true, foot: hasKey ? '' : 'Sin API key: Gemini no está disponible; se usará el plan local.' };
 }
 
 /** Cómo se etiqueta una propuesta en su tarjeta (texto y badge). */

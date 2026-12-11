@@ -30,7 +30,7 @@ import { fmtDur, fmtMmss, fmtN, fmtVol, fmtW } from '@/domain/format';
 import { maxLoadable } from '@/domain/plates';
 import { clamp, int } from '@/domain/num';
 import { fromKg, unitLabel } from '@/domain/units';
-import type { Session } from '@/domain/types';
+import type { RoutineItem, Session } from '@/domain/types';
 import {
   active,
   rest,
@@ -41,6 +41,7 @@ import {
   startRestTimer,
   skipVisibleRest,
 } from '@/state/session';
+import { activeProfileId } from '@/state/profiles';
 import {
   equipment,
   exercises,
@@ -52,6 +53,7 @@ import {
 } from '@/state/store';
 import { DAY_STATE_LABEL, restoreDayPlanPatch, restDayPatch } from './calendar-helpers';
 import { ExercisePickerModal } from './ExercisePickerModal';
+import { SessionCheckIn } from './SessionCheckIn';
 import { HelpBtn } from './HelpModal';
 import { greeting, lastSessions, planRows, todayPlan, weekCells } from './hoy-helpers';
 import type { TodayPlan } from './hoy-helpers';
@@ -652,6 +654,16 @@ export function HoyView() {
         onFree={() => setPickOpen(true)}
         onPickRoutine={() => setRoutinePick(!routinePick)}
       />
+      {plan.items.length ? (
+        <SessionCheckIn
+          key={activeProfileId.value}
+          title={plan.title || 'Entrenamiento'}
+          items={plan.items}
+          onAccept={(items: RoutineItem[]) =>
+            startFromPlan(items, { name: plan.title || 'Entrenamiento', dayIso: now })
+          }
+        />
+      ) : null}
 
       <WeekStrip cells={cells} />
       {latest ? (

@@ -18,12 +18,18 @@
 import { useState } from 'preact/hooks';
 
 import { fmtDur, fmtN, fmtVol } from '@/domain/format';
-import { label as dateLabel, addDays, startOfWeek } from '@/domain/dates';
+import { label as dateLabel, addDays, nowTs, startOfWeek } from '@/domain/dates';
 import { fromKg, unitLabel } from '@/domain/units';
 import { resolveExercise } from '@/domain/data';
 import type { Session } from '@/domain/types';
-import { exercises, settings, sessions } from '@/state/store';
+import { exercises, patchSettings, settings, sessions } from '@/state/store';
 import { setSavedAdaptiveFeedback } from '@/state/session';
+import { activeProfileId } from '@/state/profiles';
+import { addChat, promptHistory } from '@/state/chat';
+import { hasApiKey, runCoachTask } from '@/state/coach';
+import { applyMemoryEntries } from '@/features/coach/memory';
+import { go } from '@/app/router';
+import { toast } from '@/ui/toast';
 
 import { Icon } from './Icon';
 import { Kpi } from './kit';
@@ -69,10 +75,14 @@ export function SessionDoneSheet({
   onRepeat,
 }: SessionDoneSheetProps) {
   const { session, records } = summary;
+  const [ownerProfileId] = useState(() => activeProfileId.value);
   const delta = deltaText(summary);
   const weekComplete = weekIsComplete(session.date);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [feedbacks, setFeedbacks] = useState<Record<number, 'time' | 'difficulty' | null>>({});
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisSaved, setAnalysisSaved] = useState(false);
+  const [memoryProposal, setMemoryProposal] = useState<{ profileId: string; entries: string[] } | null>(null);
   const incomplete = session.entries
     .map((entry, index) => ({ entry, index }))
     .filter(
@@ -81,6 +91,52 @@ export function SessionDoneSheet({
         entry.sets.length > 0 &&
         entry.sets.length < entry.adaptation.recommended.sets.length,
     );
+
+  async function analyzeFinishedSession(): Promise<void> {
+    if (analyzing) return;
+    if (settings.value.ai.shareTrainingHistory === false) {
+      onClose();
+      go('ajustes', 'coach');
+      return;
+    }
+    if (activeProfileId.value !== ownerProfileId) {
+      toast('Cambió el perfil. Vuelve a abrir esta sesión desde su perfil para analizarla.', { kind: 'warn' });
+      return;
+    }
+    if (!hasApiKey()) {
+      onClose();
+      go('ajustes', 'coach');
+      return;
+    }
+    const profileId = ownerProfileId;
+    const userText = `Analiza la sesión que acabo de terminar, «${session.name}» del ${dateLabel(session.date, 'long')}. Revisa los ejercicios, series, duración, esfuerzo y comparación disponibles. Resume lo que muestran los datos y dame una recomendación concreta para la próxima sesión. No inventes causas ni datos.`;
+    const timestamp = nowTs();
+    const history = promptHistory();
+    setAnalyzing(true);
+    addChat({ role: 'user', text: userText, ts: timestamp });
+    try {
+      const out = await runCoachTask('analyze', { userText, history });
+      if (activeProfileId.value !== profileId) return;
+      addChat({
+        role: 'model',
+        task: 'analyze',
+        origin: out.origin,
+        text: out.text || '(respuesta vacía)',
+        ts: nowTs(),
+        notes: `${out.origin === 'model' ? `Coach IA · ${settings.value.ai.model}` : 'Sin IA'} · ${(out.ms / 1000).toFixed(1)} s${out.usage ? ` · ${out.usage.total} tokens` : ''}`,
+        ...(out.thoughts ? { thoughts: out.thoughts } : {}),
+        ...(out.consulted.length ? { consulted: out.consulted } : {}),
+      });
+      setAnalysisSaved(true);
+      if (out.memoryProposed?.length) setMemoryProposal({ profileId, entries: out.memoryProposed });
+    } catch (error) {
+      if (activeProfileId.value === profileId) {
+        addChat({ role: 'sys', text: error instanceof Error ? error.message : 'No pude completar el análisis.', ts: nowTs() });
+      }
+    } finally {
+      setAnalyzing(false);
+    }
+  }
 
   return (
     <Modal
@@ -286,6 +342,17 @@ export function SessionDoneSheet({
       ) : null}
 
       <div class="row wrap mt-s" aria-label="Otras acciones">
+        {settings.value.ai.shareTrainingHistory === false ? (
+          <button type="button" class="btn sm primary" onClick={() => { onClose(); go('ajustes', 'coach'); }}>
+            Revisar permisos de Gemini
+          </button>
+        ) : (
+          <button type="button" class="btn sm primary" disabled={analyzing} onClick={() => void analyzeFinishedSession()}>
+            <Icon name="sparkles" />
+            {analyzing ? 'Analizando…' : hasApiKey() ? 'Analizar con Gemini' : 'Configurar Gemini'}
+          </button>
+        )}
+        {analysisSaved ? <button type="button" class="btn sm ghost" onClick={() => { onClose(); go('coach'); }}>Ver conversación</button> : null}
         <button
           type="button"
           class="btn sm ghost"
@@ -309,6 +376,29 @@ export function SessionDoneSheet({
           </button>
         ) : null}
       </div>
+      {settings.value.ai.shareTrainingHistory === false ? (
+        <div class="tiny muted mt-s">El análisis requiere permiso para compartir el historial deportivo. No se enviará ningún dato de esta sesión mientras el permiso esté desactivado.</div>
+      ) : null}
+      {memoryProposal ? (
+        <div class="card tight mt" role="group" aria-label="Confirmar memoria propuesta">
+          <strong class="tiny">¿Guardar recuerdos propuestos?</strong>
+          <div class="tiny muted mt-s">El análisis propuso estos datos para la memoria del perfil actual:</div>
+          <div class="mt-s">{memoryProposal.entries.map((entry, i) => <div class="tiny" key={`${i}-${entry}`}>{entry}</div>)}</div>
+          <div class="row wrap mt-s" style="gap:8px">
+            <button type="button" class="btn sm primary" onClick={() => {
+              if (activeProfileId.value !== memoryProposal.profileId) {
+                setMemoryProposal(null);
+                return;
+              }
+              const memory = applyMemoryEntries(settings.value.ai.memory ?? '', memoryProposal.entries.join('\n')).memory;
+              patchSettings({ ai: { ...settings.value.ai, memory } });
+              setMemoryProposal(null);
+            }}>Guardar en este perfil</button>
+            <button type="button" class="btn sm ghost" onClick={() => setMemoryProposal(null)}>Ahora no</button>
+            <button type="button" class="btn sm ghost" onClick={() => { onClose(); go('coach'); }}>Ver conversación</button>
+          </div>
+        </div>
+      ) : null}
     </Modal>
   );
 }

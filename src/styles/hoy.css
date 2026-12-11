@@ -116,6 +116,26 @@
   white-space: nowrap;
 }
 
+.hy-checkin-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  font-weight: 650;
+}
+
+.hy-checkin-toggle > span:first-child { display: flex; align-items: center; gap: 7px; }
+.hy-checkin .grid { gap: 8px; }
+.hy-checkin .input.num { width: 76px; }
+.hy-checkin-why > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; }
+
 /* ---------- temporizador libre ---------- */
 
 .hy-hint {

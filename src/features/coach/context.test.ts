@@ -234,7 +234,7 @@ describe('secciones del contexto', () => {
 
     expect(text).toContain('próxima serie 1: 24,04 kg anotados');
     expect(text).toContain('Press de banca: 24,04 kg×8');
-    expect(text).toContain('recomendación local inicial: 24,04 kg×8');
+    expect(text).toContain('recomendación inicial: 24,04 kg×8');
     expect(text).toContain('últ3: 24,04×8');
   });
 
@@ -677,7 +677,7 @@ describe('detalle extra que ve el coach', () => {
     expect(text).toContain('hipótesis que no equivalen a preferencias confirmadas');
     expect(text).toContain('## Patrones aprendidos\n- A menudo deja una serie sin marcar');
     expect(text).toContain('Texto personalizado que se conserva');
-    expect(text).toContain('recomendación local inicial: 75 kg×8, 75 kg×8 · 1/1 series registradas coinciden · dificultad reportada');
+    expect(text).toContain('recomendación inicial: 75 kg×8, 75 kg×8 · 1/1 series registradas coinciden · dificultad reportada');
   });
 });
 
