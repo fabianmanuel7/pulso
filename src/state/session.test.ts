@@ -43,6 +43,7 @@ const store = await import('./store');
 
 /** Un ejercicio real de la biblioteca semilla (el orden puede cambiar). */
 const firstId = (): string => store.exercises.value[0]?.id ?? '';
+const secondId = (): string => store.exercises.value.find((exercise) => exercise.id !== firstId())?.id ?? '';
 
 beforeEach(() => {
   mem.clear();
@@ -123,6 +124,27 @@ describe('startFromPlan', () => {
   it('el día por defecto es hoy ', () => {
     const creada = session.startFromPlan([{ exId: firstId() }]);
     expect(creada.dayIso).toBe(today());
+  });
+});
+
+describe('replaceExerciseAt', () => {
+  it('sustituye en el mismo lugar y crea series con la prescripción nueva', () => {
+    const created = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    const oldEntry = created.entries[0];
+    expect(session.replaceExerciseAt(0, secondId())).toBe(true);
+    expect(session.active.value?.entries[0]?.exId).toBe(secondId());
+    expect(session.active.value?.entries[0]?.sets).toHaveLength(oldEntry?.sets.length);
+    expect(session.active.value?.entries[0]?.sets.some((set) => set.done)).toBe(false);
+  });
+
+  it('rechaza el mismo ejercicio o uno que ya está en la sesión sin modificar datos', () => {
+    const created = session.startFromPlan([{ exId: firstId(), sets: 2 }, { exId: secondId(), sets: 3 }]);
+    session.editSet(0, 0, 'reps', 11);
+    const before = structuredClone(session.active.value);
+    expect(session.replaceExerciseAt(0, firstId())).toBe(false);
+    expect(session.replaceExerciseAt(0, secondId())).toBe(false);
+    expect(session.active.value).toEqual(before);
+    expect(created.entries[0]?.exId).toBe(firstId());
   });
 });
 

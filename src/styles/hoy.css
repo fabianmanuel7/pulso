@@ -10,11 +10,10 @@
 
 /* ---------- saludo ---------- */
 
-/* Saludo y fecha en UNA línea (el `V.sub` ): el hueco lo pone el
-   `gap` de `.v2-main`, aquí solo hay que alinearlos. */
+/* Fecha bajo el saludo para dejar espacio a nombres largos. */
 .hy-greet {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
@@ -30,11 +29,11 @@
 
 .hy-plan-title {
   overflow-wrap: anywhere;
-  line-height: 1.12;
+  line-height: 1.16; text-wrap: balance; margin: 6px 0 9px; font-size: clamp(21px, 5.8vw, 28px);
 }
 
 .hy-plan-menu { position: relative; }
-.hy-plan-menu > summary { list-style: none; min-width: 42px; text-align: center; }
+.hy-plan-menu > summary { list-style: none; min-width: 44px; text-align: center; }
 .hy-plan-menu > summary::-webkit-details-marker { display: none; }
 .hy-plan-menu > button { position: absolute; z-index: 3; right: 0; top: calc(100% + 5px); white-space: nowrap; }
 
@@ -173,3 +172,24 @@
 .hy-session-main .li-sub {
   display: block;
 }
+
+.hy-greet .h2 { font-size: 20px; overflow-wrap: anywhere; }
+.hy-hero.card { padding-top: 10px; padding-bottom: 6px; }
+.hy-hero .row .btn.primary.grow { min-width: 0; min-height: 48px; padding: 6px 8px; white-space: normal; }
+.hy-plan-details > summary { line-height: 44px; text-align: center; font-size: 13px; color: var(--text-2); }
+.hy-plan-details[open] { padding-bottom: 12px; }
+.hy-plan-details .grow { overflow-wrap: anywhere; }
+.hy-week .week-strip { gap: 4px; }
+.hy-week .day-cell { min-height: 78px; padding: 8px 0; align-items: center; justify-content: space-between; }
+.hy-week .day-cell .ddow { font-size: 10px; }
+.hy-status { color: var(--muted); font-size: 14px; line-height: 16px; }
+.planned .hy-status { color: var(--accent-text); font-size: 10px; }
+.st-done .hy-status { color: var(--ok-text); }
+.hy-goal { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.hy-goal progress { flex: 1; min-width: 0; height: 5px; border: none; border-radius: 8px; overflow: hidden; background: var(--surface-3); accent-color: var(--accent); }
+.hy-goal progress::-webkit-progress-bar { background: var(--surface-3); }
+.hy-goal progress::-webkit-progress-value { background: var(--accent); border-radius: 8px; }
+.hy-tools-summary { min-height: 44px; }
+.hy-coach { display: flex; gap: 10px; padding: 12px 12px 0; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 13px; }
+.hy-coach .ico { color: var(--warn-text); }
+.hy-coach .btn { padding-inline: 0; color: var(--accent-text); }

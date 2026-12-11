@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   goal: 'hipertrofia',
   daysPerWeek: 4,
   theme: 'amoled',
-  accent: '#c8ff2e',
+  accent: '#c1ff36',
   units: 'kg',
   restDefault: 90,
   autoRest: true,

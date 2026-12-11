@@ -28,6 +28,7 @@ import { orderPickerItems, visiblePickerItems } from './picker-helpers';
 
 export interface ExercisePickerModalProps {
   title?: string;
+  single?: boolean;
   /** `exId` que no se pueden elegir (los que ya están en la sesión). */
   exclude?: readonly string[];
   /** Si se pasa, SOLO se pueden elegir estos (antes `onlyDone`: los ya entrenados). */
@@ -38,6 +39,7 @@ export interface ExercisePickerModalProps {
 
 export function ExercisePickerModal({
   title = 'Añadir ejercicios',
+  single = false,
   exclude = [],
   onlyIds,
   onClose,
@@ -75,7 +77,7 @@ export function ExercisePickerModal({
 
   const toggle = (id: string): void =>
     setSelected((current) =>
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
+      current.includes(id) ? current.filter((x) => x !== id) : single ? [id] : [...current, id],
     );
 
   return (
@@ -93,7 +95,7 @@ export function ExercisePickerModal({
             disabled={!selected.length}
             onClick={() => onPick([...selected])}
           >
-            {selected.length ? `Añadir ${fmtN(selected.length, 0)}` : 'Añadir'}
+            {single ? 'Continuar' : selected.length ? `Añadir ${fmtN(selected.length, 0)}` : 'Añadir'}
           </button>
         </>
       }

@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { equipPreset } from '@/domain/data';
+import { today } from '@/domain/dates';
 
 const mem = new Map<string, string>();
 
@@ -99,5 +100,49 @@ describe('onboarding', () => {
     onboarding.markOnboarded();
     onboarding.markOnboarded();
     expect(store.meta.value).toMatchObject({ onboarded: true, lastPlanAt: '2026-09-20' });
+  });
+
+  it('prepara en Hoy una rutina de peso corporal sin cargar la rutina con mancuernas', () => {
+    onboarding.applyOnboarding({
+      name: 'Nuria',
+      goal: 'fuerza',
+      days: 3,
+      units: 'kg',
+      equip: 'ninguno',
+    });
+
+    const todayRoutine = store.routines.value.find(
+      (routine) => routine.id === store.schedule.value[today()]?.routineId,
+    );
+    expect(todayRoutine?.items.map((item) => item.exId)).toEqual(['plancha', 'flexiones-diamante']);
+    expect(todayRoutine?.items.every((item) => item.weight == null)).toBe(true);
+  });
+
+  it('conserva la planificación de Hoy si ya contenía datos del usuario', () => {
+    store.setDay(today(), { title: 'Mi plan', plan: [{ exId: 'plancha' }], status: 'planned' });
+    onboarding.applyOnboarding({
+      name: 'Nuria',
+      goal: 'fuerza',
+      days: 3,
+      units: 'kg',
+      equip: 'ninguno',
+    });
+
+    expect(store.schedule.value[today()]).toMatchObject({ title: 'Mi plan' });
+    expect(store.schedule.value[today()]?.routineId).toBeUndefined();
+  });
+
+  it('respeta un descanso ya planificado para hoy', () => {
+    store.setDay(today(), { title: 'Descanso', type: 'descanso', status: 'rest' });
+    onboarding.applyOnboarding({
+      name: 'Nuria',
+      goal: 'fuerza',
+      days: 3,
+      units: 'kg',
+      equip: 'ninguno',
+    });
+
+    expect(store.schedule.value[today()]).toMatchObject({ title: 'Descanso', status: 'rest' });
+    expect(store.schedule.value[today()]?.routineId).toBeUndefined();
   });
 });

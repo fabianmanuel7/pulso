@@ -93,7 +93,22 @@ html:has(.fw) {
   border-radius: 14px;
   padding: 7px 8px;
   background: var(--fw-surface);
+  position: relative;
+  overflow: hidden;
 }
+.fw-rest-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--surface-4);
+}
+.fw-rest-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width .35s ease;
+}
+.fw-rest.is-complete .fw-rest-progress i { background: var(--ok); }
 .fw-rest-icon {
   display: grid;
   place-items: center;
@@ -222,7 +237,53 @@ html:has(.fw) {
   background: var(--accent-soft);
   border-radius: 10px;
   font-weight: 720;
+  animation: fw-set-arrive .24s ease-out;
 }
+@keyframes fw-set-arrive {
+  from { transform: translateY(3px); opacity: .76; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.fw-set-context {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 5px 0 8px;
+}
+.fw-set-context > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 7px 6px;
+  border: 1px solid var(--fw-line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.fw-set-context span {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.fw-set-context strong {
+  font-size: 11px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.fw-history {
+  margin: -3px 0 8px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+.fw-coach {
+  margin: 0 0 7px;
+  padding: 7px 8px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 4px 8px 8px 4px;
+  background: var(--accent-soft);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.fw-coach .ico { width: 14px; height: 14px; vertical-align: -2px; margin-inline-end: 5px; }
 .fw-set-row .input {
   width: 100%;
   min-width: 0;
@@ -348,6 +409,14 @@ html:has(.fw) {
     display: block;
     margin-inline-start: 0;
   }
+  .fw-set-context { gap: 3px; }
+  .fw-set-context > div { padding-inline: 4px; }
+  .fw-set-context strong { font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-set-row.selected { animation: none; }
+  .fw-rest-progress i { transition: none; }
 }
 
 .fw-rep-shortcuts,

@@ -1,35 +1,24 @@
-/**
- * Onboarding de primera vez (el `onboarding()` de ).
- *
- * Modal **no descartable**: ni ESC, ni clic fuera, ni la X cierran — las dos
- * salidas son los botones del pie («Configurar después» y «Empezar»), y las dos
- * marcan `meta.onboarded` vía `applyOnboarding`, así que el modal no vuelve a
- * aparecer en recargas sucesivas.
- *
- * Los campos viven en `useState` (no en signals): son locales a este modal y no
- * deben repintar nada fuera de él. La lógica de guardado está en
- * `state/onboarding.ts`, probada sin DOM.
- */
+import { go } from '@/app/router';
 import { useState } from 'preact/hooks';
 
-import { GOALS, equipPresetList } from '@/domain/data';
-import { applyOnboarding, type OnboardingValues } from '@/state/onboarding';
+import { GOALS, equipPreset, equipPresetList } from '@/domain/data';
+import { exercises } from '@/state/store';
+import {
+  applyOnboarding,
+  canScheduleFirstRoutine,
+  type OnboardingValues,
+} from '@/state/onboarding';
+import { firstRoutineForOnboarding } from '@/domain/onboarding-helpers';
 import { Modal } from '@/ui/Modal';
 import { SegToggle, TextRow } from '@/ui/kit';
 import { toast } from '@/ui/toast';
 
 import '../styles/onboarding.css';
 
-/**
- * Material: los presets que ofrece `domain/data.ts` (los 4  más «Mi
- * kit»), con su etiqueta larga. Ajustes y Onboarding comparten la MISMA lista,
- * así que añadir un preset sigue costando un solo sitio.
- */
 const EQUIP_OPTIONS = equipPresetList().map((preset) => ({
   key: preset.key,
   label: preset.fullLabel,
 }));
-
 const DAYS = ['2', '3', '4', '5', '6'];
 
 export function Onboarding() {
@@ -37,20 +26,16 @@ export function Onboarding() {
   const [goal, setGoal] = useState('hipertrofia');
   const [days, setDays] = useState('4');
   const [units, setUnits] = useState('kg');
-  const [equip, setEquip] = useState<string>('basico');
+  const [equip, setEquip] = useState('basico');
+  const [step, setStep] = useState(0);
+  const scheduleToday = canScheduleFirstRoutine();
+  const preview = firstRoutineForOnboarding(exercises.value, equipPreset(equip), goal);
 
-  /* Los dos caminos marcan `onboarded`; con datos se guardan los ajustes y el
-     material, y se avisa (antes decía «desde Plan», aquí la pestaña es
-     Calendario). El nombre se usa solo para el saludo y el primer nombre es el
-     que ya usaba el toast. */
   const finish = (values: OnboardingValues | null): void => {
     applyOnboarding(values);
     if (!values) return;
-    const first = values.name.trim().split(/\s+/)[0] ?? '';
-    toast(`¡Listo${first ? `, ${first}` : ''}! Genera tu primera semana en Calendario`, {
-      kind: 'ok',
-      ms: 5000,
-    });
+    go(scheduleToday ? 'hoy' : 'rutinas');
+    if (!scheduleToday) toast('Rutina guardada. Conservamos tu plan de hoy.', { kind: 'ok' });
   };
 
   return (
@@ -60,85 +45,126 @@ export function Onboarding() {
       onClose={() => finish(null)}
       foot={
         <>
-          <button type="button" class="btn ghost" onClick={() => finish(null)}>
-            Configurar después
-          </button>
           <button
             type="button"
-            class="btn primary"
-            onClick={() => finish({ name, goal, days: Number(days), units, equip })}
+            class="btn ghost"
+            onClick={() => (step > 0 ? setStep(step - 1) : finish(null))}
           >
-            Empezar
+            {step > 0 ? 'Atrás' : 'Configurar después'}
           </button>
+          {step < 2 ? (
+            <button type="button" class="btn primary" onClick={() => setStep(step + 1)}>
+              Siguiente
+            </button>
+          ) : (
+            <button
+              type="button"
+              class="btn primary"
+              disabled={!preview.items.length}
+              onClick={() => finish({ name, goal, days: Number(days), units, equip })}
+            >
+              {scheduleToday ? 'Ver en Hoy' : 'Ver en Rutinas'}
+            </button>
+          )}
         </>
       }
     >
       <div class="tiny muted mb-s">Tu entrenamiento, sin ruido</div>
-      <p class="sub">Tres datos y empezamos. Podrás cambiarlo todo desde Ajustes.</p>
-      <div class="col mt" style="gap:11px">
-        <TextRow label="¿Cómo te llamas?" value={name} placeholder="Tu nombre" onChange={setName} />
-        <label class="field">
-          <span class="label">Objetivo principal</span>
-          <select class="select" value={goal} onChange={(e) => setGoal(e.currentTarget.value)}>
-            {GOALS.map((g) => (
-              <option key={g.key} value={g.key}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div class="grid c2">
+      <p class="sub">Paso {step + 1} de 3 · Podrás cambiarlo todo desde Ajustes.</p>
+      {step === 0 ? (
+        <div class="col mt" style="gap: 11px">
+          <TextRow
+            label="¿Cómo te llamas?"
+            value={name}
+            placeholder="Tu nombre"
+            onChange={setName}
+          />
           <label class="field">
-            <span class="label">Días/semana</span>
-            <select class="select" value={days} onChange={(e) => setDays(e.currentTarget.value)}>
-              {DAYS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
+            <span class="label">Objetivo principal</span>
+            <select class="select" value={goal} onChange={(e) => setGoal(e.currentTarget.value)}>
+              {GOALS.map((g) => (
+                <option key={g.key} value={g.key}>
+                  {g.label}
                 </option>
               ))}
             </select>
           </label>
+        </div>
+      ) : null}
+      {step === 1 ? (
+        <div class="col mt" style="gap: 11px">
+          <div class="grid c2">
+            <label class="field">
+              <span class="label">Días/semana</span>
+              <select class="select" value={days} onChange={(e) => setDays(e.currentTarget.value)}>
+                {DAYS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div class="field">
+              <span class="label">Unidades</span>
+              <SegToggle
+                label="Unidades"
+                value={units}
+                options={[
+                  { value: 'kg', label: 'kg' },
+                  { value: 'lb', label: 'lb' },
+                ]}
+                onChange={setUnits}
+              />
+            </div>
+          </div>
           <div class="field">
-            <span class="label">Unidades</span>
-            <SegToggle
-              label="Unidades"
-              value={units}
-              options={[
-                { value: 'kg', label: 'kg' },
-                { value: 'lb', label: 'lb' },
-              ]}
-              onChange={setUnits}
-            />
+            <span class="label">¿Con qué material cuentas?</span>
+            <div class="ob-pills">
+              {EQUIP_OPTIONS.map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  class={`toggle-pill${equip === option.key ? ' on' : ''}`}
+                  aria-pressed={equip === option.key}
+                  onClick={() => setEquip(option.key)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-        <div class="field">
-          <span class="label">¿Con qué material cuentas?</span>
-          <div class="ob-pills">
-            {EQUIP_OPTIONS.map((o) => (
-              <button
-                key={o.key}
-                type="button"
-                class={`toggle-pill${equip === o.key ? ' on' : ''}`}
-                aria-pressed={equip === o.key}
-                onClick={() => setEquip(o.key)}
-              >
-                {o.label}
-              </button>
-            ))}
+      ) : null}
+      {step === 2 ? (
+        <div class="card tight mt">
+          <div class="label">Tu primera rutina · {preview.name}</div>
+          <div class="tiny muted mt-s">
+            Compatible con {EQUIP_OPTIONS.find((option) => option.key === equip)?.label ?? equip} ·
+            {scheduleToday
+              ? 'lista para iniciar desde Hoy.'
+              : 'se guardará en Rutinas sin cambiar tu día.'}
+          </div>
+          <ul class="ob-preview">
+            {preview.items.map((item) => {
+              const exercise = exercises.value.find((candidate) => candidate.id === item.exId);
+              return (
+                <li key={item.exId}>
+                  {exercise?.name ?? item.exId} · {item.sets} series × {item.repMin}–{item.repMax}{' '}
+                  {exercise?.tags?.includes('isometrico') ? 's' : 'reps'}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {step < 2 ? (
+        <div class="card tight mt">
+          <div class="tiny muted">
+            Todo se guarda en tu dispositivo. El coach AI es opcional: puedes activarlo después con
+            tu propia API key de Gemini. Encuentra la guía de la app en Ajustes → Ayuda.
           </div>
         </div>
-      </div>
-      <div class="card tight mt">
-        <div class="tiny muted">
-          Todo se guarda en tu dispositivo. El coach AI es opcional: puedes activarlo después con tu
-          propia API key de Gemini.
-        </div>
-        {/* spec `help-ux.md` §3.4.3: una sola línea, sin reestructurar el modal */}
-        <div class="tiny muted mt-s">
-          Pulsa el ⓘ de la barra superior para abrir la guía de la app; también está en Ajustes →
-          Ayuda.
-        </div>
-      </div>
+      ) : null}
     </Modal>
   );
 }

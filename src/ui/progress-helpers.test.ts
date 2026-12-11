@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 
 import { e1rm } from '@/domain/analytics';
 import { groupKeysInUse } from '@/domain/data';
-import type { Exercise, Session, SessionEntry, SetLog, Unit } from '@/domain/types';
+import type { ActiveSession, Exercise, Session, SessionEntry, SetLog, Unit } from '@/domain/types';
 
 import {
   historyExerciseIds,
@@ -27,6 +27,7 @@ import {
   exerciseProgressSummary,
   lastStimulusRows,
   latestRecords,
+  muscleWeekMap,
   newPrs,
   prRows,
   prsBefore,
@@ -478,5 +479,41 @@ describe('referencia histórica comparable', () => {
     expect(compareExerciseSessions([latest, weighted, plain], 'press', true)).toMatchObject({
       repsDelta: null, comparable: { previous: { id: plain.id }, repsDelta: [3] },
     });
+  });
+});
+
+describe('muscleWeekMap', () => {
+  it('suma solo series reales de la semana e incluye las marcadas de la sesión activa', () => {
+    const library = [ejercicio('press', 'pecho', 'Press'), ejercicio('row', 'espalda', 'Remo')];
+    const old = sesion('2026-09-14', [entrada('press', [serie(20, 8)])]);
+    const logged = sesion('2026-09-22', [entrada('press', [serie(20, 8), serie(20, 5, false)])]);
+    const active = {
+      dayIso: '2026-09-23',
+      entries: [
+        { exId: 'press', name: 'Press', sets: [{ done: true, reps: 7, weight: 20, ts: null, rpe: null }, { done: false, reps: 6, weight: 20, ts: null, rpe: null }] },
+        { exId: 'row', name: 'Remo', sets: [{ done: true, reps: 10, weight: 10, ts: null, rpe: null }] },
+      ],
+    } as ActiveSession;
+    expect(muscleWeekMap([old, logged], library, '2026-09-21', '2026-09-27', active)).toMatchObject([
+      { key: 'pecho', sets: 2, reps: 15, exercises: [{ id: 'press', name: 'Press', sets: 2 }] },
+      { key: 'espalda', sets: 1, reps: 10 },
+    ]);
+  });
+
+  it('incluye sesiones demo cuando se pasan al mapa y excluye semanas ajenas', () => {
+    const library = [ejercicio('press', 'pecho')];
+    const demo = sesion('2026-09-22', [entrada('press', [serie(20, 8)])], { demo: true });
+    const other = sesion('2026-09-14', [entrada('press', [serie(20, 8)])]);
+    expect(muscleWeekMap([demo, other], library, '2026-09-21', '2026-09-27')).toMatchObject([
+      { key: 'pecho', sets: 1, reps: 8 },
+    ]);
+    expect(muscleWeekMap([], library, '2026-09-21', '2026-09-27')).toEqual([]);
+  });
+
+  it('cuenta series guardadas antiguas que no tenían la marca done', () => {
+    const legacySet = { weight: 20, reps: 8 } as SetLog;
+    const logged = sesion('2026-09-22', [entrada('press', [legacySet])]);
+    expect(muscleWeekMap([logged], [ejercicio('press', 'pecho')], '2026-09-21', '2026-09-27'))
+      .toMatchObject([{ key: 'pecho', sets: 1, reps: 8 }]);
   });
 });

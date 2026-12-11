@@ -55,7 +55,7 @@ describe('applyTheme', () => {
     applyTheme(undefined, undefined);
 
     expect(setAttribute).toHaveBeenCalledWith('data-theme', 'amoled');
-    expect(setProperty).toHaveBeenCalledWith('--accent', '#c8ff2e');
+    expect(setProperty).toHaveBeenCalledWith('--accent', '#c1ff36');
   });
 
   it('sin document no lanza', () => {

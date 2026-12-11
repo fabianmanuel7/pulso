@@ -10,7 +10,18 @@
  * quedaba `false` para siempre.
  */
 import { equipPreset } from '@/domain/data';
-import { applyEquipment, setMeta, setSettingsPath } from '@/state/store';
+import {
+  addRoutine,
+  applyEquipment,
+  exercises,
+  schedule,
+  sessions,
+  setDay,
+  setMeta,
+  setSettingsPath,
+} from '@/state/store';
+import { today } from '@/domain/dates';
+import { firstRoutineForOnboarding } from '@/domain/onboarding-helpers';
 
 /** Lo que el usuario elige en el modal (los mismos campos que antes). */
 export interface OnboardingValues {
@@ -27,14 +38,17 @@ export function markOnboarded(): void {
   setMeta({ onboarded: true });
 }
 
-/**
- * Aplica lo elegido y cierra el onboarding.
- *
- * `values === null` = «Configurar después»: solo se marca como visto (antes
- * hacía exactamente lo mismo, `app.js:253-254`). Con datos se escriben las 4
- * claves de ajustes (una a una, con la misma ruta que usa Ajustes) y el preset
- * de material entero de una sola escritura.
- */
+/** Conserva los planes del usuario y permite sustituir el ejemplo de bienvenida. */
+export function canScheduleFirstRoutine(): boolean {
+  const iso = today();
+  const day = schedule.value[iso];
+  if (sessions.value.some((session) => session.date === iso)) return false;
+  if (!day) return true;
+  if (day.status && day.status !== 'planned') return false;
+  if (day.type === 'descanso' || (Array.isArray(day.plan) && day.plan.length)) return false;
+  return day.routineId === 'rt-personal-kroc' || (!day.routineId && !day.title);
+}
+
 export function applyOnboarding(values: OnboardingValues | null): void {
   markOnboarded();
   if (!values) return;
@@ -42,5 +56,25 @@ export function applyOnboarding(values: OnboardingValues | null): void {
   setSettingsPath('goal', values.goal);
   setSettingsPath('daysPerWeek', values.days);
   setSettingsPath('units', values.units);
-  applyEquipment(equipPreset(values.equip));
+  const selectedEquipment = equipPreset(values.equip);
+  applyEquipment(selectedEquipment);
+
+  const draft = firstRoutineForOnboarding(exercises.value, selectedEquipment, values.goal);
+  if (!draft.items.length) return;
+  const routine = addRoutine({
+    name: draft.name,
+    focus: draft.focus,
+    source: draft.source,
+    notes: draft.notes,
+    items: draft.items.map((item) => ({ ...item })),
+  });
+  if (canScheduleFirstRoutine()) {
+    setDay(today(), {
+      routineId: routine.id,
+      title: routine.name,
+      type: 'entreno',
+      status: 'planned',
+      source: 'manual',
+    });
+  }
 }

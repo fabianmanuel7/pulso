@@ -35,14 +35,16 @@
  * - Los componentes leen los signals (`schedule`, `sessions`, `routines`) ellos
  *   mismos: así el repintado es fino y no hay que pasarles el estado entero.
  */
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { go } from '@/app/router';
+import { fromKg, unitLabel } from '@/domain/units';
+import { go, route } from '@/app/router';
 import { durationOf, sessionDate, setsOf, volumeOf } from '@/domain/analytics';
 import { resolveExercise } from '@/domain/data';
 import {
   addDays,
   addMonths,
+  iso as localIso,
   dow,
   dowIdx,
   label as dateLabel,
@@ -249,7 +251,7 @@ function SessionRow({ session, onOpen }: { session: Session; onOpen: () => void 
       <Icon name="check-circle" />
       <span class="grow ellipsis">{session.name || 'Sesión registrada'}</span>
       <span class="num tiny">
-        {fmtVol(volumeOf(session))} kg · {fmtDur(durationOf(session))}
+        {fmtVol(fromKg(volumeOf(session), settings.value.units))} {unitLabel(settings.value.units)} · {fmtDur(durationOf(session))}
       </span>
     </button>
   );
@@ -340,14 +342,14 @@ function WeekView({
     <>
       <div class="cal-kpis">
         <Kpi
-          label="Volumen semanal"
-          value={fmtVol(volume)}
-          unit="kg"
+          label="Volumen"
+          value={fmtVol(fromKg(volume, settings.value.units))}
+          unit={unitLabel(settings.value.units)}
           delta={`${weekSessions.length} sesiones`}
           help="cal.kpis"
         />
         <Kpi
-          label="Planificados"
+          label="Con plan"
           value={fmtN(counts.planned, 0)}
           delta={`${counts.done} completados`}
         />
@@ -372,7 +374,7 @@ function WeekView({
         <div class="empty cal-empty">
           <Icon name="calendar" />
           <div>Semana sin plan</div>
-          <div class="tiny">Asigna rutinas a los días desde su detalle</div>
+          <div class="tiny">Toca un día para asignarle una rutina o usa «Planificar semana».</div>
         </div>
       ) : null}
 
@@ -755,9 +757,20 @@ function PlanCard({
 
 export function CalendarView() {
   const planRequestVersion = useRef(0);
-  const [cursor, setCursor] = useState(today());
+  const requested = route.value.sub;
+  const initialDay = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && localIso(requested) === requested ? requested : null;
+  const [cursor, setCursor] = useState(initialDay ?? today());
+  useEffect(() => {
+    if (!initialDay) return;
+    const frame = requestAnimationFrame(() => {
+      const detail = document.getElementById(`cal-detail-${initialDay}`);
+      detail?.focus({ preventScroll: true });
+      detail?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialDay]);
   const [mode, setMode] = useState<ViewMode>('week');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialDay);
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [applied, setApplied] = useState<number | null>(null);
   const [loading, setLoading] = useState<PlanEngine | null>(null);

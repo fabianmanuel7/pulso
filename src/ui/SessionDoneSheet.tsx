@@ -18,10 +18,11 @@
 import { useState } from 'preact/hooks';
 
 import { fmtDur, fmtN, fmtVol } from '@/domain/format';
-import { label as dateLabel } from '@/domain/dates';
+import { label as dateLabel, addDays, startOfWeek } from '@/domain/dates';
+import { fromKg, unitLabel } from '@/domain/units';
 import { resolveExercise } from '@/domain/data';
 import type { Session } from '@/domain/types';
-import { exercises } from '@/state/store';
+import { exercises, settings, sessions } from '@/state/store';
 import { setSavedAdaptiveFeedback } from '@/state/session';
 
 import { Icon } from './Icon';
@@ -36,7 +37,17 @@ function deltaText(summary: SessionDoneSummary): string | null {
   if (summary.delta === null || summary.previousDate === null) return null;
   const sign = summary.delta > 0 ? '+' : summary.delta < 0 ? '−' : '';
   const abs = Math.abs(summary.delta);
-  return `${sign}${fmtVol(abs)} kg vs. el ${dateLabel(summary.previousDate, 'short')}`;
+  return `${sign}${fmtVol(fromKg(abs, settings.value.units))} ${unitLabel(settings.value.units)} vs. el ${dateLabel(summary.previousDate, 'short')}`;
+}
+
+function weekIsComplete(throughDate: string): boolean {
+  const from = startOfWeek(throughDate);
+  const dates = new Set(
+    sessions.value
+      .map((saved) => String(saved.date ?? ''))
+      .filter((iso) => iso >= from && iso <= addDays(from, 6)),
+  );
+  return dates.size >= Math.max(1, settings.value.daysPerWeek);
 }
 
 export interface SessionDoneSheetProps {
@@ -59,6 +70,7 @@ export function SessionDoneSheet({
 }: SessionDoneSheetProps) {
   const { session, records } = summary;
   const delta = deltaText(summary);
+  const weekComplete = weekIsComplete(session.date);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [feedbacks, setFeedbacks] = useState<Record<number, 'time' | 'difficulty' | null>>({});
   const incomplete = session.entries
@@ -94,7 +106,11 @@ export function SessionDoneSheet({
       }
     >
       <div class="grid c2">
-        <Kpi label="Series" value={fmtN(summary.sets, 0)} delta={`${summary.exercises} ejercicios`} />
+        <Kpi
+          label="Series"
+          value={fmtN(summary.sets, 0)}
+          delta={`${summary.exercises} ejercicios`}
+        />
         <Kpi
           label="Duración"
           value={fmtDur(summary.duration)}
@@ -102,21 +118,64 @@ export function SessionDoneSheet({
         />
       </div>
 
+      {summary.volume > 0 ? (
+        <div class="pg2-volume-total">
+          <span>Volumen total</span>
+          <strong>
+            {fmtVol(fromKg(summary.volume, settings.value.units))} {unitLabel(settings.value.units)}
+          </strong>
+        </div>
+      ) : null}
+      {summary.comparableDate || weekComplete ? (
+        <div class="pg2-done-highlights">
+          {summary.comparableDate ? (
+            <div class="pg2-done-compare">
+              <span class="pg2-done-spark" aria-hidden="true">
+                {(summary.comparableDelta ?? 0) > 0 ? '↗' : summary.comparableDelta ? '↘' : '→'}
+              </span>
+              <div>
+                <strong>Frente a una sesión comparable</strong>
+                <span>
+                  {summary.comparableDelta === null
+                    ? 'Sin volumen comparable'
+                    : `${summary.comparableDelta > 0 ? '+' : summary.comparableDelta < 0 ? '−' : ''}${fmtVol(fromKg(Math.abs(summary.comparableDelta), settings.value.units))} ${unitLabel(settings.value.units)} de volumen`}{' '}
+                  · {dateLabel(summary.comparableDate, 'short')}
+                </span>
+              </div>
+            </div>
+          ) : null}
+          {weekComplete ? (
+            <div class="pg2-done-week">
+              <strong>Semana completada</strong>
+              <span>
+                Alcanzaste tu objetivo de {settings.value.daysPerWeek} días de entrenamiento.
+              </span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {incomplete.length ? (
         <div class="card tight mt">
           <div class="h3">¿Qué hizo que quedaran series pendientes?</div>
-          <div class="tiny muted mt-s">Opcional. Solo se guarda la respuesta para este ejercicio.</div>
+          <div class="tiny muted mt-s">
+            Opcional. Solo se guarda la respuesta para este ejercicio.
+          </div>
           <div class="col mt-s" style="gap:10px">
             {incomplete.map(({ entry, index }) => {
-              const name = resolveExercise(exercises.value, entry.exId)?.name ?? entry.name ?? entry.exId;
-              const selected = index in feedbacks ? feedbacks[index]! : entry.adaptation?.feedback ?? null;
+              const name =
+                resolveExercise(exercises.value, entry.exId)?.name ?? entry.name ?? entry.exId;
+              const selected =
+                index in feedbacks ? feedbacks[index]! : (entry.adaptation?.feedback ?? null);
               const choose = (value: 'time' | 'difficulty' | null): void => {
                 setFeedbacks((current) => ({ ...current, [index]: value }));
                 setSavedAdaptiveFeedback(session.id, index, value);
               };
               return (
                 <div key={`${entry.exId}-${index}`}>
-                  <div class="tiny mb-s"><strong>{name}</strong></div>
+                  <div class="tiny mb-s">
+                    <strong>{name}</strong>
+                  </div>
                   <div class="row wrap" style="gap:6px">
                     <button
                       type="button"
@@ -143,7 +202,7 @@ export function SessionDoneSheet({
       ) : null}
 
       {records.length ? (
-        <div class="card tight accent mt">
+        <div class="card tight accent mt pg2-pr-celebration">
           <div class="row">
             <span class="ico accent">
               <Icon name="fire" />
@@ -156,7 +215,7 @@ export function SessionDoneSheet({
                 {records
                   .map((record) => {
                     const ex = resolveExercise(exercises.value, record.exId);
-                    return `${ex ? ex.name : record.exId} · ${fmtN(record.weight)}×${fmtN(record.reps)}`;
+                    return `${ex ? ex.name : record.exId} · ${fmtN(fromKg(record.weight, settings.value.units))} ${unitLabel(settings.value.units)} × ${fmtN(record.reps)}`;
                   })
                   .join(' · ')}
               </div>
@@ -178,7 +237,12 @@ export function SessionDoneSheet({
       {detailsOpen ? (
         <>
           <div class="grid c2 mt-s">
-            <Kpi label="Volumen" value={fmtVol(summary.volume)} delta={delta ?? 'kg movidos'} />
+            <Kpi
+              label="Volumen"
+              value={fmtVol(fromKg(summary.volume, settings.value.units))}
+              unit={unitLabel(settings.value.units)}
+              delta={delta ?? undefined}
+            />
             <Kpi
               label="RPE medio"
               value={session.rpe ? fmtN(session.rpe, 1) : '—'}

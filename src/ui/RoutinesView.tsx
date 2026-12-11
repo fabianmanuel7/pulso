@@ -36,6 +36,7 @@ import { matchExercise, unresolvedName } from '@/domain/match';
 import { clamp, int } from '@/domain/num';
 import { findTemplate } from '@/domain/plan';
 import { linkAt, newSupersetId, pruneSupersets, supersetPosition, unlinkAt } from '@/domain/supersets';
+import { estimatedMinutes } from '@/domain/duration';
 import { norm, trunc } from '@/domain/text';
 import type { Exercise, RoutineItem } from '@/domain/types';
 import { parseJSON } from '@/features/coach/parse';
@@ -917,6 +918,8 @@ function RoutineEditor({ profileId, target, onDone }: {
 /** La pestaña Rutinas: listado + generar (local o con IA) + agendar + editor. */
 export function RoutinesView({ profileId }: { profileId: string }) {
   const list = routines.value;
+  const [search, setSearch] = useState('');
+  const [availableOnly, setAvailableOnly] = useState(false);
   const library = exercises.value;
   const equip = equipment.value;
   const unit = settings.value.units;
@@ -1180,6 +1183,13 @@ export function RoutinesView({ profileId }: { profileId: string }) {
     });
   }
 
+  const term = norm(search);
+  const visible = list.filter(routine => {
+    const members = routine.items.map(item => byId.get(item.exId));
+    if (availableOnly && (!members.length || !members.every(ex => ex && ex.allowed && isAvailable(ex, equip)))) return false;
+    return !term || norm([routine.name, routine.focus, ...members.map(ex => ex?.name)].join(' ')).includes(term);
+  });
+
   function renderCard(routine: Routine) {
     const resolved = routine.items.map((item) => byId.get(item.exId) ?? null);
     const missing = resolved.filter((ex) => ex && !isAvailable(ex, equip)).length;
@@ -1189,10 +1199,10 @@ export function RoutinesView({ profileId }: { profileId: string }) {
     const badge = sourceBadge(routine.source);
 
     return (
-      <article class="card" key={routine.id}>
+      <article class="card rt-summary" key={routine.id}>
         <div class="between" style="align-items:flex-start">
           <div class="grow">
-            <div class="h3 ellipsis">{routine.name}</div>
+            <div class="h2">{routine.name}</div>
             <div class="tiny muted">{routine.focus || `${names.length} ejercicios`}</div>
           </div>
           <div class="row" style="gap:5px">
@@ -1204,7 +1214,7 @@ export function RoutinesView({ profileId }: { profileId: string }) {
         </div>
 
         <div class="tiny muted mt-s">
-          {routine.items.length} ejercicios · {routineSets(routine.items)} series ·{' '}
+          {routine.items.length} ejercicios · {routineSets(routine.items)} series · ≈ {estimatedMinutes(routine.items, library, settings.value.restDefault)} min ·{' '}
           {used
             ? `última vez ${dateLabel(used.date, 'medium')} (${relative(used.date)})`
             : 'nunca usada'}
@@ -1352,7 +1362,16 @@ export function RoutinesView({ profileId }: { profileId: string }) {
 
       {list.length ? (
         <div class="col mt-s" style="gap:10px">
-          {list.map(renderCard)}
+          <div class="row wrap rt-search">
+            <input class="input grow" type="search" aria-label="Buscar rutina o ejercicio" placeholder="Buscar rutina o ejercicio" value={search} onInput={e => setSearch(e.currentTarget.value)} />
+            <button type="button" class={`toggle-pill${availableOnly ? ' on' : ''}`} aria-pressed={availableOnly} onClick={() => setAvailableOnly(!availableOnly)}>Con mi equipo</button>
+          </div>
+          {visible.length ? visible.map(renderCard) : (
+            <div class="empty">
+              No hay rutinas con estos filtros.
+              <button class="btn" type="button" onClick={() => { setSearch(''); setAvailableOnly(false); }}>Ver todas</button>
+            </div>
+          )}
         </div>
       ) : null}
 

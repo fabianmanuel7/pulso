@@ -6,9 +6,9 @@ import { resolveExercise } from '@/domain/data';
 import { addDays, label as dateLabel, startOfWeek, today } from '@/domain/dates';
 import { fmtN, fmtVol } from '@/domain/format';
 import { norm } from '@/domain/text';
-import type { Session, Unit } from '@/domain/types';
+import type { ActiveSession, Session, Unit } from '@/domain/types';
 import { fromKg, toKg, unitLabel } from '@/domain/units';
-import { demoMode, exercises, sessions, settings } from '@/state/store';
+import { active, demoMode, demoSessions, exercises, sessions, settings } from '@/state/store';
 import { pickExercise, pickedExercise } from '@/state/progress';
 
 import { LineChart, ProgressCharts } from './charts';
@@ -17,6 +17,7 @@ import { LastStimulus } from './LastStimulus';
 import { DemoDataPanel } from './DemoDataPanel';
 import { PrTableButton } from './PrTableModal';
 import { SessionHistory } from './SessionHistory';
+import { MuscleFigure } from './MuscleFigure';
 import {
   currentWeekSummary,
   compareExerciseSessions,
@@ -24,6 +25,7 @@ import {
   exerciseProgressSummary,
   historyExerciseIds,
   latestRecords,
+  muscleWeekMap,
   type ExerciseSessionComparison,
   type ExerciseComparisonSet,
 } from './progress-helpers';
@@ -51,7 +53,7 @@ function setLabel(set: { weight: number | null; reps: number }, source: Unit, un
   return `${load} × ${fmtN(set.reps, 0)}`;
 }
 
-function EmptyAction() {
+function EmptyAction({ workoutActive = false }: { workoutActive?: boolean }) {
   return (
     <div class="pg2-empty-action">
       <Icon name="chart" />
@@ -59,11 +61,57 @@ function EmptyAction() {
       <div class="tiny muted">
         Tu semana, tus récords y la evolución por ejercicio aparecerán aquí después de entrenar.
       </div>
-      <button type="button" class="btn primary" onClick={() => go('hoy')}>
+      {!workoutActive ? <button type="button" class="btn primary" onClick={() => go('hoy')}>
         Ir a entrenar
-      </button>
+      </button> : null}
     </div>
   );
+}
+
+function WeekMuscleMap({ sourceSessions = sessions.value, currentWorkout = active.value }: {
+  sourceSessions?: readonly Session[];
+  currentWorkout?: ActiveSession | null;
+} = {}) {
+  const weekStart = startOfWeek(today());
+  const rows = muscleWeekMap(sourceSessions, exercises.value, weekStart, addDays(weekStart, 6), currentWorkout);
+  const [selected, setSelected] = useState<string | null>(null);
+  const chosen = rows.find((row) => row.key === selected) ?? rows[0];
+  const max = Math.max(1, ...rows.map((row) => row.sets));
+  return (
+    <section class="card pg2-muscle-map">
+      <div class="row between mb-s">
+        <div><h2>Mapa muscular</h2><div class="tiny muted">Series completadas esta semana</div></div>
+        <span class="pg2-muscle-total">{rows.reduce((sum, row) => sum + row.sets, 0)} series</span>
+      </div>
+      {rows.length ? <>
+        <MuscleFigure rows={rows} selected={chosen?.key} onSelect={setSelected} />
+        <div class="pg2-muscle-groups" role="group" aria-label="Seleccionar grupo muscular">
+          {rows.map((row) => (
+            <button key={row.key} type="button" class={`pg2-muscle-group${chosen?.key === row.key ? ' is-selected' : ''}`}
+              aria-pressed={chosen?.key === row.key} onClick={() => setSelected(row.key)}>
+              <span class="pg2-muscle-label"><i style={{ backgroundColor: row.color }} />{row.label}</span>
+              <span class="pg2-muscle-meter"><i style={{ width: `${Math.max(10, row.sets / max * 100)}%`, backgroundColor: row.color }} /></span>
+              <strong>{row.sets}</strong>
+            </button>
+          ))}
+        </div>
+        {chosen ? <div class="pg2-muscle-detail" aria-live="polite">
+          <strong>{chosen.label} · {chosen.sets} {chosen.sets === 1 ? 'serie' : 'series'}</strong>
+          <div>{chosen.exercises.map((item) => <span key={item.id}>{item.name} <b>{item.sets}</b></span>)}</div>
+        </div> : null}
+      </> : <div class="pg2-section-empty">Cuando marques series como hechas, verás aquí los grupos trabajados.</div>}
+    </section>
+  );
+}
+
+function ActiveWorkoutStatus({ workout }: { workout: ActiveSession }) {
+  const done = workout.entries.reduce((sum, entry) => sum + entry.sets.filter((set) => set.done).length, 0);
+  const total = workout.entries.reduce((sum, entry) => sum + entry.sets.length, 0);
+  return <section class="card pg2-active-progress" role="status">
+    <span class="pg2-active-dot" aria-hidden="true" />
+    <div><strong>Sesión en curso</strong><span>{workout.name} · {done} de {total} series completadas</span></div>
+    <button type="button" class="btn sm" onClick={() => go('hoy')}>Continuar</button>
+  </section>;
 }
 
 function WeekCard() {
@@ -372,7 +420,7 @@ export function ProgressView() {
   const scope = useId();
   const root = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  if (demoMode.value) return <DemoDataPanel />;
+  if (demoMode.value) return <div class="pg2-view"><DemoDataPanel /><WeekMuscleMap sourceSessions={demoSessions.value} currentWorkout={null} /></div>;
 
   const selectRecord = (id: string): void => {
     pickExercise(id);
@@ -380,7 +428,12 @@ export function ProgressView() {
     requestAnimationFrame(() => root.current?.querySelector<HTMLSelectElement>('[data-progress-picker]')?.focus());
   };
 
-  if (!sessions.value.length) return <><DemoDataPanel /><EmptyAction /></>;
+  if (!sessions.value.length) return <div class="pg2-view">
+    <DemoDataPanel />
+    {active.value ? <ActiveWorkoutStatus workout={active.value} /> : null}
+    <WeekMuscleMap />
+    <EmptyAction workoutActive={!!active.value} />
+  </div>;
 
   return (
     <div class="pg2-view" ref={root}>
@@ -425,6 +478,7 @@ export function ProgressView() {
               </>
               : <>
                 <WeekCard />
+                <WeekMuscleMap />
                 <RecentRecords onSelect={selectRecord} />
                 <details class="card pg2-statistics">
                   <summary>Ver estadísticas</summary>

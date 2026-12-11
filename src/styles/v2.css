@@ -28,10 +28,10 @@
   --text-2: #c9c9c9;
   --muted: #aaa;
   --muted-2: #858585;
-  --accent: #c8ff2e;
+  --accent: #c1ff36;
   --accent-ink: #050505;
-  --accent-soft: rgba(200, 255, 46, 0.12);
-  --accent-text: #c8ff2e;
+  --accent-soft: rgba(193, 255, 54, 0.12);
+  --accent-text: #c1ff36;
   background: #050505;
   min-height: 100dvh;
 }
@@ -583,6 +583,13 @@
   .help-btn {
     width: 32px;
     height: 32px;
+    position: relative;
+  }
+
+  .help-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
 
   .kpi .help-btn {
@@ -590,8 +597,8 @@
   }
 
   .icon-btn {
-    width: 38px;
-    height: 38px;
+    width: var(--tap);
+    height: var(--tap);
   }
 
   .chip {
@@ -599,7 +606,7 @@
   }
 
   .seg button {
-    min-height: 38px;
+    min-height: var(--tap);
   }
 
   /* «descanso: 180s · pulsa para cambiarlo» es un botón de 20 px: en móvil se
@@ -865,4 +872,58 @@
   text-align: center;
   user-select: all;
   -webkit-user-select: all;
+}
+
+@media (min-width: 900px) {
+  .v2-shell:not(.simple-workout-shell) > .v2-main { max-width: 920px; padding: 24px 24px 36px; gap: 20px; }
+  .v2-bar, .v2-tabs { padding-inline: max(24px, calc((100vw - 872px) / 2)); }
+  .v2-tabs { gap: 10px; }
+  .v2-tabs .chip { flex-direction: row; gap: 8px; font-size: 13px; }
+  .rt-search { grid-column: 1 / -1; }
+  .v2-main .col:has(> .rt-search) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+}
+.set-weight-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.set-weight-nudge .btn { min-height: 44px; padding-inline: 7px; }
+.ex-history { color: var(--text-2); }
+.session-rest-progress,
+.sr-strip-progress {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--surface-4);
+}
+.session-rest-progress { margin-top: 6px; }
+.sr-strip { flex-wrap: wrap; }
+.sr-strip-progress { flex: 0 0 100%; }
+.session-rest-progress i,
+.sr-strip-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width .35s ease;
+}
+.session-rest.done .session-rest-progress i,
+.sr-strip .over + .sr-strip-progress i { background: var(--ok); }
+@media (prefers-reduced-motion: reduce) {
+  .session-rest-progress i,
+  .sr-strip-progress i { transition: none; }
+}
+.ex-card .ex-basis, .ex-card .ex-history { white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
+.set-row.pending .input { border-color: color-mix(in srgb, var(--accent) 48%, var(--border)); }
+.set-row .input { min-height: var(--tap); font-size: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .set-row.done .set-idx { animation: set-complete 220ms ease-out; }
+  @keyframes set-complete {
+    50% { transform: scale(1.2); color: var(--ok-text); }
+  }
 }

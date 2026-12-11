@@ -54,7 +54,7 @@ export function applyTheme(theme: Theme | undefined, accent: string | undefined)
   if (typeof document === 'undefined') return;
   const el = document.documentElement;
   const key = theme ?? 'amoled';
-  const color = accent || '#c8ff2e';
+  const color = accent || '#c1ff36';
   el.setAttribute('data-theme', key);
   el.style.setProperty('--accent', color);
   el.style.setProperty('--accent-soft', rgba(color, 0.15));

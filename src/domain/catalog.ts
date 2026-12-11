@@ -204,7 +204,7 @@ export const GOAL_REST: Record<string, number> = {
 
 /* ---------- acentos de la UI ---------- */
 export const ACCENTS: readonly string[] = [
-  '#c8ff2e',
+  '#c1ff36',
   '#4ade80',
   '#22d3ee',
   '#60a5fa',

@@ -4,12 +4,19 @@
    ========================================================================== */
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none !important}
+@font-face {
+  font-family: Inter;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root{
-  --radius:16px; --radius-sm:11px; --radius-xs:8px; --radius-lg:22px; --radius-pill:999px;
+  --radius:19px; --radius-sm:12px; --radius-xs:8px; --radius-lg:22px; --radius-pill:999px;
   --gap:12px; --pad:16px; --nav-h:66px;
-  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+  --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
-  --accent:#c8ff2e; --accent-ink:#050505; --accent-soft:rgba(200,255,46,.14);
+  --accent:#c1ff36; --accent-ink:#050505; --accent-soft:rgba(193,255,54,.14);
   --ok:#34d399; --warn:#fbbf24; --danger:#f87171; --info:#60a5fa;
   /* variantes para TEXTO: en oscuro son las mismas, en claro bajan de luminosidad */
   --accent-text:var(--accent); --ok-text:var(--ok); --warn-text:var(--warn);
@@ -18,8 +25,8 @@
   --tap:44px;
 }
 html[data-theme="amoled"]{
-  --bg:#000; --surface:#0a0a0a; --surface-2:#131313; --surface-3:#1b1b1b; --surface-4:#242424;
-  --border:#232323; --border-soft:#151515; --text:#f5f5f5; --text-2:#c9c9c9; --muted:#8e8e8e; --muted-2:#5f5f5f;
+  --bg:#000; --surface:#0d0d0f; --surface-2:#171719; --surface-3:#1b1b1b; --surface-4:#242424;
+  --border:#262629; --border-soft:#1c1c20; --text:#f5f5f5; --text-2:#c9c9c9; --muted:#a1a1aa; --muted-2:#898993;
 }
 html[data-theme="dark"]{
   --bg:#0e1116; --surface:#161a21; --surface-2:#1d222b; --surface-3:#252b36; --surface-4:#2f3743;
@@ -59,9 +66,9 @@ a{color:var(--accent-text)}
 .h1{font-size:23px;font-weight:700;letter-spacing:-.4px;margin:0 0 4px}
 .h2{font-size:17px;font-weight:650;letter-spacing:-.2px;margin:0}
 .h3{font-size:13.5px;font-weight:650;margin:0}
-.sub{color:var(--muted);font-size:12.5px;margin:0}
+.sub{color:var(--muted);font-size:13px;margin:0}
 .muted{color:var(--muted)}
-.tiny{font-size:11.5px}
+.tiny{font-size:12px}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.3px}
 .accent{color:var(--accent-text)}
 .ok{color:var(--ok-text)} .warn{color:var(--warn-text)} .danger{color:var(--danger-text)}
@@ -481,4 +488,9 @@ body.has-dock .v2-main{padding-bottom:calc(26px + 70px)}
 @keyframes card-in{
   0%{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   100%{border-color:var(--border);box-shadow:0 0 0 0 transparent}
+}
+
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+@media (pointer: coarse) {
+  .btn.sm, .toggle-pill { min-height: var(--tap); }
 }

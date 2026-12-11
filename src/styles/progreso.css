@@ -430,6 +430,37 @@
   margin-top: 2px;
 }
 
+.pg2-muscle-map { padding: 15px; }
+.pg2-muscle-total { color: var(--muted); font: 600 12px var(--mono); white-space: nowrap; }
+.pg2-muscle-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.pg2-muscle-group {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 8px;
+  min-width: 0; min-height: 53px; padding: 8px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-2); color: var(--text); text-align: start; cursor: pointer;
+}
+.pg2-muscle-group.is-selected { border-color: var(--accent-text); background: var(--accent-soft); }
+.pg2-muscle-group:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.pg2-muscle-label { display: flex; min-width: 0; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+.pg2-muscle-label i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; }
+.pg2-muscle-group strong { font: 650 12px var(--mono); }
+.pg2-muscle-meter { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 4px; background: var(--surface-3); }
+.pg2-muscle-meter i { display: block; height: 100%; border-radius: inherit; }
+.pg2-muscle-detail { display: grid; gap: 7px; margin-top: 10px; padding: 11px; border-radius: 10px; background: var(--surface-2); font-size: 12px; }
+.pg2-muscle-detail > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.pg2-muscle-detail span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 99px; background: var(--surface-3); }
+.pg2-muscle-detail b { color: var(--muted); font: 600 11px var(--mono); }
+.pg2-active-progress { display: flex; align-items: center; gap: 10px; padding: 12px; }
+.pg2-active-progress > div { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.pg2-active-progress span:not(.pg2-active-dot) { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.pg2-active-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--accent-text); box-shadow: 0 0 0 4px var(--accent-soft); }
+.pg2-done-highlights { display: grid; gap: 7px; margin-top: 12px; }
+.pg2-done-compare, .pg2-done-week { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.pg2-done-compare > div, .pg2-done-week { display: grid; gap: 2px; }
+.pg2-done-compare strong, .pg2-done-week strong { font-size: 12px; }
+.pg2-done-compare span:last-child, .pg2-done-week span { color: var(--muted); font-size: 11px; }
+.pg2-done-spark { display: grid; width: 27px; height: 27px; flex: 0 0 27px; place-items: center; border-radius: 8px; color: var(--accent-text); background: var(--accent-soft); font-weight: 800; }
+.pg2-done-week { border-color: color-mix(in srgb, var(--accent-text), var(--border) 65%); }
+
 @media (max-width: 360px) {
   .pg2-week-stats {
     gap: 5px;
@@ -437,6 +468,7 @@
   .pg2-week-stats strong {
     font-size: 17px;
   }
+  .pg2-muscle-groups { grid-template-columns: 1fr; }
 }
 
 /* Extra control only when a different past workout matches the logged loads. */
@@ -472,4 +504,13 @@
 .pg2-reference button:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;
+}
+.pg2-volume-total { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 14px; }
+.pg2-volume-total strong { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  .pg2-pr-celebration .ico, .pg2-done-week { animation: pg2-achievement 420ms ease-out; }
+  @keyframes pg2-achievement {
+    from { transform: translateY(5px); opacity: .6; }
+    to { transform: translateY(0); opacity: 1; }
+  }
 }

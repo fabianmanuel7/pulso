@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { go } from '@/app/router';
+import { lastEntry } from '@/domain/analytics';
 import { groupLabel } from '@/domain/data';
 import { fmtMmss, inputNum } from '@/domain/format';
 import { num } from '@/domain/num';
@@ -22,7 +23,7 @@ import {
   subRestSeconds,
   toggleSetAt,
 } from '@/state/session';
-import { equipment, exercises, settings } from '@/state/store';
+import { equipment, exercises, sessions as history, settings, setSettingsPath } from '@/state/store';
 
 import { ExerciseGuidePreview } from './ExerciseGuidePreview';
 import { Icon } from './Icon';
@@ -43,12 +44,15 @@ import '../styles/workout-focus.css';
 
 const FOCUS_FORM = 'focused-workout-series';
 
+const fmtWeightStep = (value: number, unit: Unit): string => `${inputNum(value)} ${unit}`;
+
 function FocusRest() {
   const state = rest.value;
   const seconds = restSeconds.value;
   if (!state.running) return null;
+  const restProgress = state.total > 0 ? Math.max(0, Math.min(1, 1 - seconds / state.total)) : 0;
   return (
-    <section class="fw-rest" aria-label="Descanso">
+    <section class={`fw-rest${seconds === 0 ? ' is-complete' : ''}`} aria-label="Descanso">
       <span class="fw-rest-icon">
         <Icon name="timer" />
       </span>
@@ -82,6 +86,9 @@ function FocusRest() {
         >
           {seconds ? 'Saltar' : 'Seguir'}
         </button>
+      </div>
+      <div class="fw-rest-progress" role="progressbar" aria-label="Progreso del descanso" aria-valuenow={Math.round(restProgress * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <i style={{ width: `${restProgress * 100}%` }} />
       </div>
     </section>
   );
@@ -178,7 +185,12 @@ function FocusEntry({
   const reps = useRef<HTMLInputElement>(null);
   const rpeInput = useRef<HTMLInputElement>(null);
   const current = entry.sets[step.setIndex];
+  const previous = step.setIndex > 0 ? entry.sets[step.setIndex - 1] : null;
+  const last = lastEntry(history.value, entry.exId);
+  const lastSet = last?.entry.sets.filter((set) => set.done).at(-1);
+  const weightStep = unit === 'lb' ? 5 : 2.5;
   const exercise = exercises.value.find((item) => item.id === entry.exId);
+  const repsLabel = exercise?.tags?.includes('isometrico') ? 's' : 'reps';
   const cue = entry.cue?.trim() || exercise?.tips?.trim() || '';
   const plateMode = suggestPlateMode(exercise ?? { name: entry.name }, {
     saved: settings.value.plateModes[entry.exId],
@@ -263,10 +275,17 @@ function FocusEntry({
           </p>
         ) : null}
         <form id={FOCUS_FORM} onSubmit={mark} noValidate>
+          <div class="fw-set-context" aria-live="polite">
+            <div><span>Serie actual</span><strong>{inputNum(current.weight) || '—'} {unit} · {inputNum(current.reps) || '—'} {repsLabel}</strong></div>
+            <div><span>Anterior</span><strong>{previous ? `${inputNum(previous.weight) || '—'} ${unit} · ${inputNum(previous.reps) || '—'} ${repsLabel}` : 'Primera serie'}</strong></div>
+            <div><span>Objetivo</span><strong>{current.target ? `${current.target} ${repsLabel}` : `${entry.repMin}–${entry.repMax} ${repsLabel}`}</strong></div>
+          </div>
+          {last && lastSet ? <p class="fw-history">Última vez · {last.session.date} · {inputNum(lastSet.weight) || '—'} {last.session.unit} × {inputNum(lastSet.reps) || '—'} {repsLabel}</p> : null}
+          {entry.basis ? <p class="fw-coach"><Icon name="sparkles" />{entry.basis}</p> : null}
           <div class="fw-set-row fw-set-head" aria-hidden="true">
             <span>#</span>
             <span>Peso ({unit})</span>
-            <span>Reps</span>
+            <span>{repsLabel === 's' ? 'Seg.' : 'Reps'}</span>
             <span>Estado</span>
           </div>
           {entry.sets.slice(from, to).map((set, offset) => {
@@ -314,7 +333,7 @@ function FocusEntry({
             );
           })}
           <div class="fw-rep-shortcuts" role="group" aria-label="Ajustar repeticiones sin teclado">
-            <span>Ajustar reps</span>
+            <span>Ajustar {repsLabel}</span>
             {([-1, 1] as const).map((delta) => (
               <button
                 key={delta}
@@ -332,6 +351,24 @@ function FocusEntry({
                 }}
               >
                 {delta === 1 ? '+1' : '−1'}
+              </button>
+            ))}
+          </div>
+          <div class="fw-rep-shortcuts fw-weight-shortcuts" role="group" aria-label="Ajustar peso sin teclado">
+            <span>Peso · {fmtWeightStep(weightStep, unit)}</span>
+            {([-weightStep, weightStep] as const).map((delta) => (
+              <button
+                key={delta}
+                type="button"
+                class="btn"
+                aria-label={`${delta > 0 ? 'Sumar' : 'Restar'} ${fmtWeightStep(weightStep, unit)}`}
+                onClick={() => {
+                  const live = readLive();
+                  if (!live) return;
+                  editSet(step.entryIndex, step.setIndex, 'weight', Math.max(0, Math.round(((num(live.weight) || 0) + delta) * 100) / 100));
+                }}
+              >
+                {delta > 0 ? '+' : '−'}{fmtWeightStep(weightStep, unit)}
               </button>
             ))}
           </div>
@@ -559,7 +596,7 @@ export function FocusedWorkout({
           {undoable && receipt ? (
             <>
               <strong>Serie {receipt.setIndex + 1} registrada</strong>
-              <span>{session.entries[receipt.entryIndex].name}</span>
+              <span>{session.entries[receipt.entryIndex].name} · {inputNum(session.entries[receipt.entryIndex].sets[receipt.setIndex]?.weight) || '—'} {session.unit} · {inputNum(session.entries[receipt.entryIndex].sets[receipt.setIndex]?.reps) || '—'} {exercises.value.find(ex => ex.id === session.entries[receipt.entryIndex].exId)?.tags?.includes('isometrico') ? 's' : 'reps'}</span>
             </>
           ) : null}
         </span>
@@ -625,6 +662,12 @@ export function FocusedWorkout({
             </button>
             <button type="button" class="btn" onClick={() => go('ajustes', 'entreno')}>
               Ajustes de entreno
+            </button>
+            <button type="button" class="btn" onClick={() => {
+              setSettingsPath('simpleWorkoutMode', false);
+              setOptions(false);
+            }}>
+              Volver a la sesión completa
             </button>
             {stats.done ? (
               <button type="button" class="btn ghost" onClick={finishEarly}>

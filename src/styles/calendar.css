@@ -127,7 +127,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: 7px 9px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -140,7 +140,7 @@
 .cal-week-row.sel { box-shadow: 0 0 0 2px var(--accent-soft); }
 .cal-week-row.done { background: color-mix(in srgb, var(--ok) 7%, var(--surface)); }
 .cal-week-date { font-size: 12px; text-transform: capitalize; white-space: nowrap; }
-.cal-week-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.cal-week-title { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .cal-week-type { color: var(--muted); font-size: 11px; text-align: right; }
 .cal-week-row > .ico { width: 15px; height: 15px; color: var(--muted); }
 
@@ -376,9 +376,12 @@
 /* ---------- móvil ---------- */
 
 @media (max-width: 420px) {
-  .cal-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .cal-kpis { gap: 5px; }
+  .cal-kpis .kpi { padding: 9px 6px; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+  .cal-kpis .kpi-label { min-height: 32px; display: flex; align-items: center; font-size: 10px; letter-spacing: 0; }
+  .cal-kpis .kpi-value { font-size: 17px; }
+  .cal-kpis .kpi-delta { font-size: 10.5px; }
+  .cal-kpis .kpi-label-row { gap: 0; }
 
   .cal-range {
     order: 3;
