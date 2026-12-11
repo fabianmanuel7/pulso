@@ -381,6 +381,23 @@ export function addExercises(exIds: readonly string[]): number | null {
   );
 }
 
+/** Sustituye una entrada en su sitio usando la prescripción normal del picker. */
+export function replaceExerciseAt(index: number, exId: string): boolean {
+  const current = active.value;
+  if (!current || !current.entries[index] || current.entries[index].exId === exId || current.entries.some((entry, i) => i !== index && entry.exId === exId)) return false;
+  const previous = current.entries[index];
+  const replacement = entriesFromRoutine(
+    { items: [{ exId, sets: previous.sets.length, superset: previous.superset }] },
+    suggestForSession(current.unit),
+    exercises.value,
+  )[0];
+  if (!replacement) return false;
+  return update((session) => ({
+    ...session,
+    entries: session.entries.map((entry, i) => i === index ? replacement : entry),
+  }));
+}
+
 /**
  * Añade una rutina a la sesión EN CURSO (`train:start-routine` con `T.active()`).
  * Devuelve el índice del primer ejercicio añadido, o `null` si no hay sesión, la

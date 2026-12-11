@@ -69,11 +69,15 @@ pantalla completa y funciona offline).
 
 ### Hoy / Entrenar
 
-- El plan del día recoge la sesión prevista. **Ver los N ejercicios** despliega la lista sin arrancar el
-  entreno; puedes volver a plegarla antes de empezar.
-- **Empezar** es la acción principal del plan; **Saltar** aparece en su menú, marca hoy como descanso y conserva
-  la planificación. Puedes usar **Restaurar plan** desde Hoy o Calendario. **Entrenar libre** sigue disponible
-  durante el descanso.
+- La bienvenida permite elegir objetivo, días, unidades y material y previsualizar una primera rutina.
+  Si Hoy ya tiene un plan propio o un descanso, la propuesta se guarda en Rutinas.
+- **Ver rutina completa** despliega los ejercicios antes de iniciar la sesión. La duración estimada
+  suma 40 segundos por serie y las pausas previstas, sin calentamiento ni desplazamientos.
+- Pulsa **Empezar entrenamiento** para registrar las series. **Descansar hoy** en el menú conserva
+  el plan y permite restaurarlo desde Hoy o Calendario. Toca una fecha de la semana para abrir su detalle.
+- **Modo gimnasio** activa el modo súper simple del perfil. En sus opciones puedes volver a la
+  sesión completa. Para cambiar un ejercicio usa **⋯ → Sustituir ejercicio**. Confirma solo si
+  quieres retirar sus series y notas de la sesión actual.
 - La tarjeta **Última sesión** ofrece **Repetir sesión** con los pesos anteriores. También puedes
   repetir desde las últimas sesiones de Hoy o desde el historial de Progreso.
 - Si cambias a otra pestaña con una sesión activa, la barra compacta mantiene el tiempo y el progreso;
@@ -149,6 +153,8 @@ pantalla completa y funciona offline).
 
 ### Rutinas
 
+- Busca por nombre, enfoque o ejercicio y activa **Con mi equipo** para ver solo rutinas compatibles.
+
 - Biblioteca de rutinas propias (crear, editar, duplicar, borrar, agendar, empezar).
 - Las rutinas guardadas aparecen primero; **Nueva rutina** abre opciones para empezar desde cero,
   usar una plantilla local o pedir una propuesta al coach.
@@ -212,6 +218,11 @@ pantalla completa y funciona offline).
   patrones observados, que no se tratan como preferencias confirmadas.
 
 ### Progreso (estadísticas)
+
+- En **Esta semana**, selecciona una zona del mapa muscular o su botón para consultar ejercicios
+  y series completadas. Cada serie cuenta para el grupo principal del ejercicio.
+- El resumen final compara volumen con una sesión anterior de la misma rutina o con los mismos
+  ejercicios. La meta semanal cuenta días distintos de entrenamiento.
 
 - Puedes abrir una **demostración temporal** con sesiones de ejemplo desde Progreso o Ajustes → Datos. Las sesiones
   de demostración no se mezclan con tu historial guardado ni se sincronizan; salir de la demostración vuelve a tus

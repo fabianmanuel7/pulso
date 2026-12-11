@@ -214,7 +214,7 @@ function CurrentView({ tab }: { tab: Tab }) {
     case 'rutinas':
       return <RoutinesView key={activeProfileId.value} profileId={activeProfileId.value} />;
     case 'calendario':
-      return <CalendarView />;
+      return <CalendarView key={route.value.sub ?? 'calendar'} />;
     case 'coach':
       return <CoachView />;
     default:

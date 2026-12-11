@@ -1,0 +1,15 @@
+.muscle-figure {
+  display: block;
+  width: min(100%, 290px);
+  margin: 12px auto;
+  fill: var(--surface-3);
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.muscle-figure text { stroke: none; fill: var(--muted); font-size: 11px; }
+.muscle-figure .idle { fill: var(--surface-4); }
+.muscle-figure .trained { cursor: pointer; stroke: var(--surface); }
+@media (prefers-reduced-motion: no-preference) {
+  .muscle-figure .trained { transition: opacity 160ms ease; }
+}

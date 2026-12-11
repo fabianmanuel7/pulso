@@ -33,7 +33,7 @@ import { GROUPS, groupKeysInUse, groupLabel } from '@/domain/data';
 import { today } from '@/domain/dates';
 import { fmtTime } from '@/domain/format';
 import { num } from '@/domain/num';
-import type { Exercise, Session } from '@/domain/types';
+import type { ActiveSession, Exercise, Session } from '@/domain/types';
 import { toKg } from '@/domain/units';
 
 /* ---------- resumen de una sesión (lista del historial) ---------- */
@@ -352,6 +352,59 @@ export function currentWeekSummary(
 } {
   const week = weeklySeries(sessions, 1, todayIso)[0];
   return { sessions: week?.sessions ?? 0, sets: week?.sets ?? 0, volume: week?.volume ?? 0 };
+}
+
+export interface MuscleWeekRow {
+  key: string;
+  label: string;
+  color: string;
+  sets: number;
+  reps: number;
+  exercises: { id: string; name: string; sets: number }[];
+}
+
+/** Actual completed sets for each muscle group during the local calendar week.
+ * Completed sets in an active workout are included immediately; unfinished
+ * prescriptions never count as work. */
+export function muscleWeekMap(
+  sessions: readonly Session[],
+  exercises: readonly Exercise[],
+  from: string,
+  to: string,
+  active: ActiveSession | null = null,
+): MuscleWeekRow[] {
+  const groups = new Map(GROUPS.map((group) => [group.key, {
+    key: group.key, label: group.label, color: group.color, sets: 0, reps: 0,
+    exercises: new Map<string, { id: string; name: string; sets: number }>(),
+  }]));
+  const names = new Map(exercises.map((exercise) => [exercise.id, exercise.name]));
+  const keys = new Map(exercises.map((exercise) => [exercise.id, exercise.group]));
+  const addEntries = (entries: readonly { exId: string; name?: string; group?: string; sets: readonly { done?: boolean; reps: number | ''; setIndex?: number }[] }[], requireDone = false) => {
+    for (const entry of entries) {
+      const key = keys.get(entry.exId) ?? entry.group ?? '';
+      const row = groups.get(key);
+      if (!row) continue;
+      for (const set of entry.sets) {
+        if ((requireDone ? set.done !== true : set.done === false) || !Number.isFinite(Number(set.reps)) || Number(set.reps) <= 0) continue;
+        row.sets++;
+        row.reps += Number(set.reps);
+        const exercise = row.exercises.get(entry.exId) ?? {
+          id: entry.exId, name: names.get(entry.exId) ?? entry.name ?? entry.exId, sets: 0,
+        };
+        exercise.sets++;
+        row.exercises.set(entry.exId, exercise);
+      }
+    }
+  };
+  for (const session of sessions) {
+    const date = sessionDate(session);
+    if (date >= from && date <= to) addEntries(session.entries);
+  }
+  if (active && active.dayIso >= from && active.dayIso <= to) addEntries(active.entries, true);
+  return [...groups.values()].filter((row) => row.sets > 0).map(({ exercises: items, ...row }) => ({
+    ...row,
+    exercises: [...items.values()].sort((a, b) => b.sets - a.sets || a.name.localeCompare(b.name, 'es')),
+  })).sort((a, b) => b.sets - a.sets || a.label.localeCompare(b.label, 'es'));
 }
 
 /** Récords personales más recientemente mejorados, por fecha del último PR vigente. */

@@ -76,6 +76,16 @@ describe('sessionDoneSummary', () => {
     expect(out.delta).toBe(80 * 6 - 80 * 5);
     expect(out.previousName).toBe('Sesión s1');
     expect(out.previousDate).toBe('2026-09-22');
+    expect(out.comparableDate).toBe('2026-09-22');
+    expect(out.comparableDelta).toBe(80 * 6 - 80 * 5);
+  });
+
+  it('solo compara de forma comparable cuando coincide la rutina o la lista de ejercicios', () => {
+    const unrelated = sesion('s0', '2026-09-21', [entrada('sentadilla', [serie(80, 5)])], { name: 'Upper' });
+    const sameExercise = sesion('s1', '2026-09-22', [entrada('press', [serie(80, 5)])], { name: 'Upper' });
+    const current = sesion('s2', HOY, [entrada('press', [serie(80, 6)])], { name: 'Upper' });
+    const out = sessionDoneSummary(current, [unrelated, sameExercise, current], HOY);
+    expect(out.comparableDate).toBe('2026-09-22');
   });
 
   it('ignora sesiones posteriores y no inventa comparación cuando no hay una anterior', () => {

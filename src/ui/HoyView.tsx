@@ -21,14 +21,15 @@
  */
 import { useState } from 'preact/hooks';
 
+import { estimatedMinutes } from '@/domain/duration';
 import { go } from '@/app/router';
 import { durationOf, sessionDate, setsOf, totals, volumeOf } from '@/domain/analytics';
-import { groupLabel, resolveExercise } from '@/domain/data';
+import { groupLabel, isAvailable, resolveExercise } from '@/domain/data';
 import { label as dateLabel, dowLong, today } from '@/domain/dates';
 import { fmtDur, fmtMmss, fmtN, fmtVol, fmtW } from '@/domain/format';
 import { maxLoadable } from '@/domain/plates';
 import { clamp, int } from '@/domain/num';
-import { unitLabel } from '@/domain/units';
+import { fromKg, unitLabel } from '@/domain/units';
 import type { Session } from '@/domain/types';
 import {
   active,
@@ -40,8 +41,16 @@ import {
   startRestTimer,
   skipVisibleRest,
 } from '@/state/session';
-import { exercises, routines, schedule, sessions, setDay, settings } from '@/state/store';
-import { restoreDayPlanPatch, restDayPatch } from './calendar-helpers';
+import {
+  equipment,
+  exercises,
+  routines,
+  schedule,
+  sessions,
+  setDay,
+  settings,
+} from '@/state/store';
+import { DAY_STATE_LABEL, restoreDayPlanPatch, restDayPatch } from './calendar-helpers';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { HelpBtn } from './HelpModal';
 import { greeting, lastSessions, planRows, todayPlan, weekCells } from './hoy-helpers';
@@ -73,12 +82,11 @@ const CELL_CLASS: Record<string, string> = {
 function Greeting({ name }: { name: string }) {
   return (
     <div class="hy-greet">
-      <span class="h2">{greeting(new Date().getHours(), name)}</span>
-      <span class="tiny muted">· {dateLabel(today())}</span>
-      {/* `.hy-greet` alinea por línea base: el ? se centra en su hueco */}
-      <span style="align-self:center">
-        <HelpBtn id="tab.hoy" title="Hoy" />
-      </span>
+      <div class="grow">
+        <div class="h2">{greeting(new Date().getHours(), name)}</div>
+        <div class="sub">{dateLabel(today())}</div>
+      </div>
+      <HelpBtn id="tab.hoy" title="Hoy" />
     </div>
   );
 }
@@ -113,9 +121,7 @@ function Hero({
           <div>
             <div class="tiny muted hy-kicker">Hoy · {dowLong(now)}</div>
             <div class="h2">Día de descanso</div>
-            {plan.canRestorePlan ? (
-              <div class="sub">El plan se conserva en Calendario</div>
-            ) : null}
+            {plan.canRestorePlan ? <div class="sub">El plan se conserva en Calendario</div> : null}
           </div>
           <Icon name="moon" />
         </div>
@@ -160,42 +166,74 @@ function Hero({
   }
 
   if (plan.items.length) {
+    const missing = plan.items.filter((item) => {
+      const exercise = exercises.value.find((ex) => ex.id === item.exId);
+      return exercise && !isAvailable(exercise, equipment.value);
+    });
+    const minutes = estimatedMinutes(plan.items, exercises.value, settings.value.restDefault);
     return (
-      <section class="card accent">
+      <section class="card accent hy-hero">
         <div class="between">
-          <div style="min-width:0">
-            <div class="tiny muted hy-kicker">Plan de hoy · {dowLong(now)}</div>
-            <div class="h1 hy-plan-title">{plan.title || 'Entrenamiento'}</div>
-            <div class="sub">
-              {plan.items.length} ejercicios ·{' '}
-              {plan.items.reduce((sum, item) => sum + int(item.sets, 3), 0)} series
+          <span class="tiny muted hy-kicker">
+            Plan de hoy · {dowLong(now)}
+            {plan.source === 'ia' ? ' · IA' : ''}
+          </span>
+          <HelpBtn id="hoy.plan" title="Plan de hoy" />
+        </div>
+        <h1 class="h1 hy-plan-title">{plan.title || 'Entrenamiento'}</h1>
+        <div class="sub">
+          {plan.items.length} ejercicios ·{' '}
+          {plan.items.reduce((sum, item) => sum + int(item.sets, 3), 0)} series · ≈ {minutes} min
+        </div>
+        {missing.length > 0 ? (
+          <div class="hy-coach mt-s">
+            <Icon name="sparkles" />
+            <div class="grow">
+              <strong>Revisa el material</strong>
+              <div>
+                {missing.length === 1
+                  ? 'Un ejercicio requiere'
+                  : `${missing.length} ejercicios requieren`}{' '}
+                equipo que no tienes seleccionado.
+              </div>
+              <button class="btn quiet sm" type="button" onClick={() => go('rutinas')}>
+                Buscar otra rutina
+              </button>
             </div>
           </div>
-          <div class="row" style="gap:4px">
-            <span class="badge a">{plan.source === 'ia' ? 'IA' : 'plan'}</span>
-            <HelpBtn id="hoy.plan" title="Plan de hoy" />
-          </div>
-        </div>
-        <div class="row mt" style="gap:8px;flex-wrap:wrap">
+        ) : null}
+        <div class="row mt" style="gap:8px">
           <button type="button" class="btn primary grow" onClick={onStart}>
-            <Icon name="play" />
-            Empezar
+            <Icon name="play" /> Empezar entrenamiento
           </button>
           <details class="hy-plan-menu">
-            <summary class="btn">⋯</summary>
+            <summary class="btn" aria-label="Opciones del entrenamiento">
+              ⋯
+            </summary>
             <button type="button" class="btn sm" onClick={onSkip}>
-              Saltar · descansar hoy
+              Descansar hoy
             </button>
           </details>
-          <HelpBtn id="flow.start" title="Empezar a entrenar" />
         </div>
         <details class="hy-plan-details mt-s">
-          <summary>Ver los {plan.items.length} ejercicios</summary>
+          <summary>Ver rutina completa</summary>
           <div class="col mt-s" style="gap:5px">
             {planRows(plan.items, exercises.value, plan.items.length).map((row, i) => (
               <div key={`${row.name}-${i}`} class="row" style="gap:8px">
-                <span class="grow ellipsis tiny">{row.name}</span>
-                <span class="tiny muted num">{row.spec}</span>
+                <span class="grow tiny">
+                  {row.name}
+                  {missing.includes(plan.items[i]) ? (
+                    <span class="warn"> · Falta equipo</span>
+                  ) : null}
+                </span>
+                <span class="tiny muted num">
+                  {row.spec}
+                  {exercises.value
+                    .find((ex) => ex.id === plan.items[i].exId)
+                    ?.tags?.includes('isometrico')
+                    ? ' s'
+                    : ''}
+                </span>
               </div>
             ))}
           </div>
@@ -234,14 +272,15 @@ function Hero({
 /* ---------- semana ---------- */
 
 function WeekStrip({ cells }: { cells: ReturnType<typeof weekCells> }) {
+  const done = cells.filter((cell) => cell.state === 'done').length;
+  const goal = Math.max(1, settings.value.daysPerWeek);
   return (
-    <section class="mt">
+    <section class="hy-week">
       <SectionHead
-        title="Semana"
+        title="Tu semana"
         right={
           <button type="button" class="btn quiet sm" onClick={() => go('calendario')}>
-            Calendario
-            <Icon name="chev-r" />
+            Calendario <Icon name="chev-r" />
           </button>
         }
       />
@@ -251,18 +290,32 @@ function WeekStrip({ cells }: { cells: ReturnType<typeof weekCells> }) {
             key={cell.iso}
             type="button"
             class={`day-cell ${CELL_CLASS[cell.state] ?? ''}${cell.isToday ? ' today' : ''}`}
-            title={`${cell.tag || cell.iso}`}
-            onClick={() => go('calendario')}
+            title={cell.tag}
+            aria-current={cell.isToday ? 'date' : undefined}
+            aria-label={`${dateLabel(cell.iso)}, ${DAY_STATE_LABEL[cell.state]}, ${cell.tag}`}
+            onClick={() => go('calendario', cell.iso)}
           >
-            <span class="dnum">{int(cell.iso.slice(8), 1)}</span>
             <span class="ddow">{cell.dow}</span>
-            <span class="dtag">{cell.tag}</span>
-            <span class="dvol">
-              {cell.volume ? fmtVol(cell.volume) : cell.state === 'done' ? 'hecho' : ''}
+            <span class="dnum">{int(cell.iso.slice(8), 1)}</span>
+            <span aria-hidden="true" class="hy-status">
+              {cell.state === 'done'
+                ? '✓'
+                : cell.state === 'planned'
+                  ? '●'
+                  : cell.state === 'rest'
+                    ? '–'
+                    : cell.state === 'free'
+                      ? '·'
+                      : '×'}
             </span>
-            <span class="dstat" />
           </button>
         ))}
+      </div>
+      <div class="hy-goal">
+        <progress value={Math.min(done, goal)} max={goal} aria-label="Objetivo semanal" />
+        <span class="tiny muted">
+          {done} de {goal} días
+        </span>
       </div>
     </section>
   );
@@ -360,7 +413,11 @@ function SessionDetail({ session }: { session: Session }) {
   return (
     <div class="hy-detail">
       <div class="grid c3">
-        <Kpi label="Volumen" value={fmtVol(volumeOf(session))} delta="kg movidos" />
+        <Kpi
+          label="Volumen"
+          value={fmtVol(fromKg(volumeOf(session), settings.value.units))}
+          delta={unitLabel(settings.value.units)}
+        />
         <Kpi
           label="Series"
           value={setsOf(session)}
@@ -461,8 +518,9 @@ function LastSessions({
                       <span class="li-main">
                         <span class="li-title">{session.name || 'Entrenamiento'}</span>
                         <span class="li-sub">
-                          {dateLabel(sessionDate(session), 'medium')} · {fmtVol(volumeOf(session))}{' '}
-                          kg · {fmtDur(durationOf(session))}
+                          {dateLabel(sessionDate(session), 'medium')} ·{' '}
+                          {fmtVol(fromKg(volumeOf(session), settings.value.units))}{' '}
+                          {unitLabel(settings.value.units)} · {fmtDur(durationOf(session))}
                           {groups ? ` · ${groups}` : ''}
                         </span>
                       </span>
@@ -595,12 +653,9 @@ export function HoyView() {
         onPickRoutine={() => setRoutinePick(!routinePick)}
       />
 
+      <WeekStrip cells={cells} />
       {latest ? (
-        <button
-          type="button"
-          class="card tight hy-repeat-quick mt-s"
-          onClick={() => repeat(latest)}
-        >
+        <button type="button" class="card tight hy-repeat-quick" onClick={() => repeat(latest)}>
           <span class="hy-repeat-copy">
             <span class="tiny muted hy-kicker">Última sesión</span>
             <span class="h3">{latest.name || 'Entrenamiento'}</span>
@@ -623,9 +678,7 @@ export function HoyView() {
         />
       ) : null}
 
-      <WeekStrip cells={cells} />
-
-      <section class="hy-tools mt">
+      <section class="hy-tools">
         <details class="hy-tools-disclosure" open={tool === 'plates'}>
           <summary class="hy-tools-summary">
             <span class="h3">Herramientas</span>
@@ -648,7 +701,7 @@ export function HoyView() {
                 <div>
                   <div class="h3">Calculadora de discos</div>
                   <div class="tiny muted">
-                    máx {fmtW(load.totalKg)} {unitLabel(s.units)} en barra
+                    máx {fmtW(fromKg(load.totalKg, s.units))} {unitLabel(s.units)} en barra
                   </div>
                 </div>
               </div>

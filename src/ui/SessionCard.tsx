@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { groupLabel } from '@/domain/data';
-import { volumeOf } from '@/domain/analytics';
+import { lastEntry, volumeOf } from '@/domain/analytics';
 import { fmtClock, fmtMmss, fmtN, fmtVol, inputNum } from '@/domain/format';
 import { num } from '@/domain/num';
 import { suggestPlateMode } from '@/domain/plates';
@@ -42,6 +42,7 @@ import {
   justAdded,
   moveExercise,
   removeExercise,
+  replaceExerciseAt,
   removeSet,
   renameSession,
   rest,
@@ -56,7 +57,7 @@ import {
   subRestSeconds,
   toggleSetAt,
 } from '@/state/session';
-import { equipment as equipmentSignal, exercises, settings as settingsSignal } from '@/state/store';
+import { equipment as equipmentSignal, exercises, sessions as historySignal, settings as settingsSignal, setSettingsPath } from '@/state/store';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { ExerciseGuidePreview } from './ExerciseGuidePreview';
 import { FocusedWorkout } from './FocusedWorkout';
@@ -150,6 +151,9 @@ function RestBox({ free = false }: { free?: boolean }) {
               ? `cuenta atrás · total ${fmtMmss(info.total)}`
               : `sugerido para este ejercicio · total ${fmtMmss(info.total)}`}
         </div>
+        <div class="session-rest-progress" role="progressbar" aria-label="Progreso del descanso" aria-valuenow={Math.round((1 - info.frac) * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <i style={{ width: `${Math.round((1 - info.frac) * 100)}%` }} />
+        </div>
         <div class="sr-actions">
           <button
             class="btn sm"
@@ -187,6 +191,9 @@ function RestStrip() {
         {info.over ? 'descanso terminado' : `siguiente: ${info.label || 'descanso'}`}
       </span>
       <Ring frac={info.frac} size={46} width={4.5} over={info.over} />
+      <span class="sr-strip-progress" role="progressbar" aria-label="Progreso del descanso" aria-valuenow={Math.round((1 - info.frac) * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <i style={{ width: `${Math.round((1 - info.frac) * 100)}%` }} />
+      </span>
     </div>
   );
 }
@@ -348,8 +355,10 @@ function SetRow(props: {
   const set = entry.sets[j];
   if (!set) return null;
   const showRpe = settingsSignal.value.showRpe;
+  const weightStep = unit === 'lb' ? 5 : 2.5;
   const readValue = (event: Event): string => (event.currentTarget as HTMLInputElement).value;
   return (
+    <>
     <div
       class={`set-row${set.done ? ' done' : ''}${props.pending && !simple ? ' pending' : ''}${showRpe && !simple ? ' with-rpe' : ''}${simple ? ` simple-set-row${props.last ? ' last' : ''}` : ''}`}
     >
@@ -438,6 +447,16 @@ function SetRow(props: {
         <span class="set-reps-error tiny warn" role="alert">Escribe al menos una repetición para marcar la serie.</span>
       ) : null}
     </div>
+    {props.pending && !locked ? <div class="set-weight-nudge" role="group" aria-label={`Ajustar peso de la serie ${j + 1}`}>
+      <span>Serie {j+1} · {set.target || `${entry.repMin}–${entry.repMax}`} {exercises.value.find(ex => ex.id === entry.exId)?.tags?.includes('isometrico') ? 's' : 'reps'}</span>
+      {([-weightStep, weightStep] as const).map((delta) => (
+        <button type="button" class="btn sm quiet" key={delta} aria-label={`${delta > 0 ? 'Sumar' : 'Restar'} ${weightStep} ${unit} a la serie ${j + 1}`} onClick={() => {
+          const next = Math.max(0, Math.round(((num(set.weight) || 0) + delta) * 100) / 100);
+          editSet(i, j, 'weight', next);
+        }}>{delta > 0 ? '+' : '−'}{weightStep} {unit}</button>
+      ))}
+    </div> : null}
+    </>
   );
 }
 
@@ -522,6 +541,7 @@ function EntryCard(props: {
   onToggle?: () => void;
   onResetFocus?: () => void;
   simple?: boolean;
+  onReplace?: (index: number) => void;
 }) {
   const { entry: en, index: i, total, unit, onPlates } = props;
   const [notesOpen, setNotesOpen] = useState(false);
@@ -537,6 +557,8 @@ function EntryCard(props: {
   const box = useRef<HTMLDivElement>(null);
   const highlight = props.highlight === true;
   const ex = exercises.value.find((e) => e.id === en.exId);
+  const last = props.collapsed ? null : lastEntry(historySignal.value, en.exId);
+  const lastSet = last?.entry.sets.filter((set) => set.done).at(-1);
   const doneSets = en.sets.filter((s) => s.done && validSetReps(s.reps)).length;
   const firstPendingSet = en.sets.findIndex((set) => !set.done || !validSetReps(set.reps));
   const volume = entryVolume(en, unit);
@@ -646,6 +668,9 @@ function EntryCard(props: {
                 <Icon name="target" />
                 <span class="grow ex-basis-text">{en.basis}</span>
               </span>
+            ) : null}
+            {!props.collapsed && last && lastSet ? (
+              <span class="ex-meta ex-history">Última vez · {last.session.date} · {inputNum(lastSet.weight) || '—'} {last.session.unit} × {inputNum(lastSet.reps) || '—'} {ex?.tags?.includes('isometrico') ? 's' : 'reps'}</span>
             ) : null}
           </span>
           <span class="ex-head-indicator">
@@ -767,6 +792,16 @@ function EntryCard(props: {
                 type="button"
                 class="btn sm ghost"
                 onClick={() => {
+                  props.onReplace?.(i);
+                  setMenuOpen(false);
+                }}
+              >
+                <Icon name="refresh" /> Sustituir ejercicio
+              </button>
+              <button
+                type="button"
+                class="btn sm ghost"
+                onClick={() => {
                   setRestDraft(en.restSec == null ? '' : String(en.restSec));
                   setRestOpen((open) => !open);
                   setMenuOpen(false);
@@ -806,7 +841,7 @@ function EntryCard(props: {
           >
             <span>{props.simple ? 'Serie' : '#'}</span>
             <span>{props.simple ? (unit === 'lb' ? 'lb' : 'kg') : `peso (${unit})`}</span>
-            <span>{props.simple ? 'Reps' : 'reps'}</span>
+            <span>{ex?.tags?.includes('isometrico') ? 'Seg.' : 'Reps'}</span>
             {showRpe && !props.simple ? <span>rpe</span> : null}
             <span>{props.simple ? '' : 'ok'}</span>
             <span />
@@ -1032,6 +1067,7 @@ function EntryList(props: {
   onComplete: (index: number) => void;
   preferred?: number | null;
   simple?: boolean;
+  onReplace?: (index: number) => void;
 }) {
   const [expanded, setExpanded] = useState<number | null>(null);
   useEffect(() => setExpanded(null), [props.session.id]);
@@ -1085,6 +1121,7 @@ function EntryList(props: {
         onToggle={() => setExpanded(expandedIndex === i ? -1 : i)}
         onResetFocus={() => setExpanded(null)}
         simple={props.simple}
+        onReplace={props.onReplace}
       />
     );
   };
@@ -1121,6 +1158,8 @@ export function SessionCard() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [replaceFor, setReplaceFor] = useState<number | null>(null);
+  const [replacement, setReplacement] = useState<string | null>(null);
   const [routinesOpen, setRoutinesOpen] = useState(false);
   const [platesFor, setPlatesFor] = useState<number | null>(null);
   /* índice del último ejercicio añadido (señal compartida: RoutinesView también la usa) */
@@ -1273,6 +1312,36 @@ export function SessionCard() {
           }}
         />
   ) : null;
+  const replacePicker = replaceFor !== null && !replacement ? (
+    <ExercisePickerModal
+      single
+      title={`Sustituir ${session.entries[replaceFor]?.name ?? 'ejercicio'}`}
+      exclude={session.entries.map((entry) => entry.exId)}
+      onClose={() => setReplaceFor(null)}
+      onPick={(ids) => {
+        if (ids[0]) setReplacement(ids[0]);
+      }}
+    />
+  ) : null;
+  const cancelReplacement = () => {
+    setReplacement(null);
+    setReplaceFor(null);
+  };
+  const replaceConfirmation = replacement && replaceFor !== null ? (
+    <Modal title="Confirmar sustitución" sub={session.entries[replaceFor]?.name} onClose={cancelReplacement} foot={
+      <>
+        <button type="button" class="btn ghost" onClick={cancelReplacement}>Cancelar</button>
+        <button type="button" class="btn danger" onClick={() => {
+          const ok = replaceExerciseAt(replaceFor, replacement);
+          setReplacement(null);
+          setReplaceFor(null);
+          if (ok) setMessage({ text: 'Ejercicio sustituido. La nueva prescripción está lista.', tone: 'ok' });
+        }}>Sustituir ejercicio</button>
+      </>
+    }>
+      <p>Se cambiará <b>{session.entries[replaceFor]?.name}</b> por <b>{exercises.value.find((item) => item.id === replacement)?.name}</b>. Se borrarán sus series y notas actuales.</p>
+    </Modal>
+  ) : null;
 
   if (focused && !showingDetails) {
     return (
@@ -1289,6 +1358,8 @@ export function SessionCard() {
           onAdd={() => setPickerOpen(true)}
         />
         {pickExercise}
+        {replacePicker}
+        {replaceConfirmation}
       </>
     );
   }
@@ -1348,6 +1419,11 @@ export function SessionCard() {
                     </button>
                   </div>
                 )}
+                {!focused ? (
+                  <button type="button" class="btn sm quiet mt-s" onClick={() => setSettingsPath('simpleWorkoutMode', true)}>
+                    <Icon name="dumbbell" /> Modo gimnasio
+                  </button>
+                ) : null}
               </div>
               <div class="center">
                 <Clock />
@@ -1374,7 +1450,7 @@ export function SessionCard() {
         {resting && view === 'rest' ? (
           <button class="btn sm quiet mt-s" onClick={() => setView('summary')}>
             <Icon name="list" />
-            Resumen
+            Resumen · {prog.done} de {prog.total} series
           </button>
         ) : null}
       </div>
@@ -1387,6 +1463,7 @@ export function SessionCard() {
               onPlates={setPlatesFor}
               onComplete={completeEntry}
               preferred={focused && showingDetails ? details.entryIndex : null}
+              onReplace={(index) => setReplaceFor(index)}
             />
           ) : (
             <div class="empty">
@@ -1458,6 +1535,8 @@ export function SessionCard() {
           </div>
       </section>
       {pickExercise}
+      {replacePicker}
+      {replaceConfirmation}
       {routinesOpen ? (
         <RoutinePickerModal
           onClose={() => setRoutinesOpen(false)}

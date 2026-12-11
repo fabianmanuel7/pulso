@@ -40,6 +40,10 @@ export interface SessionDoneSummary {
   /** nombre de la sesión anterior con la que se compara, para el texto */
   previousName: string | null;
   previousDate: string | null;
+  /** La sesión anterior con la misma rutina o los mismos ejercicios, para comparar el estímulo. */
+  comparableDate: string | null;
+  comparableName: string | null;
+  comparableDelta: number | null;
 }
 
 /** La sesión inmediatamente anterior por fecha (no cuenta la propia). */
@@ -66,6 +70,30 @@ function sessionDateOf(session: Session): string {
   return String(session.date ?? '');
 }
 
+function previousComparable(sessions: readonly Session[], current: Session): Session | null {
+  const currentDate = sessionDateOf(current);
+  const ids = [...new Set(current.entries.map((entry) => entry.exId))].sort();
+  let best: Session | null = null;
+  for (const candidate of sessions) {
+    if (candidate.id === current.id || sessionDateOf(candidate) >= currentDate) continue;
+    const sameRoutine = !!current.routineId && current.routineId === candidate.routineId;
+    const otherIds = [...new Set(candidate.entries.map((entry) => entry.exId))].sort();
+    const sameExercises =
+      ids.length > 0 &&
+      ids.length === otherIds.length &&
+      ids.every((id, index) => id === otherIds[index]);
+    if (!(sameRoutine || sameExercises)) continue;
+    if (
+      !best ||
+      sessionDateOf(candidate) > sessionDateOf(best) ||
+      (sessionDateOf(candidate) === sessionDateOf(best) &&
+        (candidate.endedAt ?? '') > (best.endedAt ?? ''))
+    )
+      best = candidate;
+  }
+  return best;
+}
+
 /**
  * `sessions` es el historial COMPLETO ya con `current` dentro (es lo que acaba
  * de escribir `commitSession`). De ahí salen la anterior y la racha.
@@ -77,6 +105,7 @@ export function sessionDoneSummary(
 ): SessionDoneSummary {
   const volume = volumeOf(current);
   const previous = previousSession(sessions, current);
+  const comparable = previousComparable(sessions, current);
   const records = newPrs(current, prsBefore(sessions, sessionDateOf(current)));
 
   return {
@@ -90,5 +119,8 @@ export function sessionDoneSummary(
     delta: previous ? volume - volumeOf(previous) : null,
     previousName: previous ? (previous.name ?? null) : null,
     previousDate: previous ? sessionDateOf(previous) : null,
+    comparableDate: comparable ? sessionDateOf(comparable) : null,
+    comparableName: comparable?.name ?? null,
+    comparableDelta: comparable ? volume - volumeOf(comparable) : null,
   };
 }

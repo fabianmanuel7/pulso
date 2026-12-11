@@ -21,7 +21,7 @@ import { sessionDate, volumeOf } from '@/domain/analytics';
 import { dow, weekDates } from '@/domain/dates';
 import { fmtN } from '@/domain/format';
 import { int, num } from '@/domain/num';
-import { trunc } from '@/domain/text';
+
 import type { Exercise, PlanItem, Session } from '@/domain/types';
 import type { Routine, ScheduleDay } from '@/state/store';
 
@@ -241,7 +241,7 @@ export function weekCells(
     return {
       iso: isoDay,
       dow: dow(isoDay),
-      tag: trunc(title || (isToday ? 'hoy' : 'libre'), 26),
+      tag: title || (isToday ? 'hoy' : 'libre'),
       state: dayState(day, list.length),
       volume: list.reduce((total, session) => total + volumeOf(session), 0),
       isToday,

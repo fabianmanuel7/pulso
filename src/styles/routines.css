@@ -390,3 +390,9 @@
     flex: 1 1 42%;
   }
 }
+
+.rt-summary > .between { flex-wrap: wrap; gap: 8px; }
+.rt-summary > .between > .grow { flex-basis: 190px; overflow-wrap: anywhere; }
+.rt-summary > .between > .row { flex-wrap: wrap; }
+.rt-search .input { min-width: min(100%, 180px); width: auto; }
+.rt-search .toggle-pill, .rt-summary .btn.sm { min-height: var(--tap); }
