@@ -750,3 +750,17 @@ describe('fallbackMessage — no filtra el crudo de la API', () => {
     }
   });
 });
+
+it('declara la consulta nativa y conserva la firma del modelo en la respuesta', async () => {
+  const parts = [{functionCall:{name:'consultar_historial',args:{ejercicio:'Plancha'},id:'a'}, thoughtSignature:'opaque'}];
+  const f = makeFetch(reply({candidates:[{content:{parts},finishReason:'STOP'}]}));
+  const result = await generate(opts({historyTool:true}), f);
+  expect(result.toolParts).toEqual(parts);
+  const answers = [{functionResponse:{name:'consultar_historial',id:'a',response:{result:'3 series'}}}];
+  const body = buildBody(opts({historyTool:true,historyExchange:{modelParts:result.toolParts!,answers}}));
+  expect(body).toMatchObject({
+    contents:[{role:'user'}, {role:'model',parts}, {role:'user',parts:answers}],
+    toolConfig:{functionCallingConfig:{mode:'NONE'}},
+  });
+  expect(buildBody(opts({json:true,historyTool:true}))).not.toHaveProperty('tools');
+});

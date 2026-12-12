@@ -1475,6 +1475,12 @@ function SecCoach() {
           a Google (<i>generativelanguage.googleapis.com</i>).
         </p>
       </div>
+      <section class="card mt">
+        <h3 class="h3">Datos que compartes con Gemini</h3>
+        <p class="sub">Solo al pedirle ayuda. Se envían tu mensaje, objetivo, biblioteca, material y rutinas. Los controles se guardan por perfil.</p>
+        <SwitchRow label="Historial deportivo y conversación" hint="Sesiones, calendario, tendencias y mensajes anteriores. Siempre se envía lo que escribas o elijas para la consulta actual." value={ai.shareTrainingHistory !== false} onChange={(v) => setSettingsPath('ai.shareTrainingHistory', v)} />
+        <SwitchRow label="Memoria del Coach" hint="Preferencias y aprendizajes que has guardado." value={ai.shareMemory !== false} onChange={(v) => setSettingsPath('ai.shareMemory', v)} />
+      </section>
       <details class="card mt settings-advanced">
         <summary>Avanzado</summary>
         <p class="sub">Modelo, razonamiento, límites de respuesta e instrucciones personalizadas.</p>

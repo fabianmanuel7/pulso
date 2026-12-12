@@ -413,14 +413,17 @@ suite('edge cases contra Gemini (API real)', () => {
         { generateFn: realGenerate },
       );
       console.log(
-        `[edge] 3A · memoryAdded=${JSON.stringify(a.memoryAdded)} · finish=${a.finish ?? '?'}` +
+        `[edge] 3A · memoryProposed=${JSON.stringify(a.memoryProposed)} · finish=${a.finish ?? '?'}` +
           ` · texto=${JSON.stringify(a.text.slice(0, 400))}`,
       );
       expect(
-        a.memoryAdded.length,
+        a.memoryProposed?.length ?? 0,
         `sin entradas nuevas de memoria: …${a.text.slice(-300)}`,
       ).toBeGreaterThanOrEqual(1);
 
+      const { applyMemoryEntries } = await import('./memory');
+      const confirmed = applyMemoryEntries(store.settings.value.ai.memory ?? '', a.memoryProposed?.join('\n') ?? '');
+      store.setSettingsPath('ai.memory', confirmed.memory);
       const memoria = String(store.settings.value.ai.memory ?? '');
       expect(memoria, `la memoria del store no retiene el dato: ${memoria}`).toMatch(/martes/i);
       expect(memoria, `la memoria del store no retiene los 5 km: ${memoria}`).toMatch(KM);

@@ -234,7 +234,7 @@ describe('secciones del contexto', () => {
 
     expect(text).toContain('próxima serie 1: 24,04 kg anotados');
     expect(text).toContain('Press de banca: 24,04 kg×8');
-    expect(text).toContain('recomendación local inicial: 24,04 kg×8');
+    expect(text).toContain('recomendación inicial: 24,04 kg×8');
     expect(text).toContain('últ3: 24,04×8');
   });
 
@@ -268,6 +268,8 @@ describe('secciones del contexto', () => {
 
   it('el ESTADO ACTUAL trae estímulos, récords y totales', () => {
     expect(text).toContain('Días desde el último estímulo');
+    expect(text).toContain('Pecho: 2 días | 4 series');
+    expect(text).not.toMatch(/recuperación orientativa|estimación de recuperación|mapa de recuperación/i);
     expect(text).toContain('- Pecho: 2 días');
     expect(text).toContain('Récords (1RM estimado): Press de banca');
     expect(text).toContain('Totales: 1 sesiones');
@@ -677,7 +679,7 @@ describe('detalle extra que ve el coach', () => {
     expect(text).toContain('hipótesis que no equivalen a preferencias confirmadas');
     expect(text).toContain('## Patrones aprendidos\n- A menudo deja una serie sin marcar');
     expect(text).toContain('Texto personalizado que se conserva');
-    expect(text).toContain('recomendación local inicial: 75 kg×8, 75 kg×8 · 1/1 series registradas coinciden · dificultad reportada');
+    expect(text).toContain('recomendación inicial: 75 kg×8, 75 kg×8 · 1/1 series registradas coinciden · dificultad reportada');
   });
 });
 
@@ -750,4 +752,26 @@ describe('plan frente a realidad en el contexto', () => {
     expect(text).toContain('- 21 sep 2026 (lun): Empuje A [HECHO:');
     expect(text).toContain('[entrenó distinto al plan]');
   });
+});
+
+it('limita los patrones a datos del perfil compartidos y omite notas privadas', () => {
+  const sessions = [18, 19, 20, 21].map((day, i) => ({
+    ...SESION,
+    id: String(day),
+    date: `2026-09-${day}`,
+    entries: [{
+      exId: 'ex-press',
+      personalNote: 'SOLO_LOCAL',
+      sets: [{ done: true, weight: 50, reps: 6 + i }],
+    }],
+  }));
+  const visible = context({ sessions });
+  expect(visible).toContain('Progresión · Press de banca (confianza inicial)');
+  expect(visible).not.toContain('SOLO_LOCAL');
+  const hidden = context({
+    sessions,
+    settings: { ...AJUSTES, ai: { ...AJUSTES.ai, shareTrainingHistory: false } },
+  });
+  expect(hidden).not.toContain('Patrones personales');
+  expect(hidden).toContain('Sin sesiones registradas todavía.');
 });

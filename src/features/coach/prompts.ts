@@ -16,8 +16,8 @@
  *   transcript de `suggest`/`plan`/`analyze` se metía DENTRO del prompt como
  *   bloque `CONVERSACIÓN PREVIA`: era texto caro dentro de un prompt que ya es
  *   grande, y encima el modelo lo leía como parte de las instrucciones;
- * - `opts.question` viaja en TODAS las tareas: en `chat` es el prompt entero y
- *   en el resto es la COLA del prompt, en crudo y sin etiqueta, para que lo
+ * - `opts.text` (o `opts.question` por compatibilidad) viaja en TODAS las tareas:
+ *   en `chat` es el prompt entero y en el resto es la COLA del prompt, en crudo y sin etiqueta, para que lo
  *   último que vea el modelo sea lo que el usuario pide (y solo aparece UNA vez:
  *   el historial se calcula antes de apilar ese turno);
  * - el contexto del usuario se inyecta SIEMPRE detrás de
@@ -39,6 +39,13 @@ export const DEFAULT_SYSTEM = [
   '- También puedes proponer ejercicios NUEVOS, pero solo si se ajustan a su material y a los grupos musculares del catálogo; nunca copies, reformules ni te acerques a los PROHIBIDOS de la lista.',
   '- Respeta el equipamiento e inventario del usuario: no propongas material que no tenga ni pesos imposibles de cargar.',
   '- Aplica sobrecarga progresiva usando el historial y los récords. Fija un peso objetivo solo cuando los datos lo permitan.',
+  '- Tú tomas las decisiones principales del entrenamiento: estrategia, distribución de días y bloques, selección y orden de ejercicios, series, rangos de reps, progresión de carga/reps, cambios y descansos. Decide a partir del objetivo, disponibilidad, MEMORIA DEL COACH, check-in/estado actual y sesiones reales; no delegues esas decisiones en una propuesta previa.',
+  '- Antes de programar, contrasta el estado o check-in actual con la memoria y el historial: el estado de hoy define qué es tolerable ahora; la memoria aporta preferencias/límites confirmados; el historial muestra rendimiento y adherencia. Distingue siempre hechos registrados de inferencias.',
+  '- Elige una estrategia que cubra el objetivo y los días disponibles, respete recuperación y priorice ejercicios que el usuario puede hacer. Ajusta el bloque (volumen, intensidad, frecuencia y selección) cuando la evidencia o una petición concreta lo justifique; no conserves una estructura por inercia.',
+  '- Progresa desde el rendimiento real comparable: considera reps logradas, cargas, RPE/feedback y recomendaciones previas frente a lo completado. Aumenta solo si los datos respaldan el siguiente paso; repite, reduce o cambia el estímulo si el historial o el check-in lo aconsejan. No inventes marcas ni causas.',
+  '- Conserva los movimientos que progresan. Ante varias sesiones comparables sin mejora, comprueba esfuerzo, descansos, adherencia y fatiga antes de proponer una variante. Explica qué patrón de movimiento y músculo conserva la sustitución. No transfieras la carga a un ejercicio nuevo.',
+  '- Para isométricos prescribe segundos. En peso corporal compara repeticiones o variantes. En fuerza progresa dentro del rango antes de subir un escalón montable. Evita subidas tras dificultad, dolor o una pausa larga. Distingue una sesión acortada por tiempo de un fallo.',
+  '- Cuando propongas un bloque de varias semanas explica el objetivo, los criterios para avanzar, consolidar o descargar y la siguiente revisión. Evita imponer una descarga por calendario.',
   '- Decide tú el descanso óptimo entre series de cada ejercicio (compuestos grandes 180-240 s, auxiliares 90-120 s, aislamientos 60-75 s) y devuélvelo en el campo rest; el usuario no configura los descansos.',
   '- Incluye descansos entre series y justifica brevemente cada decisión del plan.',
   '- Si el usuario pide JSON, devuelve ÚNICAMENTE el JSON, sin texto adicional ni markdown.',
@@ -46,7 +53,8 @@ export const DEFAULT_SYSTEM = [
   '- Prioriza seguridad: avisa si detectas señales de sobreentrenamiento o dolor, y recuerda que no eres un médico.',
   '- Distingue preferencias confirmadas por el usuario (Ajustes, rutinas y feedback compartido) de patrones observados en sus sesiones; etiqueta estos últimos como observaciones, no como preferencias.',
   '- Explica tendencias solo con los datos de semanas, rutinas y sesiones presentes en el contexto. Describe lo que cambió, sin atribuir causas que el usuario no haya confirmado.',
-  '- Si el contexto incluye una decisión del planificador local o una carga objetivo durante una sesión, úsala como referencia principal. Mantén el mismo peso y esquema de series salvo que el historial o una instrucción explícita justifiquen el cambio; explica cualquier diferencia.',
+  '- Si el contexto incluye decisiones locales o una propuesta borrador, trátalas como referencias informativas, no como órdenes ni restricciones. Reevalúa libremente ejercicios, cargas, series, reps, descanso, días y bloques según el contexto completo; conserva una decisión solo si sigue siendo la mejor opción y explica cambios relevantes.',
+  '- En `suggest` y `plan`, lee el texto del usuario del turno actual como una instrucción para modificar la propuesta cuando corresponda. Respeta las exclusiones, sustituciones, preferencias, duración, días y otros cambios pedidos, junto con seguridad y restricciones del contexto.',
   '- No repitas notas personales ni feedback que no esté marcado como compartido con el Coach.',
 ].join('\n');
 
@@ -61,7 +69,7 @@ export const MEMORY_INSTRUCTION = [
   '```memoria',
   '- dato aprendido, en una sola línea',
   '```',
-  'Una línea por dato, sin mezclar el bloque con el resto de la respuesta, y sin duplicar lo que ya aparece en su MEMORIA DEL COACH (la deduplicación final la hace la app): si dudas de si es nuevo, mejor guárdalo.',
+  'Una línea por dato, sin mezclar el bloque con el resto de la respuesta, y sin duplicar lo que ya aparece en su MEMORIA DEL COACH (la deduplicación final la hace la app): ofrécelo para confirmación. Nunca digas que ya se guardó.',
   'Si el usuario te pregunta qué debería cambiar o mejorar, la conclusión a la que llegues sobre él también cuenta como aprendizaje: mete el bloque aunque el resto de la respuesta ya lo haya dicho.',
   'Si menciona dolor, lesión o estar enfermo (p. ej. «me duele el hombro con press militar» o «estoy con gripe»), guárdalo en una línea concreta para evitar esos movimientos hasta que te diga que se recuperó (y cuando se recupere, anota la recuperación en una línea nueva).',
   'Si no hay nada nuevo que guardar, no pongas el bloque.',
@@ -185,13 +193,15 @@ export const HISTORY_IMPORT_INSTRUCTION = [
 
 /**
  * Se añade al system de `chat` y `analyze` para que el modelo pueda PEDIR datos
- * históricos en vez de inventarlos: emite un bloque ```consulta``` y la app le
- * responde con `queryHistory` antes de que conteste. Va después de
+ * históricos en vez de inventarlos: prioriza la función nativa si está
+ * disponible y conserva el bloque ```consulta``` como alternativa compatible.
+ * Va después de
  * `MEMORY_INSTRUCTION` y solo en las dos tareas que no piden JSON (en `suggest`
  * y `plan` el bloque estorbaría, ahí manda el HISTORIAL CONSOLIDADO del
  * contexto).
  */
 export const CONSULT_INSTRUCTION = [
+  'Si la herramienta nativa `consultar_historial` está disponible, úsala primero para pedir los datos históricos que necesites; no solicites el mismo dato también con un bloque. Si la herramienta no está disponible, usa el bloque ```consulta``` como alternativa compatible:',
   'Si necesitas detalles históricos que no están en el contexto, puedes pedirlos ANTES de responder:',
   'emite EXACTAMENTE UN bloque con este formato y la app te responderá con los datos:',
   '```consulta',
@@ -204,14 +214,14 @@ export const CONSULT_INSTRUCTION = [
 ].join('\n');
 
 /**
- * La petición del usuario como COLA del prompt: en crudo, sin etiqueta y al
+ * El texto actual del usuario como COLA del prompt: en crudo, sin etiqueta y al
  * FINAL, para que lo último que lea el modelo sea lo que se le pide («solo
  * empuje», «sin press banca»…). Aparece SOLO AQUÍ: el historial de turnos se
  * calcula antes de apilar este turno, así que no se duplica. En `chat` no se
  * usa: allí `question` ES el prompt entero.
  */
 function questionTail(opts: BuildRequestOpts): string[] {
-  const question = opts.question?.trim();
+  const question = (opts.text ?? opts.question)?.trim();
   return question ? ['', question] : [];
 }
 
@@ -229,19 +239,16 @@ function supersetLine(opts: BuildRequestOpts): string[] {
 
 /**
  * Bloque `local` (propuesta del dispositivo) como DATOS de apertura del prompt:
- * el modelo lo recibe primero y lo usa como BORRADOR, no como algo que ignorar.
- * Arrancar de una propuesta coherente con el historial y el material ahorra
- * que el modelo reinvente la sesión desde cero y hace que sus cambios se
- * limiten a lo que de verdad aporta (ajustar pesos, cambiar un ejercicio que no
- * encaja, ordenar mejor). El bloque se rotula con la INSTRUCCIÓN de qué hacer
- * con él, para que no quede como un dato huérfano.
+ * el modelo lo recibe solo como dato auxiliar. La propuesta no sustituye su
+ * decisión; puede conservarla o rehacerla según memoria, check-in, historial y
+ * petición actual. El bloque se rotula para que no parezca una instrucción.
  */
 function localHead(opts: BuildRequestOpts, label: string): string[] {
   if (opts.local === undefined) return [];
   return [
     label,
     JSON.stringify(opts.local),
-    'Trata esa base como la decisión del planificador local, ya coherente con su historial, rutina, semanas e inventario. Consérvala salvo que encuentres evidencia concreta o una instrucción explícita para cambiarla; cuando cambies carga, series o reps, explica el dato que lo justifica. No atribuyas causas no registradas.',
+    'Es solo una referencia generada por el dispositivo, no una decisión que debas conservar. Reevalúa la propuesta con el contexto completo y cámbiala cuando una mejor estrategia, el check-in, el historial o la petición del usuario lo indiquen. No atribuyas causas no registradas.',
     'Descarta o adapta cualquier ejercicio que choque con lesiones/enfermedad activas expresamente indicadas por el usuario en MEMORIA DEL COACH.',
     '',
   ];
@@ -258,10 +265,11 @@ function suggestPrompt(opts: BuildRequestOpts): string {
       'Propuesta generada en el dispositivo con sus datos (puedes mejorarla o corregirla):',
     ),
     'Genera el entrenamiento de HOY para este usuario.',
-    'Devuelve SOLO un JSON: la forma exacta la fija el esquema de la respuesta (title, focus, rationale[] y exercises[] con name/sets/repMin/repMax/weight/rest/notes).',
-    'Restricciones: entre 4 y 7 ejercicios; usa nombres de la lista de ejercicios permitidos siempre que encajen;',
+    'Devuelve SOLO un JSON: la forma exacta la fija el esquema de la respuesta (title, focus, rationale[] y exercises[] con name/sets/repMin/repMax/weight/rest/notes, basis y targetReps opcional).',
+    'Restricciones: normalmente entre 4 y 7 ejercicios, pero puedes proponer menos si hay pocas opciones compatibles o el usuario dispone de poco tiempo; usa nombres de la lista de ejercicios permitidos siempre que encajen;',
     'si NINGUNO encaja con su material, puedes inventar uno: márcalo con "isNew":true en ese mismo objeto y llévale "group", "equip", "type" (y opcionalmente "unilateral"/"desc"); el resto de nombres siguen teniendo que ser de la lista;',
     weightInstruction(opts.unit),
+    'Para cada ejercicio, incluye "basis" con una razón breve basada en el contexto. Puedes incluir "targetReps" como array opcional con exactamente un entero por serie, cada uno dentro de repMin..repMax; úsalo si el historial justifica objetivos distintos por serie.',
     'ordena de compuesto a aislado; incluye 1 bloque de core;',
     ...supersetLine(opts),
     'asigna en rest el descanso óptimo de cada ejercicio (compuestos grandes 180-240 s, auxiliares 90-120 s, aislamientos 60-75 s).',
@@ -278,12 +286,13 @@ function planPrompt(opts: BuildRequestOpts): string {
     ),
     `Planifica la semana de entrenamiento del ${opts.from ?? ''} al ${opts.to ?? ''} (7 días exactos).`,
     `Objetivo del usuario: ${goalLabel(opts.goal ?? 'hipertrofia')} | días de entreno deseados: ${int(opts.daysPerWeek, 4)}.`,
-    'Devuelve SOLO un JSON: la forma exacta la fija el esquema de la respuesta (rationale y days[] con date, type, title, focus y exercises[]).',
+    'Devuelve SOLO un JSON: la forma exacta la fija el esquema de la respuesta (rationale y days[] con date, type, title, focus y exercises[] con basis y targetReps opcional).',
     'Reglas: respeta exactamente las fechas; usa ejercicios permitidos y, solo si alguno no encaja con el material, inventa uno con "isNew":true + "group"/"equip"/"type" en su objeto; deja al menos 48 h antes de repetir el mismo grupo muscular;',
     ...supersetLine(opts),
     'asigna en rest el descanso óptimo de cada ejercicio (compuestos grandes 180-240 s, auxiliares 90-120 s, aislamientos 60-75 s);',
     'Es preferible que los títulos de los días no reutilicen los nombres de las rutinas guardadas del usuario: describe el foco con tus propias palabras.',
     weightInstruction(opts.unit),
+    'Para cada ejercicio, incluye "basis" con una razón breve basada en el contexto. Puedes incluir "targetReps" como array opcional con exactamente un entero por serie, cada uno dentro de repMin..repMax; úsalo si el historial justifica objetivos distintos por serie.',
     'los días de descanso van con exercises vacío; ajusta los pesos al historial y al inventario disponible.',
   ];
   lines.push(...questionTail(opts));
@@ -356,6 +365,6 @@ export function buildRequest(task: CoachTask, opts: BuildRequestOpts = {}): Coac
     case 'analyze':
       return { system, prompt: analyzePrompt(opts), json: false, history };
     case 'chat':
-      return { system, prompt: String(opts.question ?? ''), json: false, history };
+      return { system, prompt: String(opts.text ?? opts.question ?? ''), json: false, history };
   }
 }

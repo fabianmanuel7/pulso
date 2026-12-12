@@ -28,6 +28,11 @@ export interface ChatMsg {
 
 /** Opciones de una llamada a `generateContent`. */
 export interface GenOpts {
+  /** Herramienta de lectura, disponible solo en conversación y análisis. */
+  historyTool?: boolean;
+  historyExchange?: { modelParts: ApiPart[]; answers: { functionResponse: {
+    name: string; id?: string; response: { result: string }
+  }}[] };
   /** API key de Google; se manda en la cabecera, jamás en la URL. */
   apiKey: string;
   /** Modelo concreto; si no viene se usa `DEFAULT_MODEL`. */
@@ -70,6 +75,8 @@ export interface GenOpts {
 
 /** Resultado de una llamada correcta. */
 export interface GenResult {
+  /** Turno original de Gemini, necesario para devolver las firmas de las llamadas. */
+  toolParts?: ApiPart[];
   /** Texto final (sin pensamientos), recortado. */
   text: string;
   /** Partes con `thought: true`, solo si la respuesta las trae. */
@@ -216,6 +223,7 @@ function timeoutError(timeoutMs: number): GeminiError {
 
 /** Cuerpo de la respuesta, leído campo a campo y de forma tolerante. */
 interface ApiPart {
+  functionCall?: { name: string; args?: unknown; id?: string };
   text?: string;
   thought?: boolean;
 }
@@ -345,7 +353,25 @@ export function buildBody(o: GenOpts, opts: { dropThinking?: boolean } = {}): un
   if (tc) generationConfig.thinkingConfig = tc;
 
   return {
-    contents,
+    contents: o.historyExchange ? [
+      ...contents,
+      { role: 'model', parts: o.historyExchange.modelParts },
+      { role: 'user', parts: o.historyExchange.answers },
+    ] : contents,
+    ...(o.historyTool && !o.json ? {
+      tools: [{ functionDeclarations: [{
+        name: 'consultar_historial',
+        description: 'Consulta series registradas de un ejercicio concreto del perfil actual.',
+        parameters: { type: 'OBJECT', properties: {
+          ejercicio: { type: 'STRING', description: 'Nombre exacto del ejercicio' },
+          tipo: { type: 'STRING', enum: ['full','reciente','evolucion'] },
+          desde: { type: 'STRING', description: 'Fecha inicial YYYY-MM-DD' },
+          hasta: { type: 'STRING', description: 'Fecha final YYYY-MM-DD' },
+          limite: { type: 'INTEGER' },
+        }, required: ['ejercicio'] },
+      }] }],
+      ...(o.historyExchange ? { toolConfig: { functionCallingConfig: { mode: 'NONE' } } } : {}),
+    } : {}),
     systemInstruction: { parts: [{ text: o.system }] },
     generationConfig,
   };
@@ -624,12 +650,15 @@ async function requestOnce(
 
   const finish = candidate.finishReason;
   const out: GenResult = { text: text.trim(), model, ms: Date.now() - t0 };
+  if (o.historyTool && !o.historyExchange && !o.json && candidate.content?.parts?.some(part => part.functionCall)) {
+    out.toolParts = candidate.content.parts;
+  }
   const thinking = thoughts.trim();
   if (thinking) out.thoughts = thinking;
   if (finish) out.finish = finish;
   /* Sin texto utilizable → `empty` (reintentable). MAX_TOKENS NO: hay que
      enseñar el trozo parcial a la UI, y repetir con el mismo tope no arregla nada. */
-  if (finish === 'MALFORMED_RESPONSE' || (!out.text && finish !== 'MAX_TOKENS')) {
+  if (finish === 'MALFORMED_RESPONSE' || (!out.text && !out.toolParts && finish !== 'MAX_TOKENS')) {
     throw new GeminiError('empty', unusableMessage(finish));
   }
 

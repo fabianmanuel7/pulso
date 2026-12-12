@@ -294,6 +294,7 @@ function fromPlanItem(entry: ActiveEntry, item: ResolvedPlanItem, unit: Unit): A
           ...(blank ?? { weight: '', reps: '', done: false, ts: null, rpe: null }),
           weight,
           reps: int(item.targetReps?.[index] ?? set.reps, reps),
+          ...(item.targetReps ? { target: int(item.targetReps[index],reps) } : {}),
           done: false,
           ts: null,
           rpe: null,
@@ -321,7 +322,9 @@ function fromPlanItem(entry: ActiveEntry, item: ResolvedPlanItem, unit: Unit): A
           },
         }
       : item.recommendation
-        ? { adaptation: { recommended: item.recommendation } }
+        ? { adaptation: { recommended: item.sourceUnit && item.sourceUnit !== unit
+          ? {...item.recommendation, sets:sets.map(set => ({weight:set.weight === '' ? null : set.weight, reps:int(set.reps,reps)}))}
+          : item.recommendation } }
         : {}),
     ...(item.basis
       ? { basis: item.basis }

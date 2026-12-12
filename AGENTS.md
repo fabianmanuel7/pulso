@@ -254,8 +254,9 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
   con el planificador local; la UI usa la misma función (`ui/routines-helpers.ts`). El esquema permite
   omitir `weight` si faltan datos para fijar la carga. `0` representa peso corporal.
 - **Fallback local**: `suggest`/`plan` sin key, o con fallo de red/auth/cuota o JSON ilegible, resuelven
-  con `local.ts` y marcan `origin: 'local'` + `fallback` (motivo conservado para la vista). La base
-  local viaja además DENTRO del prompt como borrador a mejorar (`localHead` en `prompts.ts`).
+  con `local.ts` y marcan `origin: 'local'` + `fallback` (motivo conservado para la vista). Con clave,
+  Gemini decide a partir del contexto sin borrador local. `weights.ts` comprueba las cargas.
+  Las preferencias nuevas requieren confirmación y el envío de memoria e historial se controla por perfil.
 - **Sugerir entreno**: la propuesta queda en su tarjeta de Coach. «Empezar este entreno» la convierte
   en plan de sesión en el orden y prescripción propuestos; no crea rutinas. El acceso «Guardar como
   rutina» es independiente. Los ejercicios inexistentes se ofrecen para crear o descartar, y hay que
@@ -285,7 +286,7 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
   las notas/cues de prescripción, no las notas personales por defecto.
 - **Contexto de carga**: la sesión activa muestra los datos anotados de la primera serie pendiente
   y el objetivo de reps si está guardado en esa serie. El historial distingue el rango de la plantilla
-  de la recomendación local inicial. Las referencias de carga del plan usan la semana del cursor.
+  de la recomendación inicial. Las referencias de carga del plan usan la semana del cursor.
 - **Vista previa antes de aplicar**: la propuesta enseña el impacto por fechas y días antes de escribir
   el calendario. Solo «Aplicar al calendario» confirma los cambios; pedir otra propuesta o descartarla
   no altera el plan guardado. Local e IA usan la semana del cursor y se omiten fechas de respuesta que

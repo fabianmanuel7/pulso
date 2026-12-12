@@ -1,0 +1,41 @@
+.replacement {
+  display: grid;
+  gap: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.replacement p {
+  margin: 0;
+}
+.replacement-reasons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.replacement-reasons .btn,
+.replacement .replacement-option {
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+}
+.replacement-reasons [aria-pressed='true'] {
+  border-color: var(--accent-text);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.replacement .replacement-option {
+  justify-content: space-between;
+  text-align: start;
+  padding: 12px;
+}
+.replacement-option small {
+  display: block;
+  font-weight: 400;
+}
+.replacement-preview {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}

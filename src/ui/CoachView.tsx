@@ -54,7 +54,7 @@ import { fromKg, toKg } from '@/domain/units';
 import { GeminiError, testConnection } from '@/features/coach/client';
 import type { ChatMsg } from '@/features/coach/client';
 import { useCoachWait, WaitMeta } from './coach-wait';
-import { MEMORY_LIMIT, defaultMemory } from '@/features/coach/memory';
+import { MEMORY_HEADINGS, MEMORY_LIMIT, applyMemoryEntries, defaultMemory } from '@/features/coach/memory';
 import { creationsFromPayload, parseJSON } from '@/features/coach/parse';
 import type { CoachTask } from '@/features/coach/types';
 import {
@@ -83,7 +83,10 @@ import {
 import type { ChatLine, CreationState, MdSpan } from '@/state/chat';
 import { createExerciseFromAI, requestEdit } from '@/state/exercise-create';
 import { active, equipment, exercises, patchSettings, settings } from '@/state/store';
+import { activeProfileId } from '@/state/profiles';
 import { startFromPlan } from '@/state/session';
+import { currentFocus, removeFocus, type ActionPreview } from '@/state/coach-actions';
+import { LearningPanel } from '@/ui/LearningPanel';
 import { HelpBtn } from '@/ui/HelpModal';
 import { Icon } from '@/ui/Icon';
 import { Modal } from '@/ui/Modal';
@@ -931,20 +934,32 @@ function StatusCard() {
  */
 function MemoryPanel() {
   const memory = settings.value.ai.memory ?? '';
-  const [draft, setDraft] = useState(memory);
+  const [draft, setDraft] = useState(() => memorySections(memory));
   const [saved, setSaved] = useState(false);
+  const [preference, setPreference] = useState('');
+  const [confirmPreference, setConfirmPreference] = useState('');
 
   useEffect(() => {
-    setDraft(memory);
+    setDraft(memorySections(memory));
   }, [memory]);
 
-  const over = draft.length > MEMORY_LIMIT;
-  const dirty = draft !== memory;
+  const serialized = serializeMemory(draft);
+  const over = serialized.length > MEMORY_LIMIT;
+  const dirty = serialized !== memory;
 
   const persist = (next: string): void => {
     patchSettings({ ai: { ...settings.value.ai, memory: next } });
-    setDraft(next);
+    setDraft(memorySections(next));
     setSaved(true);
+  };
+
+  const rememberPreference = (): void => {
+    const item = confirmPreference.trim();
+    if (!item) return;
+    const next: MemorySections = { ...draft, '## Preferencias': `${draft['## Preferencias']}${draft['## Preferencias'] ? '\n' : ''}- ${item}` };
+    persist(serializeMemory(next));
+    setPreference('');
+    setConfirmPreference('');
   };
 
   return (
@@ -960,19 +975,25 @@ function MemoryPanel() {
         </span>
       </summary>
       <div class="mt-s">
-        <textarea
-          class="input"
-          rows={8}
-          value={draft}
-          aria-label="Memoria del coach"
-          onInput={(e) => {
-            setDraft(e.currentTarget.value);
-            setSaved(false);
-          }}
-        />
+        {MEMORY_HEADINGS.map((heading) => (
+          <label class="field mt-s" key={heading}>
+            <span class="tiny"><strong>{heading.replace(/^## /, '')}</strong></span>
+            <textarea
+              class="input"
+              rows={Math.max(2, Math.min(5, draft[heading].split('\n').length + 1))}
+              value={draft[heading]}
+              aria-label={heading.replace(/^## /, '')}
+              placeholder="Añade aquí una nota por línea"
+              onInput={(e) => {
+                setDraft((current) => ({ ...current, [heading]: e.currentTarget.value }));
+                setSaved(false);
+              }}
+            />
+          </label>
+        ))}
         <div class="between mt-s">
           <span class={`tiny ${over ? 'warn' : 'muted'}`}>
-            {draft.length} / {MEMORY_LIMIT} caracteres
+            {serialized.length} / {MEMORY_LIMIT} caracteres
           </span>
           <span class="tiny ok">{saved ? 'Guardada' : ''}</span>
         </div>
@@ -981,7 +1002,7 @@ function MemoryPanel() {
             type="button"
             class="btn sm primary"
             disabled={!dirty || over}
-            onClick={() => persist(draft.slice(0, MEMORY_LIMIT))}
+            onClick={() => persist(serialized)}
           >
             <Icon name="check" />
             Guardar
@@ -991,13 +1012,48 @@ function MemoryPanel() {
             Restablecer plantilla
           </button>
         </div>
+        <div class="card tight mt-s">
+          <strong class="tiny">Recordar una preferencia</strong>
+          <div class="tiny muted mt-s">Se guardará en la categoría Preferencias de este perfil y se usará en futuras consultas al coach.</div>
+          <div class="row mt-s" style="gap:8px">
+            <input class="input" value={preference} aria-label="Preferencia para recordar" placeholder="Ej.: prefiero entrenar por la mañana" onInput={(e) => setPreference(e.currentTarget.value)} />
+            <button type="button" class="btn sm ghost" disabled={!preference.trim()} onClick={() => setConfirmPreference(preference.trim())}>Añadir</button>
+          </div>
+          {confirmPreference ? (
+            <div class="mt-s" role="group" aria-label="Confirmar preferencia">
+              <div class="tiny">¿Guardar esta preferencia? “{confirmPreference}”</div>
+              <div class="row mt-s" style="gap:8px">
+                <button type="button" class="btn sm primary" onClick={rememberPreference}>Sí, recordar</button>
+                <button type="button" class="btn sm ghost" onClick={() => setConfirmPreference('')}>Cancelar</button>
+              </div>
+            </div>
+          ) : null}
+        </div>
         <div class="tiny muted mt-s">
-          El coach añade aquí lo que aprende de ti en cada respuesta (se ve al instante). Límite de{' '}
+          Las propuestas del coach se guardan solo después de que las confirmes. Límite de{' '}
           {MEMORY_LIMIT} caracteres: si se pasa, se recortan las entradas de patrones más antiguas.
         </div>
       </div>
     </details>
   );
+}
+
+type MemorySections = Record<(typeof MEMORY_HEADINGS)[number], string>;
+
+function memorySections(raw: string): MemorySections {
+  const result = Object.fromEntries(MEMORY_HEADINGS.map((heading) => [heading, '']));
+  let current: (typeof MEMORY_HEADINGS)[number] | null = null;
+  for (const line of raw.split(/\r?\n/)) {
+    const heading = MEMORY_HEADINGS.find((item) => item.toLowerCase() === line.trim().toLowerCase());
+    if (heading) { current = heading; continue; }
+    const destination = current ?? '## Perfil';
+    result[destination] += `${result[destination] ? '\n' : ''}${line}`;
+  }
+  return result;
+}
+
+function serializeMemory(sections: MemorySections): string {
+  return MEMORY_HEADINGS.map((heading) => `${heading}\n${sections[heading].trim()}`.trim()).join('\n\n');
 }
 
 /* ---------- acciones rápidas ---------- */
@@ -1039,6 +1095,36 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
     label: 'Analizar progreso',
     icon: 'chart',
     ask: 'Analiza mi progreso de las últimas 6 semanas.',
+  },
+  {
+    task: 'analyze',
+    label: 'Revisión semanal',
+    icon: 'calendar',
+    ask: 'Haz una revisión de mi última semana de entrenamiento: resume lo que muestran los datos, señala tendencias con cautela y propón un ajuste concreto para la semana siguiente.',
+  },
+  {
+    task: 'analyze',
+    label: 'Revisión mensual',
+    icon: 'chart',
+    ask: 'Haz una revisión de mis últimas 4 semanas de entrenamiento. Resume constancia, volumen, ejercicios y récords usando solo datos disponibles, y sugiere prioridades para el mes siguiente.',
+  },
+  {
+    task: 'chat',
+    label: 'Estrategia inicial',
+    icon: 'target',
+    ask: 'Con mis objetivos, experiencia, equipo y entrenamiento reciente disponibles, propón una estrategia inicial para las próximas 4 semanas. Señala qué información falta y no inventes datos.',
+  },
+  {
+    task: 'chat',
+    label: 'Estrategia por bloques',
+    icon: 'bars',
+    ask: 'Diseña una estrategia de entrenamiento por bloques para mis próximas 8 semanas según mi historial, objetivo y equipo disponibles. Explica el foco de cada bloque, cómo revisar el progreso y cuándo ajustar; no inventes datos faltantes.',
+  },
+  {
+    task: 'chat',
+    label: 'Sugerencias contextuales',
+    icon: 'sparkles',
+    ask: 'A partir de mi contexto y datos disponibles, identifica hasta tres acciones proactivas que puedan ayudarme ahora. Para cada una explica qué dato la justifica y pregunta antes de hacer cambios o guardar información.',
   },
   {
     task: 'chat',
@@ -1103,6 +1189,13 @@ export function CoachView() {
   const [draft, setDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [proposal, setProposal] = useState<(ActionPreview & {profile:string}) | null>(null);
+  const priority = currentFocus();
+  const profile = activeProfileId.value;
+  useEffect(() => {
+    setProposal(previous => previous?.profile === profile ? previous : null);
+  }, [profile]);
+  const [pendingMemory, setPendingMemory] = useState<{ profileId: string; entries: string[] } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
   /* El historial puede cambiar FUERA de esta vista (import de datos, «Borrar
@@ -1142,6 +1235,7 @@ export function CoachView() {
        las cuatro tareas como `contents` de Gemini: si no, «los récords que te
        pasé antes» se perdía al pedir un entreno con el chip (P1). */
     const history = promptHistory();
+    const requestProfile = activeProfileId.value;
     const requestModel = String(settings.value.ai.model ?? '');
     const requestUnit = settings.value.units;
     const requestTimestamp = nowTs();
@@ -1151,10 +1245,24 @@ export function CoachView() {
     try {
       const out = await runCoachTask(task, {
         ...turnOpts(text, history),
+        interactiveActions: task === 'chat',
         signal,
         onSlow: wait.markSlow,
       });
+      if (activeProfileId.value !== requestProfile) {
+        toast('El perfil cambió mientras respondía el coach; no guardé esta respuesta.', { kind: 'warn' });
+        return;
+      }
       addChat(resultLine(task, out, requestModel, requestUnit, requestTimestamp));
+      if (out.actionPreview) setProposal({...out.actionPreview,profile:requestProfile});
+      if (out.adjustments?.length) {
+        addChat({
+          role: 'sys',
+          text: `Ajusté la propuesta antes de mostrarla para no recomendar cargas sin respaldo:\n${out.adjustments.map((item) => `- ${item}`).join('\n')}`,
+          ts: nowTs(),
+        });
+      }
+      if (out.memoryProposed?.length) setPendingMemory({ profileId: requestProfile, entries: out.memoryProposed });
       ok = true;
     } catch (err) {
       /* Cancelar no es un fallo de la API: se dice tal cual, sin mandar a
@@ -1249,6 +1357,7 @@ export function CoachView() {
       });
       const { items, unresolved } = resolveCoachItems(kept, {
         preserveAdaptive: line.origin === 'local',
+        gemini: line.origin === 'model',
       });
       const keptPayload = {
         ...(isPlain(sessionPayload) ? sessionPayload : payload),
@@ -1517,7 +1626,7 @@ export function CoachView() {
           <StatusCard />
           <div class="label mt">Acciones</div>
           <div class="coach-menu-actions">
-            {QUICK_ACTIONS.slice(2).map((action) => (
+          {QUICK_ACTIONS.slice(2).map((action) => (
             <button
               key={action.label}
               type="button"
@@ -1536,7 +1645,56 @@ export function CoachView() {
             </button>
           ))}
           </div>
+          <LearningPanel />
+          {priority && (
+            <div class="card tight mt-s">
+              <div class="label">Prioridad temporal</div>
+              <p>{priority}</p>
+              {settings.value.ai.shareMemory === false && <p class="tiny">En pausa mientras la memoria esté desactivada.</p>}
+              <button type="button" class="btn ghost sm" onClick={() => {
+                if (!removeFocus()) toast('No se pudo quitar la prioridad.', {kind:'err'});
+              }}>Quitar prioridad</button>
+            </div>
+          )}
           <MemoryPanel />
+        </Modal>
+      ) : null}
+      {proposal && proposal.profile === activeProfileId.value && (
+        <Modal title="Revisar cambios" onClose={() => setProposal(null)}>
+          <p class="tiny muted">Estos cambios solo se guardarán en este perfil si los confirmas.</p>
+          {proposal.lines.map((line,i) => <p key={i}>{line}</p>)}
+          <div class="row wrap gap mt">
+            <button type="button" class="btn ghost" onClick={() => setProposal(null)}>Cancelar</button>
+            <button type="button" class="btn primary" onClick={() => {
+              const applied = proposal.confirm();
+              setProposal(null);
+              addChat({role:'sys',ts:nowTs(), text: applied
+                ? 'Cambios confirmados.\n' + proposal.lines.join('\n')
+                : 'No se guardaron los cambios. Revisa el perfil, los datos y los permisos y vuelve a pedir la propuesta.'});
+            }}>Confirmar cambios</button>
+          </div>
+        </Modal>
+      )}
+      {pendingMemory ? (
+        <Modal title="¿Guardar estos recuerdos?" onClose={() => setPendingMemory(null)}>
+          <p class="tiny muted">El coach propuso guardar estos datos en la memoria de este perfil. Solo se añadirán si lo confirmas.</p>
+          <div class="card tight mt-s">
+            {pendingMemory.entries.map((entry, i) => <div class="tiny" key={`${i}-${entry}`}>{entry}</div>)}
+          </div>
+          <div class="row wrap mt" style="gap:8px">
+            <button type="button" class="btn primary" onClick={() => {
+              if (activeProfileId.value !== pendingMemory.profileId) {
+                toast('El perfil cambió; no guardé la memoria propuesta.', { kind: 'warn' });
+                setPendingMemory(null);
+                return;
+              }
+              const next = applyMemoryEntries(settings.value.ai.memory ?? '', pendingMemory.entries.join('\n')).memory;
+              patchSettings({ ai: { ...settings.value.ai, memory: next } });
+              setPendingMemory(null);
+              toast('Memoria guardada en este perfil.', { kind: 'ok' });
+            }}>Guardar recuerdos</button>
+            <button type="button" class="btn ghost" onClick={() => setPendingMemory(null)}>Ahora no</button>
+          </div>
         </Modal>
       ) : null}
     </section>

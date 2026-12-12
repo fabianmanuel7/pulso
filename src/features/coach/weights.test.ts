@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Exercise, PlateStock, Session } from '@/domain/types';
+import { validateCoachPayloadWeights } from './weights';
+import type { CoachWeightSnapshot } from './weights';
+
+const weighted: Exercise = {
+  id: 'press', name: 'Press de banca', group: 'pecho', equip: 'barra_olimpica',
+  type: 'compuesto', sets: 3, repMin: 6, repMax: 10, rest: 120,
+  allowed: true, custom: false, bw: false, tags: [], tips: '',
+};
+const machine: Exercise = { ...weighted, id: 'jalon', name: 'Jalón', equip: 'maquina_polea' };
+const bodyweight: Exercise = { ...weighted, id: 'dominadas', name: 'Dominadas', equip: '', bw: true };
+const plates: PlateStock[] = [{ w: 2.5, unit: 'kg', discs: 4, on: true }];
+
+function session(
+  exId: string,
+  weight: number,
+  done = true,
+  unit: 'kg' | 'lb' = 'kg',
+  date = '2026-12-01',
+  failed = false,
+): Session {
+  return {
+    id: `s-${exId}-${date}`, date, startedAt: `${date}T10:00:00.000Z`,
+    endedAt: `${date}T11:00:00.000Z`, unit,
+    entries: [{
+      exId, name: exId, sets: [{ weight, reps: 8, done }],
+      ...(failed ? { adaptation: { recommended: { sets: [] }, feedback: 'difficulty' as const } } : {}),
+    }],
+  };
+}
+
+function snapshot(overrides: Partial<CoachWeightSnapshot> = {}): CoachWeightSnapshot {
+  const settings: CoachWeightSnapshot['settings'] = {
+    units: 'kg', increment: 2.5, plates, bars: { olimpica: 20, ez: 8, mancuerna: 2 }, plateModes: {},
+  };
+  return {
+    settings,
+    sessions: [session('press', 20), session('jalon', 40)],
+    equipment: { barra_olimpica: true },
+    exercises: [weighted, machine, bodyweight],
+    ...overrides,
+  };
+}
+
+describe('validateCoachPayloadWeights', () => {
+  it('omite cargas sin historial completado y mantiene ausente, null y peso corporal 0', () => {
+    const out = validateCoachPayloadWeights({ exercises: [
+      { exId: 'sin-historial', name: 'Ejercicio nuevo', weight: 10 },
+      { exId: 'press', weight: null },
+      { exId: 'dominadas', weight: 0 },
+      { exId: 'dominadas' },
+    ] }, snapshot({ sessions: [] }));
+    expect(out.payload).toEqual({ exercises: [
+      { exId: 'sin-historial', name: 'Ejercicio nuevo' },
+      { exId: 'press', weight: null },
+      { exId: 'dominadas', weight: 0 },
+      { exId: 'dominadas' },
+    ] });
+    expect(out.warnings).toHaveLength(1);
+    expect(out.warnings[0]).toContain('referencia fiable');
+  });
+
+  it('permite el siguiente peso montable real y rechaza saltos o pesos imposibles', () => {
+    const out = validateCoachPayloadWeights({ exercises: [
+      { exId: 'press', name: 'Press de banca', weight: 25 },
+      { exId: 'press', name: 'Press de banca', weight: 30 },
+      { exId: 'press', name: 'Press de banca', weight: 22.5 },
+    ] }, snapshot());
+    expect(out.payload).toEqual({ exercises: [
+      { exId: 'press', name: 'Press de banca', weight: 25 },
+      { exId: 'press', name: 'Press de banca' },
+      { exId: 'press', name: 'Press de banca' },
+    ] });
+    expect(out.warnings).toHaveLength(2);
+  });
+
+  it('valida suggestion, plan semanal y rutina anidada sin exigir discos a máquinas', () => {
+    const out = validateCoachPayloadWeights({
+      exercises: [{ exId: 'jalon', name: 'Jalón', weight: 42.5 }],
+      days: [{ items: [{ exId: 'jalon', name: 'Jalón', weight: 50 }] }],
+      routine: { title: 'Rutina', items: [{ exId: 'jalon', name: 'Jalón', weight: 42.5 }] },
+    }, snapshot({ settings: {
+      ...snapshot().settings,
+      /* No hay inventario de discos: una máquina conserva el incremento del perfil. */
+      plates: [],
+    } }));
+    expect(out.payload).toEqual({
+      exercises: [{ exId: 'jalon', name: 'Jalón', weight: 42.5 }],
+      days: [{ items: [{ exId: 'jalon', name: 'Jalón' }] }],
+      routine: { title: 'Rutina', items: [{ exId: 'jalon', name: 'Jalón', weight: 42.5 }] },
+    });
+    expect(out.warnings).toHaveLength(1);
+    expect(out.warnings[0]).toContain('siguiente escalón');
+  });
+
+  it('omite barra ajustable si el inventario de discos está vacío', () => {
+    const out = validateCoachPayloadWeights({ exercises: [{ exId: 'press', weight: 20 }] }, snapshot({
+      settings: { ...snapshot().settings, plates: [] },
+    }));
+    expect(out.payload).toEqual({ exercises: [{ exId: 'press' }] });
+    expect(out.warnings[0]).toContain('inventario de discos');
+  });
+
+  it('convierte el historial de lb a unidad de usuario antes de fijar el siguiente escalón', () => {
+    const out = validateCoachPayloadWeights({ exercises: [{ exId: 'jalon', weight: 22.5 }] }, snapshot({
+      sessions: [session('jalon', 44.09, true, 'lb')],
+    }));
+    expect(out.payload).toEqual({ exercises: [{ exId: 'jalon', weight: 22.5 }] });
+  });
+
+  it('toma la sesión más reciente, no el récord antiguo, y bloquea el salto tras dificultad', () => {
+    const out = validateCoachPayloadWeights({ exercises: [
+      { exId: 'jalon', weight: 42.5 },
+    ] }, snapshot({ sessions: [
+      session('jalon', 60, true, 'kg', '2026-11-30'),
+      session('jalon', 40, true, 'kg', '2026-12-02', true),
+    ] }));
+    expect(out.payload).toEqual({ exercises: [{ exId: 'jalon' }] });
+    expect(out.warnings[0]).toContain('siguiente escalón');
+  });
+});

@@ -100,6 +100,9 @@ function dayItems(day: ScheduleDay | null | undefined): PlanLine[] {
     const parsedWeight =
       weight === undefined || weight === null || weight === '' ? Number.NaN : num(weight, NaN);
     const reps = Number.isFinite(num(entry.reps, Number.NaN)) ? num(entry.reps) : undefined;
+    const targets = entry.targetReps;
+    const validTargets = Array.isArray(targets) && targets.length === int(entry.sets,3) &&
+      targets.every(n => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= int(entry.repMax,12));
     const notes = typeof entry.notes === 'string' ? entry.notes : undefined;
     const superset =
       typeof entry.superset === 'string' && entry.superset.trim()
@@ -116,6 +119,12 @@ function dayItems(day: ScheduleDay | null | undefined): PlanLine[] {
       weight: Number.isFinite(parsedWeight) ? parsedWeight : null,
       ...(reps === undefined ? {} : { reps }),
       ...(notes === undefined ? {} : { notes }),
+      ...(typeof entry.basis === 'string' ? {basis:entry.basis} : {}),
+      ...(validTargets && day?.source === 'ia' ? {
+        targetReps: targets.slice(),
+        recommendation:{sets:targets.map((reps:number) => ({reps,weight:Number.isFinite(parsedWeight)?parsedWeight:null}))},
+        ...(entry.sourceUnit === 'kg' || entry.sourceUnit === 'lb' ? {sourceUnit:entry.sourceUnit} : {}),
+      } : {}),
       ...(superset ? { superset } : {}),
     });
   }

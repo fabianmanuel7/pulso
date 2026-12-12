@@ -3,23 +3,9 @@
  * las signals del store (arquitectura `domain ← state ← ui`: aquí cabe
  * `features/coach` y `store`, nunca `@/ui`).
  *
- * Es el port de `C.suggestWorkout` / `C.planWeek` / `C.analyzeProgress` /
- * `C.chat` / `C.applySuggestionAsRoutine` / `C.applyWeek`
- * (), sin red ni DOM: el texto se monta en `context` +
- * `prompts`, la llamada sale por `client.generate` (inyectable con
- * `CoachDeps.generateFn`) y lo único que se persiste es la memoria
- * (`patchSettings`) y las rutinas, días y `meta` del store.
- *
- * Reglas que no se pueden romper (las mismas que antes):
- *
- * - **Bucle de consulta**: solo `chat` y `analyze` pueden emitir un bloque
- *   ```consulta```; la app lo responde con `queryHistory` y repite la llamada
- *   con el MISMO `system` y el historial acumulado (`consultRounds`, 1 por
- *   defecto; 0 = ni una segunda llamada). Un bloque que no parsea se ignora:
- *   nunca rompe la tarea.
- * - **Memoria**: el bloque ```memoria``` se vuelca en `settings.ai.memory` con
- *   `applyMemoryEntries` (solo si aporta entradas nuevas) y el texto final que
- *   ve el usuario sale sin él, igual que el ```consulta```.
+ * Gemini diseña las propuestas. El planificador local solo interviene como
+ * respaldo. Las consultas de historial son de lectura y tienen un límite.
+ * Los recuerdos sugeridos se devuelven a la vista para su confirmación.
  * - **Sin API key → plan LOCAL**: `suggest` y `plan` se resuelven en el
  *   dispositivo con `features/coach/local` (sin llamar a `generateFn`, sin
  *   throw) y la respuesta lleva `payload` con el JSON; `chat` y `analyze` no
@@ -71,6 +57,9 @@ import { norm, trunc } from '@/domain/text';
 import type { Exercise, RoutineItem, Session, SessionEntry, SetLog, Settings } from '@/domain/types';
 import { GeminiError, generate, thinkingTimeoutMs } from '@/features/coach/client';
 import type { ChatMsg, GenOpts, GenResult } from '@/features/coach/client';
+import { actionContext, captureAction, currentFocus, type ActionPreview } from './coach-actions';
+import { activeProfileId } from './profiles';
+import { validateCoachPayloadWeights } from '@/features/coach/weights';
 import { buildContext } from '@/features/coach/context';
 import { queryHistory } from '@/features/coach/history';
 import type { HistoryQuery } from '@/features/coach/history';
@@ -101,7 +90,6 @@ import {
   equipment,
   exercises,
   findExercise,
-  patchSettings,
   routines,
   schedule,
   sessions,
@@ -125,6 +113,10 @@ export interface CoachDeps {
 
 /** Opciones de una tarea del coach. */
 export interface CoachTaskOpts {
+  /** Solo el chat interactivo tiene un diálogo para confirmar acciones. */
+  interactiveActions?: boolean;
+  /** Reutiliza propuestas idénticas de este perfil durante la sesión. */
+  reuse?: boolean;
   /**
    * pregunta del usuario, SIEMPRE: en `chat` es el prompt entero, en el resto
    * es la cola del prompt (en crudo, sin etiqueta). De ahí los chips con la
@@ -157,6 +149,10 @@ export interface CoachTaskOpts {
 
 /** Lo que devuelve `runCoachTask`, listo para pintar en la vista del coach. */
 export interface CoachOutcome {
+  actionPreview?: ActionPreview;
+  memoryProposed?: string[];
+  adjustments?: string[];
+  cached?: boolean;
   /**
    * quién redactó la respuesta: `model` = la IA; `local` = el planificador del
    * dispositivo (sin key o tras un fallo) o el aviso de «todavía no hay key».
@@ -296,7 +292,7 @@ function dayIsoOf(value: unknown): string {
  */
 export function resolveCoachItems(
   list: unknown,
-  opts: { preserveAdaptive?: boolean } = {},
+  opts: { preserveAdaptive?: boolean; gemini?: boolean } = {},
 ): {
   items: CoachResolvedItem[];
   unresolved: UnresolvedName[];
@@ -441,6 +437,17 @@ export function resolveCoachItems(
     }
     const basis = firstString(raw, ['basis']);
     if (basis) item.basis = basis;
+    if (opts.gemini) {
+      // Se construye el snapshot desde la prescripción saneada, nunca desde
+      // un objeto recommendation arbitrario enviado por el modelo.
+      const {sets, repMin, repMax, weight} = normalized.prescription;
+      const targets = raw.targetReps;
+      item.targetReps = Array.isArray(targets) && targets.length === sets &&
+        targets.every(n => typeof n === 'number' && Number.isInteger(n) && n >= repMin && n <= repMax)
+          ? targets.slice() : Array<number>(sets).fill(Math.round((repMin + repMax) / 2));
+      item.recommendation = {sets: item.targetReps.map(reps => ({weight, reps}))};
+      item.basis = basis ? `Gemini · ${trunc(basis.replace(/^Gemini · /, ''), 240)}` : 'Objetivo propuesto por Gemini';
+    }
     items.push(item);
   }
   return { items: uniqueSupersetIds(items), unresolved };
@@ -594,7 +601,8 @@ function isLocalTask(task: CoachTask): task is 'suggest' | 'plan' {
 
 /** ¿Es un fallo del modelo del tipo que compensa caer al plan local? */
 function isFallbackError(err: unknown): err is GeminiError {
-  return err instanceof GeminiError && FALLBACK_KINDS.includes(err.kind);
+  return err instanceof GeminiError && (FALLBACK_KINDS.includes(err.kind) ||
+    err.kind === 'empty' || err.kind === 'parse' || (err.kind === 'http' && (err.status ?? 0) >= 500));
 }
 
 /**
@@ -659,8 +667,12 @@ function extractPayload(task: CoachTask, text: string): unknown {
     return undefined;
   }
   if (!isPlainRecord(raw)) return undefined;
-  const list = raw.exercises ?? raw.items ?? raw.days;
-  return Array.isArray(list) ? raw : undefined;
+  const list = task === 'plan' ? raw.days : raw.exercises ?? raw.items;
+  if (!Array.isArray(list)) return undefined;
+  const usable = list.some((entry: unknown) => isPlainRecord(entry) &&
+    (task === 'plan' ? typeof entry.date === 'string' && (entry.type === 'entreno' || entry.type === 'descanso')
+      : Boolean(firstString(entry, ['name', 'exId', 'exerciseId']))));
+  return usable ? raw : undefined;
 }
 
 /* ---------- la tarea ---------- */
@@ -677,6 +689,8 @@ function extractPayload(task: CoachTask, text: string): unknown {
  * mockeado. Con key, un fallo `auth`/`network`/`quota` en esas dos tareas cae
  * en el mismo sitio (ver la cabecera del módulo).
  */
+const recentProposals = new Map<string, {at: number; outcome: CoachOutcome}>();
+
 export async function runCoachTask(
   task: CoachTask,
   opts: CoachTaskOpts = {},
@@ -684,13 +698,22 @@ export async function runCoachTask(
 ): Promise<CoachOutcome> {
   const clock = deps.now ?? Date.now;
   const t0 = clock();
+  const profile = activeProfileId.value;
+  const signal = opts.signal ?? deps.signal;
   const st = settings.value;
+  const ensureCurrent = () => {
+    if (signal?.aborted) throw new GeminiError('network','Llamada a Gemini cancelada');
+    if (activeProfileId.value !== profile ||
+        settings.value.ai.shareTrainingHistory !== st.ai.shareTrainingHistory ||
+        settings.value.ai.shareMemory !== st.ai.shareMemory) {
+      throw new DOMException('Consulta cancelada por cambio de perfil o permisos', 'AbortError');
+    }
+  };
+  ensureCurrent();
   const ai = st.ai;
   const hasKey = String(ai.apiKey ?? '').trim() !== '';
 
-  /* foto del estado para la tarea entera (la misma para el modelo, para la
-     propuesta que se le pasa como base y para el planificador local, que se usa
-     sin key o si la llamada falla) */
+  /* Una misma foto para el contexto, la validación y el respaldo sin conexión. */
   const snap: Omit<LocalParams, 'todayIso'> = {
     settings: st,
     exercises: exercises.value,
@@ -717,17 +740,23 @@ export async function runCoachTask(
       ms: clock() - t0,
     };
   }
+  const shareHistory = ai.shareTrainingHistory !== false;
+  const shareMemory = ai.shareMemory !== false;
+  const preview = task === 'chat' && opts.interactiveActions ? captureAction(todayIso) : null;
+  const focus = shareMemory ? currentFocus(todayIso) : '';
+  const historyForModel = shareHistory ? snap.sessions : [];
   const ctx = buildContext({
-    settings: st,
-    sessions: snap.sessions,
+    settings: shareMemory ? st : {...st, ai: {...ai, memory: ''}},
+    sessions: historyForModel,
     routines: routines.value,
-    schedule: schedule.value,
+    schedule: shareHistory ? schedule.value : {},
     equipment: snap.equipment,
     exercises: snap.exercises,
-    active: active.value,
+    active: shareHistory ? active.value : null,
     opts: {
       todayIso,
       ...(task === 'plan' ? { weekFrom: from } : {}),
+      includeLocalDecisions: false,
       maxSessions: opts.maxSessions ?? SESSIONS_BY_TASK[task],
       extra: contextExtra(task, todayIso, from, to),
     },
@@ -735,7 +764,10 @@ export async function runCoachTask(
 
   /* 2 · petición */
   const reqOpts: BuildRequestOpts = {
-    context: ctx,
+    context: ctx + (focus ? '\nPrioridad temporal confirmada: ' + focus : '') +
+      (preview ? '\n' + actionContext(todayIso,shareHistory,shareMemory) : '') + (shareHistory ? '' : '\nEl usuario ha desactivado el historial. No infieras su experiencia de la ausencia de datos.'),
+    memory: shareMemory && !isLocalTask(task),
+    consult: shareHistory && opts.consultRounds !== 0,
     system: String(ai.systemPrompt ?? ''),
     unit: st.units,
     goal: st.goal,
@@ -752,23 +784,30 @@ export async function runCoachTask(
      `buildRequest` (12 turnos en chat, 6 en el resto) y como `contents` de
      Gemini en todas. */
   reqOpts.question = opts.userText ?? '';
-  reqOpts.history = opts.history ?? [];
+  reqOpts.history = shareHistory ? opts.history ?? [] : [];
   if (task === 'plan') {
     reqOpts.from = from;
     reqOpts.to = to;
   }
   if (task === 'analyze') {
     reqOpts.weeks = ANALYZE_WEEKS;
-    reqOpts.weeklyBrief = weeklyBrief(snap.sessions, ANALYZE_WEEKS, todayIso);
+    reqOpts.weeklyBrief = weeklyBrief(historyForModel, ANALYZE_WEEKS, todayIso);
   }
-  /* La propuesta del dispositivo viaja como DATO de apertura del prompt (ver
-     `localHead` en `prompts.ts`): el modelo la recibe primero y la mejora o
-     corrige, en vez de partir de cero. Se calcula con la MISMA foto de estado
-     (`snap`) que el resto de la tarea, así que si el usuario cambia el material
-     a mitad de la llamada la base sigue siendo coherente con lo que se le
-     contó al modelo. Es cálculo puro y barato: no toca la red. */
-  if (isLocalTask(task)) reqOpts.local = buildLocal(task, snap, todayIso, from);
   const req = buildRequest(task, reqOpts);
+  // Caché volátil acotada, sin key ni escritura en almacenamiento. El contexto
+  // cambia al entrenar, modificar el equipo, cambiar de semana o editar memoria.
+  const cacheKey = isLocalTask(task) && opts.reuse !== undefined
+    ? JSON.stringify([profile, task, todayIso, ai.model, ai.thinkingLevel, req]) : '';
+  const cached = recentProposals.get(cacheKey);
+  if (opts.reuse && cached && t0 >= cached.at && t0 - cached.at < 15 * 60_000) {
+    // El inventario o las cargas recientes pueden cambiar aun si el usuario
+    // ha excluido su historial del contexto enviado a Gemini.
+    const checked = validateCoachPayloadWeights(cached.outcome.payload, snap);
+    if (!checked.warnings.length) {
+      return { ...structuredClone(cached.outcome), cached: true, ms: 0, usage: undefined };
+    }
+    recentProposals.delete(cacheKey);
+  }
   const base = aiGenOptions(ai, req);
   if (task === 'suggest' || task === 'plan') {
     base.maxOutputTokens = jsonTaskMaxOutputTokens(base.maxOutputTokens, base.thinkingLevel);
@@ -777,11 +816,11 @@ export async function runCoachTask(
   /* 3 · llamada (sin key no se llega aquí; el fallo de la PRIMERA llamada en
      suggest/plan se resuelve con el plan local, ver cabecera del módulo) */
   const genFn: typeof generate = deps.generateFn ?? generate;
-  const signal = opts.signal ?? deps.signal;
-  const consultable = task === 'chat' || task === 'analyze';
+  const consultable = shareHistory && (task === 'chat' || task === 'analyze');
   const rounds = consultable
     ? Math.min(MAX_CONSULT_ROUNDS, Math.max(0, int(opts.consultRounds ?? 1, 1)))
     : 0;
+  if (rounds > 0) base.historyTool = true;
   const consulted: string[] = [];
   /* tope de turnos de ESTA tarea (el mismo que ya aplicó `buildRequest`) y
      turnos que AÑADE el bucle de consulta, aparte, para poder reservarles sitio
@@ -805,10 +844,30 @@ export async function runCoachTask(
        dijo que no quiere seguir esperando, así que la vista avisa del corte en
        vez de enseñarle un plan que no pidió. */
     if (signal?.aborted) throw err;
+    ensureCurrent();
     if (isLocalTask(task) && isFallbackError(err)) {
       return localOutcome(buildLocal(task, snap, todayIso, from), clock() - t0, err);
     }
     throw err;
+  }
+  ensureCurrent();
+  let nativeRounds = 0;
+  if (rounds && res.toolParts) {
+    const calls = res.toolParts.flatMap(part => part.functionCall ? [part.functionCall] : []);
+    if (!calls.length || calls.length > 4 || calls.some(call => call.name !== 'consultar_historial')) {
+      throw new GeminiError('parse', 'Consulta de historial no válida');
+    }
+    const answers = calls.map(call => {
+      const query = parseQuery(JSON.stringify(call.args ?? {}));
+      if (query) consulted.push(query.exercise);
+      const result = query ? queryHistory(historyForModel, {...query,limit: Math.min(30,query.limit ?? 30)}, {
+        unit: st.units, exercises: snap.exercises,
+      }) : 'Especifica un ejercicio de la biblioteca';
+      return { functionResponse: { name: call.name, ...(call.id ? {id:call.id} : {}), response:{result} } };
+    });
+    res = await genFn({...base, history, historyExchange: {modelParts:res.toolParts, answers}, signal, onSlow:opts.onSlow});
+    ensureCurrent();
+    nativeRounds = 1;
   }
   let text: string;
 
@@ -817,19 +876,19 @@ export async function runCoachTask(
      la 2ª llamada salía con 14 mensajes cuando el chat admite 12, y la API la
      habría rechazado (o, peor, el modelo habría leído el doble de conversación
      de la que le habíamos dicho que recordara). */
-  for (let round = 0; ; round++) {
+  for (let round = nativeRounds; ; round++) {
     const { rest, blocks } = extractBlocks(res.text, 'consulta');
     if (!blocks.length || round >= rounds) {
       text = rest;
       break;
     }
     const answers: string[] = [];
-    for (const block of blocks) {
+    for (const block of blocks.slice(0,4)) {
       const query = parseQuery(block);
       if (!query) continue; /* un bloque ilegible no rompe la tarea */
       consulted.push(query.exercise);
       answers.push(
-        queryHistory(snap.sessions, query, { unit: st.units, exercises: snap.exercises }),
+        queryHistory(historyForModel, {...query, limit: Math.min(30,query.limit ?? 30)}, { unit: st.units, exercises: snap.exercises }),
       );
     }
     if (!answers.length) {
@@ -855,10 +914,26 @@ export async function runCoachTask(
     res = await genFn({
       ...base,
       prompt,
+      historyTool: false,
       history,
       ...(signal ? { signal } : {}),
       ...(opts.onSlow ? { onSlow: opts.onSlow } : {}),
     });
+  }
+
+  ensureCurrent();
+  if (preview) {
+    const { blocks } = extractBlocks(text, 'accion');
+    if (blocks.length) {
+      const actionPreview = blocks.length === 1 ? preview(blocks[0]) : null;
+      return {
+        origin: 'model',
+        text: actionPreview ? 'Propuesta para revisar antes de aplicar.' :
+          'No pude validar los cambios con los datos y permisos actuales. No se ha modificado nada.',
+        ...(actionPreview ? {actionPreview} : {}),
+        consulted, creations: [], memoryAdded: [], ms:clock()-t0,
+      };
+    }
   }
 
   /* 5 · rutina: se extrae ANTES que los demás bloques para que el orden en que
@@ -876,27 +951,17 @@ export async function runCoachTask(
      nada, eso es un clic del usuario */
   const { rest: afterCreations, creations } = extractCreations(afterSessions);
 
-  /* 8 · memoria: se vuelca y se quita del texto final. `extractMemoryBlock`
-     exige que el bloque CIERRE la respuesta: citar el formato a mitad de una
-     explicación no es un aprendizaje. */
   const { rest: clean, block: memoryBlock } = extractMemoryBlock(afterCreations);
-  const memoryAdded: string[] = [];
-  if (memoryBlock) {
-    const update = applyMemoryEntries(String(st.ai.memory ?? ''), memoryBlock);
-    memoryAdded.push(...update.added);
-    if (memoryAdded.length) {
-      patchSettings({ ai: { ...settings.value.ai, memory: update.memory } });
-    }
-  }
-  const finalText = clean;
+  const memoryProposed = shareMemory && memoryBlock
+    ? applyMemoryEntries(String(ai.memory ?? ''), memoryBlock).added : [];
 
   /* 7 · una tarea JSON sin JSON utilizable cae al plan local en vez de dejar al
      usuario con «no devolvió una sugerencia legible». Pasa sobre todo cuando el
      thinking alto consume el presupuesto y el `finishReason` es `MAX_TOKENS`:
      el cliente devuelve el texto parcial a propósito (para que el chat pueda
      enseñarlo), pero en `suggest`/`plan` un JSON a medias no sirve de nada. */
-  const payload = extractPayload(task, clean);
-  if (isLocalTask(task) && payload === undefined) {
+  const rawPayload = extractPayload(task, clean);
+  if (isLocalTask(task) && rawPayload === undefined) {
     const cortado = res.finish === 'MAX_TOKENS';
     const cause = new GeminiError(
       'parse',
@@ -907,20 +972,32 @@ export async function runCoachTask(
     return localOutcome(buildLocal(task, snap, todayIso, from), clock() - t0, cause);
   }
 
-  return {
+  const checked = validateCoachPayloadWeights(rawPayload ?? routinePayload, snap);
+  // La procedencia la establece el cliente. Una etiqueta del modelo nunca
+  // transforma la propuesta en un resultado local de confianza.
+  if (isPlainRecord(checked.payload) && rawPayload) checked.payload.source = 'ia';
+  const payload = rawPayload ? checked.payload : undefined;
+  const outcome: CoachOutcome = {
     origin: 'model',
-    text: finalText.trim(),
+    text: payload ? JSON.stringify(payload) : clean.trim(),
     payload,
     thoughts: res.thoughts,
     finish: res.finish,
     usage: res.usage,
-    memoryAdded,
+    memoryAdded: [],
+    ...(memoryProposed.length ? {memoryProposed} : {}),
+    ...(checked.warnings.length ? {adjustments:checked.warnings} : {}),
     consulted,
     creations,
-    ...(routinePayload ? { routinePayload } : {}),
+    ...(routinePayload && !rawPayload && isPlainRecord(checked.payload) ? {routinePayload:checked.payload} : {}),
     ...(sessionsPayload ? { sessionsPayload } : {}),
     ms: clock() - t0,
   };
+  if (cacheKey && payload) {
+    if (recentProposals.size >= 4) recentProposals.clear();
+    recentProposals.set(cacheKey, {at:t0,outcome:structuredClone(outcome)});
+  }
+  return outcome;
 }
 
 /* ---------- aplicar resultados ---------- */
@@ -1068,7 +1145,7 @@ export function applyWeek(
     }
 
     const list = Array.isArray(raw.exercises) ? raw.exercises : raw.items;
-    const { items, unresolved } = resolveCoachItems(list);
+    const { items, unresolved } = resolveCoachItems(list, {gemini: source === 'ia', preserveAdaptive: source === 'local'});
     out.unresolved.push(...unresolved);
     const routineId = firstString(raw, ['routineId']);
     const linkedRoutine = routineId ? routines.value.find((candidate) => candidate.id === routineId) : null;
@@ -1112,7 +1189,7 @@ export function applyWeek(
       patch.routineId = linkedRoutine.id;
       out.routines++;
     } else if (items.length) {
-      patch.plan = items;
+      patch.plan = source === 'ia' ? items.map(item => ({...item,sourceUnit:settings.value.units})) : items;
       patch.routineId = undefined;
     } else if (linkedItems.length) {
       patch.plan = linkedItems;

@@ -544,14 +544,15 @@ suite('calidad de los modos nuevos contra Gemini (API real)', () => {
         'el fixture debe activar los tres caminos del motor',
       ).toEqual(['SUBE', 'MANTIENE', 'BAJA']);
       const prompt = [
-        'Usa las DECISIONES LOCALES PARA LA PRÓXIMA SESIÓN y confirma la recomendación para estos tres ejercicios.',
+        'Revisa mis resultados y decide para cada ejercicio si conviene subir la carga, mantenerla o bajarla.',
+        'Cuando completes todas las series en el máximo con esfuerzo bajo, sube un solo incremento. Si estás en el rango, mantén. Si fallas el mínimo con esfuerzo alto, baja un incremento.',
         'Devuelve exactamente tres líneas, sin introducción, conclusión ni markdown, en el mismo orden:',
         `Etiquetas: PULSO_PRESS = ${N_PRESS}; PULSO_REMO = ${N_REMO}; PULSO_SENTADILLA = ${N_SENT}.`,
         'Filas exactas, sin nombres entre paréntesis:',
         'PULSO_PRESS|SUBE/MANTIENE/BAJA|peso_en_kg',
         'PULSO_REMO|SUBE/MANTIENE/BAJA|peso_en_kg',
         'PULSO_SENTADILLA|SUBE/MANTIENE/BAJA|peso_en_kg',
-        'El peso debe ser el recomendado por el motor local para cada ejercicio, con punto decimal y hasta dos decimales.',
+        'Expresa la carga en kg con punto decimal y hasta dos decimales.',
       ].join('\n');
       const out = await coach.runCoachTask(
         'chat',

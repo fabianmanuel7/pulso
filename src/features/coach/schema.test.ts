@@ -45,12 +45,9 @@ describe('SUGGEST_RESPONSE_SCHEMA', () => {
     expect(SUGGEST_RESPONSE_SCHEMA.properties?.exercises?.type).toBe('ARRAY');
   });
 
-  it('el «entre 4 y 7» va en el schema, no solo en el prompt', () => {
-    /* verificado contra la API real (04-oct-2026): minItems/maxItems se
-       cumplen como regla dura; sin esto, flash-lite con thinking low llegó a
-       devolver 3 ejercicios y el smoke se caía */
+  it('permite entrenamientos breves y acota el máximo', () => {
     const arr = SUGGEST_RESPONSE_SCHEMA.properties?.exercises;
-    expect(arr?.minItems).toBe(4);
+    expect(arr?.minItems).toBe(1);
     expect(arr?.maxItems).toBe(7);
   });
 

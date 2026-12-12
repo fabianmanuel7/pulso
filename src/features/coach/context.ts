@@ -47,6 +47,8 @@ import type { Exercise, Session, Unit } from '@/domain/types';
 import { consolidatedHistory } from './history';
 import { buildInsights, planChangeBullets } from './insights';
 import { sharedWorkoutNote } from './note-consent';
+import { learningPatterns } from './learning';
+import { buildLongitudinalMemory } from './longitudinal';
 import type { BuildContextParams, CoachRoutine } from './types';
 
 /** Si una sesión no tiene `endedAt`, `durationOf` recibe 0: no se inventa duración. */
@@ -156,7 +158,7 @@ function sessionLine(
       return actual.weight === recommendedWeight && num(actual.reps) === num(recommended.reps);
     }).length;
     const adaptiveText = recommendedSets.length
-      ? ` [recomendación local inicial: ${recommendedSets
+      ? ` [recomendación inicial: ${recommendedSets
           .map((set) => `${set.weight === null ? 'sin peso' : `${fmtN(fromKg(toKg(set.weight ?? 0, session.unit), displayUnit), 2)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps ?? 0)}`)
           .join(', ')}${compared ? ` · ${matched}/${compared} series registradas coinciden` : ''}${feedbackLabel ? ` · ${feedbackLabel}` : ''}]`
       : '';
@@ -201,14 +203,15 @@ function sessionLine(
 export function buildContext(params: BuildContextParams): string {
   const {
     settings,
-    sessions,
     routines,
-    schedule,
     equipment,
     exercises,
-    active,
     opts = {},
   } = params;
+  const shareHistory = settings.ai.shareTrainingHistory !== false;
+  const sessions = shareHistory ? params.sessions : [];
+  const schedule: BuildContextParams['schedule'] = shareHistory ? params.schedule : {};
+  const active = shareHistory ? params.active : null;
   const todayIso = opts.todayIso ?? today();
   const lim = Math.max(1, int(opts.maxSessions, 10));
   const nameOf = nameOfFor(exercises);
@@ -312,7 +315,7 @@ export function buildContext(params: BuildContextParams): string {
       out.push(
         `- ${nameOf(entry.exId, entry.name)}: ${done}/${total} hechas` +
           (pending ? ` (${pending} ${pending === 1 ? 'pendiente' : 'pendientes'})` : '') +
-          (entry.basis ? ` · base local: ${entry.basis}` : '') +
+          (entry.basis ? ` · base: ${entry.basis}` : '') +
           (entry.cue?.trim() ? ` · consejo de rutina: ${entry.cue.trim()}` : '') +
           nextSet + sharedNote,
       );
@@ -385,6 +388,11 @@ export function buildContext(params: BuildContextParams): string {
   else out.push('Sin sesiones registradas todavía.');
   out.push('');
 
+  /* ---------- memoria deportiva derivada (por ejercicio y variante) ---------- */
+  out.push('=== MEMORIA DEPORTIVA LONGITUDINAL (derivada del historial del perfil) ===');
+  out.push(...buildLongitudinalMemory(sessions, exercises, routines, todayIso, settings.units));
+  out.push('');
+
   /* ---------- rutinas ---------- */
   out.push(
     '=== RUTINAS GUARDADAS (prescripcion/objetivo de las plantillas;' +
@@ -448,50 +456,52 @@ export function buildContext(params: BuildContextParams): string {
 
   /* ---------- decisiones adaptativas locales para rutinas relevantes ---------- */
   const weekStart = startOfWeek(opts.weekFrom ?? todayIso);
-  const referenceStart = opts.weekFrom ? weekStart : todayIso;
-  out.push(opts.weekFrom
-    ? '=== DECISIONES LOCALES PARA LA SEMANA SOLICITADA ==='
-    : '=== DECISIONES LOCALES PARA LA PRÓXIMA SESIÓN ===');
-  const relevantIds = [
-    ...(opts.weekFrom ? [] : [active?.routineId]),
-    ...Array.from({ length: 7 }, (_, index) => schedule[addDays(referenceStart, index)]?.routineId),
-  ].filter((id): id is string => typeof id === 'string' && id.length > 0);
-  const relevantRoutines = relevantIds.length
-    ? sortedRoutines.filter((routine) => relevantIds.includes(routine.id)).slice(0, 2)
-    : sortedRoutines.slice(0, 1);
-  if (!relevantRoutines.length) {
-    out.push('Sin rutina guardada relevante para calcular una carga.');
-  } else {
-    for (const routine of relevantRoutines) {
-      out.push(`${routine.name} (mismo motor local que usa la sesión; respeta series/reps de la prescripción):`);
-      for (const item of routine.items.slice(0, 8)) {
-        const exercise = exercises.find((candidate) => candidate.id === item.exId);
-        const decision = buildAdaptiveDecision({
-          sessions,
-          exId: item.exId,
-          prescription: {
-            sets: int(item.sets, 3),
-            repMin: int(item.repMin, goalReps[0]),
-            repMax: int(item.repMax, goalReps[1]),
-            ...(item.weight !== undefined ? { weight: item.weight } : {}),
-          },
-          unit: settings.units,
-          increment: settings.increment,
-          plates: settings.plates,
-          bars: settings.bars,
-          ...adaptiveLoadOptions(exercise, settings, equipment),
-        });
-        const rec = decision.recommendation.sets
-          .map(
-            (set) =>
-              `${set.weight === null ? 'sin peso fijado' : `${fmtN(set.weight, 2)} ${unitLabel(settings.units)}`}×${fmtN(set.reps)}`,
-          )
-          .join(', ');
-        out.push(`- ${nameOf(item.exId)}: ${rec} · ${decision.basis}`);
+  if (opts.includeLocalDecisions !== false) {
+    const referenceStart = opts.weekFrom ? weekStart : todayIso;
+    out.push(opts.weekFrom
+      ? '=== DECISIONES LOCALES PARA LA SEMANA SOLICITADA ==='
+      : '=== DECISIONES LOCALES PARA LA PRÓXIMA SESIÓN ===');
+    const relevantIds = [
+      ...(opts.weekFrom ? [] : [active?.routineId]),
+      ...Array.from({ length: 7 }, (_, index) => schedule[addDays(referenceStart, index)]?.routineId),
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const relevantRoutines = relevantIds.length
+      ? sortedRoutines.filter((routine) => relevantIds.includes(routine.id)).slice(0, 2)
+      : sortedRoutines.slice(0, 1);
+    if (!relevantRoutines.length) {
+      out.push('Sin rutina guardada relevante para calcular una carga.');
+    } else {
+      for (const routine of relevantRoutines) {
+        out.push(`${routine.name} (mismo motor local que usa la sesión; respeta series/reps de la prescripción):`);
+        for (const item of routine.items.slice(0, 8)) {
+          const exercise = exercises.find((candidate) => candidate.id === item.exId);
+          const decision = buildAdaptiveDecision({
+            sessions,
+            exId: item.exId,
+            prescription: {
+              sets: int(item.sets, 3),
+              repMin: int(item.repMin, goalReps[0]),
+              repMax: int(item.repMax, goalReps[1]),
+              ...(item.weight !== undefined ? { weight: item.weight } : {}),
+            },
+            unit: settings.units,
+            increment: settings.increment,
+            plates: settings.plates,
+            bars: settings.bars,
+            ...adaptiveLoadOptions(exercise, settings, equipment),
+          });
+          const rec = decision.recommendation.sets
+            .map(
+              (set) =>
+                `${set.weight === null ? 'sin peso fijado' : `${fmtN(set.weight, 2)} ${unitLabel(settings.units)}`}×${fmtN(set.reps)}`,
+            )
+            .join(', ');
+          out.push(`- ${nameOf(item.exId)}: ${rec} · ${decision.basis}`);
+        }
       }
     }
+    out.push('');
   }
-  out.push('');
 
   /* ---------- volumen semanal ---------- */
   out.push('=== VOLUMEN POR SEMANA (últimas 8) ===');
@@ -571,6 +581,16 @@ export function buildContext(params: BuildContextParams): string {
 
   /* ---------- aprendizaje (nuevo en v2) ---------- */
   out.push('=== APRENDIZAJE DEL COACH ===');
+  const patterns = learningPatterns(sessions, exercises, todayIso);
+  if (patterns.length) {
+    out.push(
+      'Patrones personales de 90 días. Pondera la evidencia y la confianza según la muestra. ' +
+        'No infieras causas ni diagnósticos. Si faltan datos, pregunta antes de ajustar el plan.',
+    );
+    for (const pattern of patterns) {
+      out.push(`- ${pattern.title} (confianza ${pattern.confidence}): ${pattern.evidence}`);
+    }
+  }
   const insights = buildInsights({
     sessions,
     routines,

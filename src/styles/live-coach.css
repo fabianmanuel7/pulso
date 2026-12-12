@@ -1,0 +1,38 @@
+.live-coach {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 12px;
+  border-inline-start: 3px solid var(--accent-text);
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.live-coach .live-title,
+.live-coach .live-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.live-coach .live-title {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.live-coach .live-fields {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.live-coach .live-fields .input {
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+}
+.live-coach .btn {
+  min-height: 42px;
+}
