@@ -189,8 +189,18 @@ los ejercicios y las cargas antes de aplicar el resultado. Omite pesos sin refer
 saltos excesivos o cargas que no se pueden montar con los discos disponibles. Los objetivos por
 serie de una sesión confirmada se conservan para compararlos con lo que se hizo.
 
+- **En Hoy**, Pulso busca señales en los registros del perfil. Por ejemplo, tres sesiones
+  comparables sin cambios, dos bajadas seguidas de rendimiento o una pausa de dos semanas.
+  Puedes ocultar el aviso durante el día o pedirle a Gemini que valore qué hacer. Los datos
+  describen el entrenamiento registrado y por sí solos no permiten diagnosticar fatiga.
 - Antes de empezar puedes indicar cómo te sientes y cuánto tiempo tienes, revisar la propuesta,
   editarla o pedir otra. Pulso puede reutilizar propuestas idénticas durante 15 minutos en memoria.
+- **Entre series**, una caída de repeticiones o un esfuerzo alto pueden activar una consulta
+  opcional sobre la siguiente serie. Puedes mantener lo previsto, ajustar la propuesta o aceptarla.
+  El cambio se limita a la serie pendiente y, si procede, al descanso en curso. Se conservan
+  las series completadas y la rutina original.
+- Abrir Hoy o registrar una serie no envía estos datos a Gemini. Para pedir consejo en estos dos
+  casos necesitas una clave configurada y permiso para compartir el historial deportivo.
 - Al terminar puedes pedir un análisis. En el Coach también puedes revisar la semana o el mes.
   Estas consultas se hacen a petición del usuario.
 - Los recuerdos propuestos por Gemini requieren confirmación para incorporarse a la memoria del perfil.

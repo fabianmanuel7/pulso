@@ -69,6 +69,7 @@ import { Ring } from './Ring';
 import { RoutinePickerModal } from './RoutinePickerModal';
 import { toast } from './toast';
 import { keepManualRestFocus } from './rest-controls-focus';
+import { LiveCoach } from './LiveCoach';
 import { updateWorkoutNoteText } from './workout-note-draft';
 
 /** Reloj de la sesión. Aislado a propósito: es lo que se repinta cada segundo. */
@@ -859,6 +860,7 @@ function EntryCard(props: {
               pending={j === firstPendingSet}
             />
           ))}
+          <LiveCoach index={i} />
           {complete ? (
             <CompletionButton
               index={i}

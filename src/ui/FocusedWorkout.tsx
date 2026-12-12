@@ -30,6 +30,7 @@ import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
 import { keepManualRestFocus } from './rest-controls-focus';
+import { LiveCoach } from './LiveCoach';
 import {
   canUndoFocusSet,
   markedForFocus,
@@ -395,6 +396,7 @@ function FocusEntry({
             </label>
           ) : null}
         </form>
+        <LiveCoach index={step.entryIndex} />
         <div class="fw-entry-actions">
           <button type="button" onClick={() => setChoice('notes')}>
             <Icon name="pencil" /> Consejo y notas

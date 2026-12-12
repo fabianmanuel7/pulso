@@ -73,6 +73,8 @@ import {
 import { freshSupersetIds } from '@/domain/supersets';
 import { fromKg, toKg } from '@/domain/units';
 import type { ActiveEntry, ActiveSession, PlanItem, RestState, Session, Unit } from '@/domain/types';
+import { parseLiveAdvice, type LiveAdvice, type LiveOpportunity } from '@/features/coach/live';
+import { activeProfileId } from '@/state/profiles';
 import { beep, ensureAudio, vibrate } from '@/platform/audio';
 import {
   keepAliveNeeded,
@@ -93,6 +95,7 @@ import {
   exercises,
   findRoutine,
   onStateReplaced,
+  readState,
   tryReadStored,
   sessions,
   settings,
@@ -432,6 +435,56 @@ export function applyPlateWeight(entryIndex: number, weight: number): void {
   });
 }
 
+/** El descanso debe proceder de la serie anterior, incluso si dos ejercicios se llaman igual. */
+export function canExtendLiveRest({ entryIndex, setIndex }: LiveOpportunity, now = NOW()): boolean {
+  const current = active.value;
+  const entry = current?.entries[entryIndex];
+  const timer = rest.value;
+  return !!current && !!entry && timer.running && restSeconds.value > 0 &&
+    remainingSec(timer, now) > 0 && timer.label === entry.name &&
+    restSource?.sessionId === current.id && restSource.entryIndex === entryIndex &&
+    restSource.exId === entry.exId && restSource.setIndex === setIndex - 1 &&
+    entry.sets[setIndex - 1]?.ts === restSource.ts && checkRestOwnership() === 'current';
+}
+
+/** Sólo al aceptar. Una respuesta tardía nunca debe arrastrar cambios a otras series. */
+export function applyLiveAdvice(
+  opportunity: LiveOpportunity,
+  advice: LiveAdvice,
+  profileId: string,
+): boolean {
+  const current = active.peek();
+  if (!current || profileId !== activeProfileId.peek()) return false;
+  const { entryIndex, setIndex } = opportunity;
+  const entry = current.entries[entryIndex];
+  const target = entry?.sets[setIndex];
+  if (!target || target.done) return false;
+  const material = { settings: settings.peek(), equipment: equipment.peek(), exercises: exercises.peek() };
+  const checked = parseLiveAdvice(JSON.stringify(advice), current, opportunity, material);
+  if (!checked) return false;
+
+  // writeActive comprueba el id. Aquí también hay que detectar ediciones del mismo
+  // entreno en otra pestaña mientras se esperaba la respuesta.
+  const stored = readState().active;
+  if (stored && JSON.stringify(stored) !== JSON.stringify(current)) return false;
+  const weight = checked.weight ?? '';
+  const changeSet = checked.reps !== target.reps || weight !== target.weight;
+  if (changeSet) {
+    const next = setSet(current, entryIndex, setIndex, { reps: checked.reps, weight, suggested: false });
+    if (!setActive(next, current.id)) return false;
+  } else if (!stored) {
+    return false;
+  }
+
+  const now = NOW();
+  if (checked.extraRest > 0 && canExtendLiveRest(opportunity, now)) {
+    setRest(addRest(rest.peek(), checked.extraRest, now));
+    scheduleRestNotice();
+    return true;
+  }
+  return changeSet;
+}
+
 export const removeExercise = (index: number): void => void update((s) => removeEntry(s, index));
 export const moveExercise = (index: number, delta: number): void =>
   void update((s) => moveEntry(s, index, delta));
@@ -514,7 +567,10 @@ export function toggleSetAt(index: number, setIndex: number, on?: boolean): void
   if (!setActive(result.session, current.id)) return;
   ensureAudio();
   if (result.rest.action === 'start') {
-    startRestTimer(result.rest.sec, result.rest.label);
+    const entry = result.session.entries[index];
+    const ts = entry.sets[setIndex].ts;
+    const source = ts ? { sessionId: current.id, entryIndex: index, exId: entry.exId, setIndex, ts } : null;
+    startRestTimer(result.rest.sec, result.rest.label, source);
   } else if (result.rest.action === 'cancel') {
     stopRestTimer();
   }
@@ -640,6 +696,10 @@ let lastRestWrite = {
   value: restoredRest.ok ? restoredRest.value : null,
 };
 
+// La etiqueta sola no distingue ejercicios repetidos ni un temporizador manual.
+// Tras recargar no conocemos el origen y por prudencia no ampliamos el descanso.
+let restSource: { sessionId: string; entryIndex: number; exId: string; setIndex: number; ts: string } | null = null;
+
 /** Descanso en curso, reactivo. */
 export const rest = signal<RestState>(fromPersisted(lastRestWrite.value, NOW()));
 
@@ -761,8 +821,9 @@ if (rest.value.running) keepAliveWith();
  * de audio. El tiempo sigue saliendo de `endsAt - Date.now()`, como siempre:
  * esto solo son avisos.
  */
-export function startRestTimer(sec: number, label: string): void {
+export function startRestTimer(sec: number, label: string, source: typeof restSource = null): void {
   ensureAudio();
+  restSource = source;
   setRest(startRest(sec, label, NOW()));
   scheduleRestNotice();
   keepAliveWith();
@@ -804,6 +865,7 @@ function actOnVisibleRest(
     return;
   }
 
+  if (current.endsAt <= now) restSource = null;
   const next = intent === 'add' ? addRest(current, sec, now) : subRest(current, sec, now);
   if (ownership === 'current') {
     setRest(next);

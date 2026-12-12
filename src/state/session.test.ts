@@ -902,3 +902,83 @@ describe('añadir series con una unidad de sesión distinta del perfil', () => {
     expect(store.readState().active?.entries[0].sets[0].weight).toBeCloseTo(27.27, 2);
   });
 });
+
+describe('applyLiveAdvice', () => {
+  const advice = { weight: 40, reps: 9, extraRest: 15, reason: 'RPE alto' };
+
+  async function prepare() {
+    const { liveOpportunity } = await import('@/features/coach/live');
+    const { activeProfileId } = await import('./profiles');
+    const line: PlanLine = { exId: firstId(), sets: 3, weight: 40, reps: 10, rest: 90 };
+    session.startFromPlan([line], { name: 'Fuerza' });
+    session.toggleSetAt(0, 0, true);
+    session.setRpe(0, 0, 10);
+    const before = session.active.value!;
+    const opportunity = liveOpportunity(before, 0, storeSnapshot())!;
+    expect(opportunity?.setIndex).toBe(1);
+    return { before, opportunity, profile: activeProfileId.value };
+  }
+
+  function storeSnapshot() {
+    return { settings: store.settings.value, equipment: store.equipment.value, exercises: store.exercises.value };
+  }
+
+  it('aplica solo a la siguiente serie, conserva la prescripción y amplía el descanso de esa serie', async () => {
+    const { before, opportunity, profile } = await prepare();
+    const end = session.rest.value.endsAt;
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(true);
+    const after = store.readState().active!;
+    const entry = before.entries[0];
+    expect(after.entries[0]).toEqual({
+      ...entry,
+      sets: [entry.sets[0], { ...entry.sets[1], reps: 9, suggested: false }, entry.sets[2]],
+    });
+    expect(after.plan).toEqual(before.plan);
+    expect(session.rest.value.endsAt).toBe(end + 15000);
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(false);
+  });
+
+  it('rechaza un cambio de perfil, una carga inválida y una edición local de la serie', async () => {
+    const { opportunity, profile } = await prepare();
+    expect(session.applyLiveAdvice(opportunity, advice, 'otro')).toBe(false);
+    expect(session.applyLiveAdvice(opportunity, { ...advice, weight: 120 }, profile)).toBe(false);
+    session.editSet(0, 1, 'reps', 11);
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(false);
+    expect(session.active.value?.entries[0].sets[1].reps).toBe(11);
+  });
+
+  it('no pisa ediciones de la misma sesión en otra pestaña', async () => {
+    const { opportunity, profile } = await prepare();
+    const state = store.readState();
+    state.active!.notes = 'Desde otra pestaña';
+    store.writeState(state);
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(false);
+    expect(store.readState().active?.notes).toBe('Desde otra pestaña');
+  });
+
+  it('solo amplía un descanso vigente y nunca reinicia uno vencido', async () => {
+    const { opportunity, profile, before } = await prepare();
+    const restOnly = { ...advice, reps: 10 };
+    expect(session.canExtendLiveRest(opportunity)).toBe(true);
+    expect(session.applyLiveAdvice(opportunity, restOnly, profile)).toBe(true);
+    expect(session.active.value).toBe(before);
+    const timer = session.rest.value;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(timer.endsAt + 1);
+    try {
+      expect(session.canExtendLiveRest(opportunity)).toBe(false);
+      expect(session.applyLiveAdvice(opportunity, restOnly, profile)).toBe(false);
+      expect(session.rest.value).toBe(timer);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('no amplía un temporizador manual aunque coincida la etiqueta', async () => {
+    const { opportunity, profile } = await prepare();
+    session.startRestTimer(60, session.rest.value.label);
+    const timer = session.rest.value;
+    expect(session.applyLiveAdvice(opportunity, { ...advice, reps: 10 }, profile)).toBe(false);
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(true);
+    expect(session.rest.value).toBe(timer);
+  });
+});
