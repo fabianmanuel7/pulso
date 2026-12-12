@@ -47,6 +47,7 @@ import type { Exercise, Session, Unit } from '@/domain/types';
 import { consolidatedHistory } from './history';
 import { buildInsights, planChangeBullets } from './insights';
 import { sharedWorkoutNote } from './note-consent';
+import { learningPatterns } from './learning';
 import { buildLongitudinalMemory } from './longitudinal';
 import type { BuildContextParams, CoachRoutine } from './types';
 
@@ -202,14 +203,15 @@ function sessionLine(
 export function buildContext(params: BuildContextParams): string {
   const {
     settings,
-    sessions,
     routines,
-    schedule,
     equipment,
     exercises,
-    active,
     opts = {},
   } = params;
+  const shareHistory = settings.ai.shareTrainingHistory !== false;
+  const sessions = shareHistory ? params.sessions : [];
+  const schedule: BuildContextParams['schedule'] = shareHistory ? params.schedule : {};
+  const active = shareHistory ? params.active : null;
   const todayIso = opts.todayIso ?? today();
   const lim = Math.max(1, int(opts.maxSessions, 10));
   const nameOf = nameOfFor(exercises);
@@ -579,6 +581,16 @@ export function buildContext(params: BuildContextParams): string {
 
   /* ---------- aprendizaje (nuevo en v2) ---------- */
   out.push('=== APRENDIZAJE DEL COACH ===');
+  const patterns = learningPatterns(sessions, exercises, todayIso);
+  if (patterns.length) {
+    out.push(
+      'Patrones personales de 90 días. Pondera la evidencia y la confianza según la muestra. ' +
+        'No infieras causas ni diagnósticos. Si faltan datos, pregunta antes de ajustar el plan.',
+    );
+    for (const pattern of patterns) {
+      out.push(`- ${pattern.title} (confianza ${pattern.confidence}): ${pattern.evidence}`);
+    }
+  }
   const insights = buildInsights({
     sessions,
     routines,

@@ -1,4 +1,3 @@
-import type { MuscleWeekRow } from './progress-helpers';
 import '../styles/muscle-figure.css';
 
 // Cada trazado describe un lado del cuerpo, centrado en x = 0.
@@ -36,7 +35,13 @@ export function MuscleFigure({
   selected,
   onSelect,
 }: {
-  rows: readonly MuscleWeekRow[];
+  rows: readonly {
+    key: string;
+    label: string;
+    color: string;
+    sets?: number;
+    statusLabel?: string;
+  }[];
   selected?: string;
   onSelect: (key: string) => void;
 }) {
@@ -55,11 +60,18 @@ export function MuscleFigure({
                   <path
                     key={key}
                     d={d}
-                    class={group ? 'trained' : 'idle'}
-                    style={{ fill: group?.color, opacity: group && selected !== key ? 0.58 : 1 }}
+                    class={group ? (selected === key ? 'trained is-selected' : 'trained') : 'idle'}
+                    style={{
+                      fill: group?.color,
+                      opacity: group && !group.statusLabel && selected !== key ? 0.58 : 1,
+                    }}
                     onClick={group ? () => onSelect(key) : undefined}
                   >
-                    <title>{group ? `${group.label} · ${group.sets} series` : ''}</title>
+                    <title>
+                      {group
+                        ? `${group.label} · ${group.statusLabel ?? group.sets + ' series'}`
+                        : ''}
+                    </title>
                   </path>
                 );
               })}

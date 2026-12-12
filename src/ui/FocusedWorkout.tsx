@@ -451,12 +451,14 @@ export function FocusedWorkout({
   session,
   message,
   onFinish,
+  onReplace,
   onDetails,
   onAdd,
 }: {
   session: ActiveSession;
   message: ComponentChildren;
   onFinish: () => void;
+  onReplace: (index: number) => void;
   onDetails: (entryIndex: number | null) => void;
   onAdd: () => void;
 }) {
@@ -659,6 +661,14 @@ export function FocusedWorkout({
       {options ? (
         <Modal title="Opciones de entrenamiento" onClose={() => setOptions(false)}>
           <div class="col">
+            {step && (
+              <button type="button" class="btn" onClick={() => {
+                setOptions(false);
+                onReplace(step.entryIndex);
+              }}>
+                <Icon name="refresh" /> Sustituir ejercicio
+              </button>
+            )}
             <button type="button" class="btn" onClick={showDetails}>
               Ver y editar rutina
             </button>

@@ -1,6 +1,5 @@
 /** Memoria deportiva derivada de sesiones; nunca lee notas o estado global. */
 import { e1rm, sessionDate, setKg, setsOf, volumeOf } from '@/domain/analytics';
-import { GROUPS } from '@/domain/data';
 import { addDays, diffDays } from '@/domain/dates';
 import { fmtN, fmtVol } from '@/domain/format';
 import { num } from '@/domain/num';
@@ -115,18 +114,5 @@ export function buildLongitudinalMemory(
   const totalsLine = (label: string, group: readonly Session[]) => `${label}: ${group.length} sesiones, ${group.reduce((n, session) => n + setsOf(session), 0)} series, ${fmtVol(group.reduce((n, session) => n + volumeOf(session), 0))} kg`;
   lines.push(`Perfil reciente: ${totalsLine('7 días', recentWeek)}; ${totalsLine('30 días', recentMonth)}.`);
 
-  const groups = GROUPS.map((group) => {
-    const ids = new Set(exercises.filter((ex) => ex.group === group.key).map((ex) => ex.id));
-    let last: string | null = null;
-    let sets7 = 0;
-    for (const session of ordered) {
-      const count = session.entries.filter((entry) => ids.has(entry.exId) || entry.group === group.key).reduce((n, entry) => n + entry.sets.filter((set) => set.done).length, 0);
-      if (count && (!last || sessionDate(session) > last)) last = sessionDate(session);
-      if (count && sessionDate(session) >= cutoffWeek && sessionDate(session) <= todayIso) sets7 += count;
-    }
-    if (!last && !sets7) return '';
-    return `${group.label}: ${last ? `${diffDays(todayIso, last)} días desde estímulo` : 'sin estímulo identificado'}, ${sets7} series/7d`;
-  }).filter(Boolean);
-  if (groups.length) lines.push(`Recuperación orientativa por grupo (tiempo desde el último estímulo y series recientes; no es una medida fisiológica): ${groups.join('; ')}.`);
   return lines.map(line => line.length > 800 ? line.slice(0, 799) + '…' : line);
 }

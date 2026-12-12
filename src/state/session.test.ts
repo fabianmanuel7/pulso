@@ -127,7 +127,34 @@ describe('startFromPlan', () => {
   });
 });
 
+function reloadWithoutCue(): void {
+  const state = store.readState();
+  delete state.active!.entries[0].cue;
+  store.writeState(state);
+  store.refresh();
+  expect(store.readState().active?.entries[0].cue).toBeUndefined();
+  expect(session.active.value?.entries[0].cue).toBe('');
+}
+
 describe('replaceExerciseAt', () => {
+  it('permite sustituir tras cargar una sesión antigua sin indicaciones', () => {
+    session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    reloadWithoutCue();
+    expect(session.replaceExerciseAt(0, secondId())).toBe(true);
+    expect(store.readState().active?.entries[0].exId).toBe(secondId());
+  });
+
+  it('detecta una nota nueva de otra pestaña aunque falten indicaciones', () => {
+    session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    reloadWithoutCue();
+    const state = store.readState();
+    state.active!.entries[0].notes = 'Cambio externo';
+    store.writeState(state);
+    expect(session.replaceExerciseAt(0, secondId())).toBe(false);
+    expect(store.readState().active?.entries[0].notes).toBe('Cambio externo');
+  });
+
+
   it('sustituye en el mismo lugar y crea series con la prescripción nueva', () => {
     const created = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
     const oldEntry = created.entries[0];
@@ -947,6 +974,13 @@ describe('applyLiveAdvice', () => {
     expect(session.active.value?.entries[0].sets[1].reps).toBe(11);
   });
 
+  it('acepta el consejo tras cargar una sesión antigua sin indicaciones', async () => {
+    const { opportunity, profile } = await prepare();
+    reloadWithoutCue();
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(true);
+    expect(store.readState().active?.entries[0].sets[1].reps).toBe(9);
+  });
+
   it('no pisa ediciones de la misma sesión en otra pestaña', async () => {
     const { opportunity, profile } = await prepare();
     const state = store.readState();
@@ -980,5 +1014,79 @@ describe('applyLiveAdvice', () => {
     expect(session.applyLiveAdvice(opportunity, { ...advice, reps: 10 }, profile)).toBe(false);
     expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(true);
     expect(session.rest.value).toBe(timer);
+  });
+});
+
+describe('sustitución durante el entrenamiento', () => {
+  const options = async () => {
+    const engine = await import('./replacement');
+    const { activeProfileId } = await import('./profiles');
+    const source = store.exercises.value.find((ex) => ex.name === 'Remo con Barra')!;
+    const row = { ...source, id: 'remo-alterno', name: 'Remo alterno', equip: '' };
+    const other = { ...row, id: 'dominada', name: 'Dominada' };
+    store.exercises.value = [
+      source, other, row,
+      { ...row, id: 'ocupado', equip: source.equip },
+      { ...row, id: 'vetado', allowed: false },
+      { ...row, id: 'ausente', equip: 'no-disponible' },
+    ];
+    session.startFromPlan([{ exId: source.id, weight: 80, sets: 3 }]);
+    session.setNotes(0, 'Mi nota privada');
+    return { engine, profile: activeProfileId.value, current: session.active.value!, row, other };
+  };
+
+  it('filtra material y veto, y prioriza según movimiento y motivo', async () => {
+    const { engine, current, row, other } = await options();
+    expect(engine.replacementOptions(current, 0, 'busy')).toEqual([row, other]);
+    expect(engine.replacementOptions(current, 0, 'pain')[0]).toEqual(other);
+    expect(engine.applyReplacement(current, 0, 'ocupado', 'otro', 'busy')).toBe(false);
+  });
+
+  it('conserva series hechas, notas y plan. Las pendientes no heredan carga ni notas', async () => {
+    const { engine, profile, current, row } = await options();
+    session.toggleSetAt(0, 0, true);
+    expect(engine.applyReplacement(current, 0, row.id, profile, 'variant')).toBe(false);
+    const before = session.active.value!;
+    expect(engine.applyReplacement(before, 0, row.id, profile, 'variant')).toBe(true);
+    const after = store.readState().active!;
+    expect(after.plan).toEqual(before.plan);
+    expect(after.entries[0]).toEqual({ ...before.entries[0], sets: [before.entries[0].sets[0]] });
+    expect(after.entries[1]).toMatchObject({ exId: row.id, notes: '', cue: '' });
+    expect(after.entries[1].sets.map((set) => set.weight)).toEqual(['', '']);
+    expect(session.justAdded.value).toBe(1);
+    session.clearJustAdded();
+  });
+
+  it('bloquea el cambio en ambos miembros de una superserie ya iniciada', async () => {
+    const { engine, current, other, row } = await options();
+    session.addExercises([other.id]);
+    const pair = session.active.value!.entries.map((entry) => ({ ...entry, superset: 'A' }));
+    store.writeActive({ ...current, entries: pair }, current.id);
+    session.toggleSetAt(0, 0, true);
+    expect(engine.manualReplacementOptions(session.active.value!, 1)).toEqual([]);
+    expect(session.replaceExerciseAt(0, row.id)).toBe(false);
+  });
+
+  it('limita la consulta a candidatos locales y no incluye notas privadas', async () => {
+    const { engine, current, row } = await options();
+    const coach = await import('./coach');
+    const signal = new AbortController().signal;
+    const response = (exId: string) => ({
+      origin: 'model' as const, text: JSON.stringify({ exId, reason: 'Conserva el patrón' }),
+      memoryAdded: [], consulted: [], creations: [], ms: 1,
+    });
+    const key = vi.spyOn(coach, 'hasApiKey').mockReturnValue(true);
+    const run = vi.spyOn(coach, 'runCoachTask')
+      .mockResolvedValueOnce(response('vetado')).mockResolvedValueOnce(response(row.id));
+    try {
+      expect(await engine.suggestReplacement(current, 0, 'busy', signal)).toBeNull();
+      expect(await engine.suggestReplacement(current, 0, 'busy', signal)).toMatchObject({ exId: row.id });
+      expect(run.mock.calls[0][1]).toMatchObject({ consultRounds: 0, history: [] });
+      expect(run.mock.calls[0][1]?.userText).not.toContain('Mi nota privada');
+      expect(session.active.value).toBe(current);
+    } finally {
+      key.mockRestore();
+      run.mockRestore();
+    }
   });
 });

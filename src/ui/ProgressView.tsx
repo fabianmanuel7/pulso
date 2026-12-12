@@ -17,6 +17,8 @@ import { LastStimulus } from './LastStimulus';
 import { DemoDataPanel } from './DemoDataPanel';
 import { PrTableButton } from './PrTableModal';
 import { SessionHistory } from './SessionHistory';
+import { RecoveryMap } from './RecoveryMap';
+import { SegToggle } from './kit';
 import { MuscleFigure } from './MuscleFigure';
 import {
   currentWeekSummary,
@@ -73,17 +75,21 @@ function WeekMuscleMap({ sourceSessions = sessions.value, currentWorkout = activ
   currentWorkout?: ActiveSession | null;
 } = {}) {
   const weekStart = startOfWeek(today());
-  const rows = muscleWeekMap(sourceSessions, exercises.value, weekStart, addDays(weekStart, 6), currentWorkout);
+  const [mode, setMode] = useState('series');
+  const recovery = mode === 'recovery';
+  const rows = recovery ? [] : muscleWeekMap(sourceSessions, exercises.value, weekStart, addDays(weekStart, 6), currentWorkout);
   const [selected, setSelected] = useState<string | null>(null);
   const chosen = rows.find((row) => row.key === selected) ?? rows[0];
   const max = Math.max(1, ...rows.map((row) => row.sets));
   return (
     <section class="card pg2-muscle-map">
       <div class="row between mb-s">
-        <div><h2>Mapa muscular</h2><div class="tiny muted">Series completadas esta semana</div></div>
-        <span class="pg2-muscle-total">{rows.reduce((sum, row) => sum + row.sets, 0)} series</span>
+        <div><h2>Mapa muscular</h2><div class="tiny muted">{recovery ? 'Recuperación orientativa · Último día por grupo' : 'Series completadas esta semana'}</div></div>
+        {!recovery && <span class="pg2-muscle-total">{rows.reduce((sum, row) => sum + row.sets, 0)} series</span>}
       </div>
-      {rows.length ? <>
+      <SegToggle label="Vista del mapa muscular" value={mode} onChange={setMode}
+        options={[{value: 'series', label: 'Series'}, {value: 'recovery', label: 'Recuperación'}]} />
+      {recovery ? <RecoveryMap sessions={sourceSessions} exercises={exercises.value} active={currentWorkout} /> : rows.length ? <>
         <MuscleFigure rows={rows} selected={chosen?.key} onSelect={setSelected} />
         <div class="pg2-muscle-groups" role="group" aria-label="Seleccionar grupo muscular">
           {rows.map((row) => (
