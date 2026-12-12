@@ -57,6 +57,7 @@ import { norm, trunc } from '@/domain/text';
 import type { Exercise, RoutineItem, Session, SessionEntry, SetLog, Settings } from '@/domain/types';
 import { GeminiError, generate, thinkingTimeoutMs } from '@/features/coach/client';
 import type { ChatMsg, GenOpts, GenResult } from '@/features/coach/client';
+import { actionContext, captureAction, currentFocus, type ActionPreview } from './coach-actions';
 import { activeProfileId } from './profiles';
 import { validateCoachPayloadWeights } from '@/features/coach/weights';
 import { buildContext } from '@/features/coach/context';
@@ -112,6 +113,8 @@ export interface CoachDeps {
 
 /** Opciones de una tarea del coach. */
 export interface CoachTaskOpts {
+  /** Solo el chat interactivo tiene un diálogo para confirmar acciones. */
+  interactiveActions?: boolean;
   /** Reutiliza propuestas idénticas de este perfil durante la sesión. */
   reuse?: boolean;
   /**
@@ -146,6 +149,7 @@ export interface CoachTaskOpts {
 
 /** Lo que devuelve `runCoachTask`, listo para pintar en la vista del coach. */
 export interface CoachOutcome {
+  actionPreview?: ActionPreview;
   memoryProposed?: string[];
   adjustments?: string[];
   cached?: boolean;
@@ -738,6 +742,8 @@ export async function runCoachTask(
   }
   const shareHistory = ai.shareTrainingHistory !== false;
   const shareMemory = ai.shareMemory !== false;
+  const preview = task === 'chat' && opts.interactiveActions ? captureAction(todayIso) : null;
+  const focus = shareMemory ? currentFocus(todayIso) : '';
   const historyForModel = shareHistory ? snap.sessions : [];
   const ctx = buildContext({
     settings: shareMemory ? st : {...st, ai: {...ai, memory: ''}},
@@ -758,7 +764,8 @@ export async function runCoachTask(
 
   /* 2 · petición */
   const reqOpts: BuildRequestOpts = {
-    context: ctx + (shareHistory ? '' : '\nEl usuario ha desactivado el historial. No infieras su experiencia de la ausencia de datos.'),
+    context: ctx + (focus ? '\nPrioridad temporal confirmada: ' + focus : '') +
+      (preview ? '\n' + actionContext(todayIso,shareHistory,shareMemory) : '') + (shareHistory ? '' : '\nEl usuario ha desactivado el historial. No infieras su experiencia de la ausencia de datos.'),
     memory: shareMemory && !isLocalTask(task),
     consult: shareHistory && opts.consultRounds !== 0,
     system: String(ai.systemPrompt ?? ''),
@@ -915,6 +922,20 @@ export async function runCoachTask(
   }
 
   ensureCurrent();
+  if (preview) {
+    const { blocks } = extractBlocks(text, 'accion');
+    if (blocks.length) {
+      const actionPreview = blocks.length === 1 ? preview(blocks[0]) : null;
+      return {
+        origin: 'model',
+        text: actionPreview ? 'Propuesta para revisar antes de aplicar.' :
+          'No pude validar los cambios con los datos y permisos actuales. No se ha modificado nada.',
+        ...(actionPreview ? {actionPreview} : {}),
+        consulted, creations: [], memoryAdded: [], ms:clock()-t0,
+      };
+    }
+  }
+
   /* 5 · rutina: se extrae ANTES que los demás bloques para que el orden en que
      el modelo los emita no rompa `extractMemoryBlock` (que exige que ```memoria```
      cierre la respuesta). Sin bloque ```rutina``` el texto queda intacto. */

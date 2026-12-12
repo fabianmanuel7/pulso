@@ -37,7 +37,7 @@ describe('memoria deportiva longitudinal', () => {
     expect(text).toContain('Press banca [4×8-12]: 1 sesiones');
   });
 
-  it('identifica pausas, estabilidad reciente y carga semanal/mensual por perfil y grupo', () => {
+  it('identifica pausas, estabilidad reciente y carga semanal/mensual por perfil', () => {
     const text = summary([
       session('a', '2026-09-20', [done(60, 8)], planA),
       session('b', '2026-10-08', [done(60, 8)], planA),
@@ -48,7 +48,7 @@ describe('memoria deportiva longitudinal', () => {
     expect(text).toContain('últimas 3 sesiones sin cambio de e1RM apreciable');
     expect(text).toContain('7 días: 1 sesiones, 1 series');
     expect(text).toContain('30 días: 3 sesiones, 3 series');
-    expect(text).toContain('Pecho: 3 días desde estímulo, 1 series/7d');
+    expect(text).not.toMatch(/recuperación|series\/7d/i);
   });
 
   it('no crea patrones cuando no hay sesiones', () => {
