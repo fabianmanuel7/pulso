@@ -127,7 +127,34 @@ describe('startFromPlan', () => {
   });
 });
 
+function reloadWithoutCue(): void {
+  const state = store.readState();
+  delete state.active!.entries[0].cue;
+  store.writeState(state);
+  store.refresh();
+  expect(store.readState().active?.entries[0].cue).toBeUndefined();
+  expect(session.active.value?.entries[0].cue).toBe('');
+}
+
 describe('replaceExerciseAt', () => {
+  it('permite sustituir tras cargar una sesión antigua sin indicaciones', () => {
+    session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    reloadWithoutCue();
+    expect(session.replaceExerciseAt(0, secondId())).toBe(true);
+    expect(store.readState().active?.entries[0].exId).toBe(secondId());
+  });
+
+  it('detecta una nota nueva de otra pestaña aunque falten indicaciones', () => {
+    session.startFromPlan([{ exId: firstId(), sets: 2 }]);
+    reloadWithoutCue();
+    const state = store.readState();
+    state.active!.entries[0].notes = 'Cambio externo';
+    store.writeState(state);
+    expect(session.replaceExerciseAt(0, secondId())).toBe(false);
+    expect(store.readState().active?.entries[0].notes).toBe('Cambio externo');
+  });
+
+
   it('sustituye en el mismo lugar y crea series con la prescripción nueva', () => {
     const created = session.startFromPlan([{ exId: firstId(), sets: 2 }]);
     const oldEntry = created.entries[0];
@@ -900,5 +927,166 @@ describe('añadir series con una unidad de sesión distinta del perfil', () => {
     store.patchSettings({ units: 'lb', increment: 5 });
     session.addExercises([ex]);
     expect(store.readState().active?.entries[0].sets[0].weight).toBeCloseTo(27.27, 2);
+  });
+});
+
+describe('applyLiveAdvice', () => {
+  const advice = { weight: 40, reps: 9, extraRest: 15, reason: 'RPE alto' };
+
+  async function prepare() {
+    const { liveOpportunity } = await import('@/features/coach/live');
+    const { activeProfileId } = await import('./profiles');
+    const line: PlanLine = { exId: firstId(), sets: 3, weight: 40, reps: 10, rest: 90 };
+    session.startFromPlan([line], { name: 'Fuerza' });
+    session.toggleSetAt(0, 0, true);
+    session.setRpe(0, 0, 10);
+    const before = session.active.value!;
+    const opportunity = liveOpportunity(before, 0, storeSnapshot())!;
+    expect(opportunity?.setIndex).toBe(1);
+    return { before, opportunity, profile: activeProfileId.value };
+  }
+
+  function storeSnapshot() {
+    return { settings: store.settings.value, equipment: store.equipment.value, exercises: store.exercises.value };
+  }
+
+  it('aplica solo a la siguiente serie, conserva la prescripción y amplía el descanso de esa serie', async () => {
+    const { before, opportunity, profile } = await prepare();
+    const end = session.rest.value.endsAt;
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(true);
+    const after = store.readState().active!;
+    const entry = before.entries[0];
+    expect(after.entries[0]).toEqual({
+      ...entry,
+      sets: [entry.sets[0], { ...entry.sets[1], reps: 9, suggested: false }, entry.sets[2]],
+    });
+    expect(after.plan).toEqual(before.plan);
+    expect(session.rest.value.endsAt).toBe(end + 15000);
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(false);
+  });
+
+  it('rechaza un cambio de perfil, una carga inválida y una edición local de la serie', async () => {
+    const { opportunity, profile } = await prepare();
+    expect(session.applyLiveAdvice(opportunity, advice, 'otro')).toBe(false);
+    expect(session.applyLiveAdvice(opportunity, { ...advice, weight: 120 }, profile)).toBe(false);
+    session.editSet(0, 1, 'reps', 11);
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(false);
+    expect(session.active.value?.entries[0].sets[1].reps).toBe(11);
+  });
+
+  it('acepta el consejo tras cargar una sesión antigua sin indicaciones', async () => {
+    const { opportunity, profile } = await prepare();
+    reloadWithoutCue();
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(true);
+    expect(store.readState().active?.entries[0].sets[1].reps).toBe(9);
+  });
+
+  it('no pisa ediciones de la misma sesión en otra pestaña', async () => {
+    const { opportunity, profile } = await prepare();
+    const state = store.readState();
+    state.active!.notes = 'Desde otra pestaña';
+    store.writeState(state);
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(false);
+    expect(store.readState().active?.notes).toBe('Desde otra pestaña');
+  });
+
+  it('solo amplía un descanso vigente y nunca reinicia uno vencido', async () => {
+    const { opportunity, profile, before } = await prepare();
+    const restOnly = { ...advice, reps: 10 };
+    expect(session.canExtendLiveRest(opportunity)).toBe(true);
+    expect(session.applyLiveAdvice(opportunity, restOnly, profile)).toBe(true);
+    expect(session.active.value).toBe(before);
+    const timer = session.rest.value;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(timer.endsAt + 1);
+    try {
+      expect(session.canExtendLiveRest(opportunity)).toBe(false);
+      expect(session.applyLiveAdvice(opportunity, restOnly, profile)).toBe(false);
+      expect(session.rest.value).toBe(timer);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('no amplía un temporizador manual aunque coincida la etiqueta', async () => {
+    const { opportunity, profile } = await prepare();
+    session.startRestTimer(60, session.rest.value.label);
+    const timer = session.rest.value;
+    expect(session.applyLiveAdvice(opportunity, { ...advice, reps: 10 }, profile)).toBe(false);
+    expect(session.applyLiveAdvice(opportunity, advice, profile)).toBe(true);
+    expect(session.rest.value).toBe(timer);
+  });
+});
+
+describe('sustitución durante el entrenamiento', () => {
+  const options = async () => {
+    const engine = await import('./replacement');
+    const { activeProfileId } = await import('./profiles');
+    const source = store.exercises.value.find((ex) => ex.name === 'Remo con Barra')!;
+    const row = { ...source, id: 'remo-alterno', name: 'Remo alterno', equip: '' };
+    const other = { ...row, id: 'dominada', name: 'Dominada' };
+    store.exercises.value = [
+      source, other, row,
+      { ...row, id: 'ocupado', equip: source.equip },
+      { ...row, id: 'vetado', allowed: false },
+      { ...row, id: 'ausente', equip: 'no-disponible' },
+    ];
+    session.startFromPlan([{ exId: source.id, weight: 80, sets: 3 }]);
+    session.setNotes(0, 'Mi nota privada');
+    return { engine, profile: activeProfileId.value, current: session.active.value!, row, other };
+  };
+
+  it('filtra material y veto, y prioriza según movimiento y motivo', async () => {
+    const { engine, current, row, other } = await options();
+    expect(engine.replacementOptions(current, 0, 'busy')).toEqual([row, other]);
+    expect(engine.replacementOptions(current, 0, 'pain')[0]).toEqual(other);
+    expect(engine.applyReplacement(current, 0, 'ocupado', 'otro', 'busy')).toBe(false);
+  });
+
+  it('conserva series hechas, notas y plan. Las pendientes no heredan carga ni notas', async () => {
+    const { engine, profile, current, row } = await options();
+    session.toggleSetAt(0, 0, true);
+    expect(engine.applyReplacement(current, 0, row.id, profile, 'variant')).toBe(false);
+    const before = session.active.value!;
+    expect(engine.applyReplacement(before, 0, row.id, profile, 'variant')).toBe(true);
+    const after = store.readState().active!;
+    expect(after.plan).toEqual(before.plan);
+    expect(after.entries[0]).toEqual({ ...before.entries[0], sets: [before.entries[0].sets[0]] });
+    expect(after.entries[1]).toMatchObject({ exId: row.id, notes: '', cue: '' });
+    expect(after.entries[1].sets.map((set) => set.weight)).toEqual(['', '']);
+    expect(session.justAdded.value).toBe(1);
+    session.clearJustAdded();
+  });
+
+  it('bloquea el cambio en ambos miembros de una superserie ya iniciada', async () => {
+    const { engine, current, other, row } = await options();
+    session.addExercises([other.id]);
+    const pair = session.active.value!.entries.map((entry) => ({ ...entry, superset: 'A' }));
+    store.writeActive({ ...current, entries: pair }, current.id);
+    session.toggleSetAt(0, 0, true);
+    expect(engine.manualReplacementOptions(session.active.value!, 1)).toEqual([]);
+    expect(session.replaceExerciseAt(0, row.id)).toBe(false);
+  });
+
+  it('limita la consulta a candidatos locales y no incluye notas privadas', async () => {
+    const { engine, current, row } = await options();
+    const coach = await import('./coach');
+    const signal = new AbortController().signal;
+    const response = (exId: string) => ({
+      origin: 'model' as const, text: JSON.stringify({ exId, reason: 'Conserva el patrón' }),
+      memoryAdded: [], consulted: [], creations: [], ms: 1,
+    });
+    const key = vi.spyOn(coach, 'hasApiKey').mockReturnValue(true);
+    const run = vi.spyOn(coach, 'runCoachTask')
+      .mockResolvedValueOnce(response('vetado')).mockResolvedValueOnce(response(row.id));
+    try {
+      expect(await engine.suggestReplacement(current, 0, 'busy', signal)).toBeNull();
+      expect(await engine.suggestReplacement(current, 0, 'busy', signal)).toMatchObject({ exId: row.id });
+      expect(run.mock.calls[0][1]).toMatchObject({ consultRounds: 0, history: [] });
+      expect(run.mock.calls[0][1]?.userText).not.toContain('Mi nota privada');
+      expect(session.active.value).toBe(current);
+    } finally {
+      key.mockRestore();
+      run.mockRestore();
+    }
   });
 });

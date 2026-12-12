@@ -54,6 +54,7 @@ import {
 import { DAY_STATE_LABEL, restoreDayPlanPatch, restDayPatch } from './calendar-helpers';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { SessionCheckIn } from './SessionCheckIn';
+import { ProactiveCoach } from './ProactiveCoach';
 import { HelpBtn } from './HelpModal';
 import { greeting, lastSessions, planRows, todayPlan, weekCells } from './hoy-helpers';
 import type { TodayPlan } from './hoy-helpers';
@@ -665,6 +666,7 @@ export function HoyView() {
         />
       ) : null}
 
+      <ProactiveCoach todayIso={now} />
       <WeekStrip cells={cells} />
       {latest ? (
         <button type="button" class="card tight hy-repeat-quick" onClick={() => repeat(latest)}>

@@ -1,0 +1,47 @@
+.proactive-coach {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.proactive-coach .hy-kicker {
+  color: var(--accent-text);
+  gap: 6px;
+}
+
+.proactive-coach .ico {
+  width: 16px;
+  height: 16px;
+}
+
+.proactive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.proactive-actions .btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.proactive-answer {
+  flex-basis: 100%;
+  border-top: 1px solid var(--border);
+  padding-block: 10px 4px;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.proactive-actions .row {
+  flex-wrap: wrap;
+}
+
+.proactive-actions [role='alert'] {
+  flex-basis: 100%;
+}

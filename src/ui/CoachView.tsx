@@ -85,6 +85,8 @@ import { createExerciseFromAI, requestEdit } from '@/state/exercise-create';
 import { active, equipment, exercises, patchSettings, settings } from '@/state/store';
 import { activeProfileId } from '@/state/profiles';
 import { startFromPlan } from '@/state/session';
+import { currentFocus, removeFocus, type ActionPreview } from '@/state/coach-actions';
+import { LearningPanel } from '@/ui/LearningPanel';
 import { HelpBtn } from '@/ui/HelpModal';
 import { Icon } from '@/ui/Icon';
 import { Modal } from '@/ui/Modal';
@@ -1187,6 +1189,12 @@ export function CoachView() {
   const [draft, setDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [proposal, setProposal] = useState<(ActionPreview & {profile:string}) | null>(null);
+  const priority = currentFocus();
+  const profile = activeProfileId.value;
+  useEffect(() => {
+    setProposal(previous => previous?.profile === profile ? previous : null);
+  }, [profile]);
   const [pendingMemory, setPendingMemory] = useState<{ profileId: string; entries: string[] } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -1237,6 +1245,7 @@ export function CoachView() {
     try {
       const out = await runCoachTask(task, {
         ...turnOpts(text, history),
+        interactiveActions: task === 'chat',
         signal,
         onSlow: wait.markSlow,
       });
@@ -1245,6 +1254,7 @@ export function CoachView() {
         return;
       }
       addChat(resultLine(task, out, requestModel, requestUnit, requestTimestamp));
+      if (out.actionPreview) setProposal({...out.actionPreview,profile:requestProfile});
       if (out.adjustments?.length) {
         addChat({
           role: 'sys',
@@ -1635,9 +1645,36 @@ export function CoachView() {
             </button>
           ))}
           </div>
+          <LearningPanel />
+          {priority && (
+            <div class="card tight mt-s">
+              <div class="label">Prioridad temporal</div>
+              <p>{priority}</p>
+              {settings.value.ai.shareMemory === false && <p class="tiny">En pausa mientras la memoria esté desactivada.</p>}
+              <button type="button" class="btn ghost sm" onClick={() => {
+                if (!removeFocus()) toast('No se pudo quitar la prioridad.', {kind:'err'});
+              }}>Quitar prioridad</button>
+            </div>
+          )}
           <MemoryPanel />
         </Modal>
       ) : null}
+      {proposal && proposal.profile === activeProfileId.value && (
+        <Modal title="Revisar cambios" onClose={() => setProposal(null)}>
+          <p class="tiny muted">Estos cambios solo se guardarán en este perfil si los confirmas.</p>
+          {proposal.lines.map((line,i) => <p key={i}>{line}</p>)}
+          <div class="row wrap gap mt">
+            <button type="button" class="btn ghost" onClick={() => setProposal(null)}>Cancelar</button>
+            <button type="button" class="btn primary" onClick={() => {
+              const applied = proposal.confirm();
+              setProposal(null);
+              addChat({role:'sys',ts:nowTs(), text: applied
+                ? 'Cambios confirmados.\n' + proposal.lines.join('\n')
+                : 'No se guardaron los cambios. Revisa el perfil, los datos y los permisos y vuelve a pedir la propuesta.'});
+            }}>Confirmar cambios</button>
+          </div>
+        </Modal>
+      )}
       {pendingMemory ? (
         <Modal title="¿Guardar estos recuerdos?" onClose={() => setPendingMemory(null)}>
           <p class="tiny muted">El coach propuso guardar estos datos en la memoria de este perfil. Solo se añadirán si lo confirmas.</p>

@@ -1,0 +1,30 @@
+.recovery-map .muscle-figure .is-selected {
+  stroke: var(--text);
+  stroke-width: 1.7;
+}
+.recovery-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  font-size: 12px;
+}
+.recovery-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.recovery-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.recovery-map summary {
+  cursor: pointer;
+  padding: 14px 0;
+  color: var(--text);
+}
+.recovery-map details {
+  line-height: 1.5;
+}

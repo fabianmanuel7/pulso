@@ -42,7 +42,6 @@ import {
   justAdded,
   moveExercise,
   removeExercise,
-  replaceExerciseAt,
   removeSet,
   renameSession,
   rest,
@@ -69,6 +68,9 @@ import { Ring } from './Ring';
 import { RoutinePickerModal } from './RoutinePickerModal';
 import { toast } from './toast';
 import { keepManualRestFocus } from './rest-controls-focus';
+import { activeProfileId } from '@/state/profiles';
+import { ReplacementModal } from './ReplacementModal';
+import { LiveCoach } from './LiveCoach';
 import { updateWorkoutNoteText } from './workout-note-draft';
 
 /** Reloj de la sesión. Aislado a propósito: es lo que se repinta cada segundo. */
@@ -859,6 +861,7 @@ function EntryCard(props: {
               pending={j === firstPendingSet}
             />
           ))}
+          <LiveCoach index={i} />
           {complete ? (
             <CompletionButton
               index={i}
@@ -1158,8 +1161,17 @@ export function SessionCard() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [replaceFor, setReplaceFor] = useState<number | null>(null);
-  const [replacement, setReplacement] = useState<string | null>(null);
+  const [replacement, setReplacement] = useState<{
+    session: ActiveSession;
+    index: number;
+    profile: string;
+  } | null>(null);
+  const profile = activeProfileId.value;
+  useEffect(() => {
+    if (replacement && (replacement.session !== session || replacement.profile !== profile)) {
+      setReplacement(null);
+    }
+  }, [replacement, session, profile]);
   const [routinesOpen, setRoutinesOpen] = useState(false);
   const [platesFor, setPlatesFor] = useState<number | null>(null);
   /* índice del último ejercicio añadido (señal compartida: RoutinesView también la usa) */
@@ -1312,35 +1324,16 @@ export function SessionCard() {
           }}
         />
   ) : null;
-  const replacePicker = replaceFor !== null && !replacement ? (
-    <ExercisePickerModal
-      single
-      title={`Sustituir ${session.entries[replaceFor]?.name ?? 'ejercicio'}`}
-      exclude={session.entries.map((entry) => entry.exId)}
-      onClose={() => setReplaceFor(null)}
-      onPick={(ids) => {
-        if (ids[0]) setReplacement(ids[0]);
+  const openReplacement = (index: number) => setReplacement({ session, index, profile });
+  const replaceModal = replacement?.session === session && replacement.profile === profile ? (
+    <ReplacementModal
+      {...replacement}
+      onClose={() => setReplacement(null)}
+      onApplied={() => {
+        setReplacement(null);
+        setMessage({ text: 'Ejercicio sustituido. Revisa la carga antes de empezar.', tone: 'ok' });
       }}
     />
-  ) : null;
-  const cancelReplacement = () => {
-    setReplacement(null);
-    setReplaceFor(null);
-  };
-  const replaceConfirmation = replacement && replaceFor !== null ? (
-    <Modal title="Confirmar sustitución" sub={session.entries[replaceFor]?.name} onClose={cancelReplacement} foot={
-      <>
-        <button type="button" class="btn ghost" onClick={cancelReplacement}>Cancelar</button>
-        <button type="button" class="btn danger" onClick={() => {
-          const ok = replaceExerciseAt(replaceFor, replacement);
-          setReplacement(null);
-          setReplaceFor(null);
-          if (ok) setMessage({ text: 'Ejercicio sustituido. La nueva prescripción está lista.', tone: 'ok' });
-        }}>Sustituir ejercicio</button>
-      </>
-    }>
-      <p>Se cambiará <b>{session.entries[replaceFor]?.name}</b> por <b>{exercises.value.find((item) => item.id === replacement)?.name}</b>. Se borrarán sus series y notas actuales.</p>
-    </Modal>
   ) : null;
 
   if (focused && !showingDetails) {
@@ -1351,6 +1344,7 @@ export function SessionCard() {
           session={session}
           message={message ? <p class={`tiny ${message.tone}`} role="status">{message.text}</p> : null}
           onFinish={finish}
+          onReplace={openReplacement}
           onDetails={(entryIndex) => {
             setDetails({ sessionId: session.id, entryIndex });
             window.scrollTo(0, 0);
@@ -1358,8 +1352,7 @@ export function SessionCard() {
           onAdd={() => setPickerOpen(true)}
         />
         {pickExercise}
-        {replacePicker}
-        {replaceConfirmation}
+        {replaceModal}
       </>
     );
   }
@@ -1463,7 +1456,7 @@ export function SessionCard() {
               onPlates={setPlatesFor}
               onComplete={completeEntry}
               preferred={focused && showingDetails ? details.entryIndex : null}
-              onReplace={(index) => setReplaceFor(index)}
+              onReplace={openReplacement}
             />
           ) : (
             <div class="empty">
@@ -1535,8 +1528,7 @@ export function SessionCard() {
           </div>
       </section>
       {pickExercise}
-      {replacePicker}
-      {replaceConfirmation}
+      {replaceModal}
       {routinesOpen ? (
         <RoutinePickerModal
           onClose={() => setRoutinesOpen(false)}

@@ -33,6 +33,7 @@ import { signal } from '@preact/signals';
 
 import { type Suggestion } from '@/domain/analytics';
 import { adaptiveLoadOptions, buildAdaptiveDecision } from '@/domain/adaptive';
+import { isAvailable } from '@/domain/data';
 import { today } from '@/domain/dates';
 import { fmtVol } from '@/domain/format';
 import type { UnresolvedName } from '@/domain/match';
@@ -60,6 +61,7 @@ import {
   finishEntry,
   finishSession as finishActive,
   moveEntry,
+  normalizeActiveSession,
   plateTarget,
   progress as sessionProgress,
   removeEntry,
@@ -70,9 +72,11 @@ import {
   startSession,
   toggleSet,
 } from '@/domain/session';
-import { freshSupersetIds } from '@/domain/supersets';
+import { freshSupersetIds, groupOf } from '@/domain/supersets';
 import { fromKg, toKg } from '@/domain/units';
 import type { ActiveEntry, ActiveSession, PlanItem, RestState, Session, Unit } from '@/domain/types';
+import { parseLiveAdvice, type LiveAdvice, type LiveOpportunity } from '@/features/coach/live';
+import { activeProfileId } from '@/state/profiles';
 import { beep, ensureAudio, vibrate } from '@/platform/audio';
 import {
   keepAliveNeeded,
@@ -93,6 +97,7 @@ import {
   exercises,
   findRoutine,
   onStateReplaced,
+  readState,
   tryReadStored,
   sessions,
   settings,
@@ -381,21 +386,53 @@ export function addExercises(exIds: readonly string[]): number | null {
   );
 }
 
-/** Sustituye una entrada en su sitio usando la prescripción normal del picker. */
-export function replaceExerciseAt(index: number, exId: string): boolean {
-  const current = active.value;
-  if (!current || !current.entries[index] || current.entries[index].exId === exId || current.entries.some((entry, i) => i !== index && entry.exId === exId)) return false;
-  const previous = current.entries[index];
-  const replacement = entriesFromRoutine(
-    { items: [{ exId, sets: previous.sets.length, superset: previous.superset }] },
-    suggestForSession(current.unit),
+/** La señal ya pasó por normalizeActiveSession al cargar. Comparamos la misma
+ * representación para distinguir una migración en memoria de una edición externa. */
+function storedWorkoutChanged(current: ActiveSession, stored: ActiveSession | null | undefined): boolean {
+  return !!stored && JSON.stringify(normalizeActiveSession(stored)) !== JSON.stringify(current);
+}
+
+export function manualReplacementOptions(session: ActiveSession, index: number) {
+  const entry = session.entries[index];
+  if (!entry?.sets.some((set) => !set.done)) return [];
+  const group = groupOf(session.entries, index);
+  if (group?.indices.some((i) => session.entries[i].sets.some((set) => set.done))) return [];
+  const taken = new Set([...session.entries.map((item) => item.exId), ...(session.finished ?? [])]);
+  return exercises.value.filter((ex) =>
+    ex.allowed && !ex.hidden && !taken.has(ex.id) && isAvailable(ex, equipment.value));
+}
+
+/** La carga y el rango se calculan únicamente para el sustituto. */
+export function previewReplacement(session: ActiveSession, index: number, exId: string): ActiveEntry | null {
+  if (!manualReplacementOptions(session, index).some((ex) => ex.id === exId)) return null;
+  const previous = session.entries[index];
+  const sets = previous.sets.filter((set) => !set.done).length;
+  return entriesFromRoutine(
+    { items: [{ exId, sets, superset: groupOf(session.entries, index)?.id }] },
+    suggestForSession(session.unit),
     exercises.value,
-  )[0];
+  )[0] ?? null;
+}
+
+/** Al cambiar a mitad del ejercicio conservamos las series hechas y sus notas. */
+export function replaceExerciseAt(index: number, exId: string): boolean {
+  const current = active.peek();
+  if (!current) return false;
+  const replacement = previewReplacement(current, index, exId);
   if (!replacement) return false;
-  return update((session) => ({
-    ...session,
-    entries: session.entries.map((entry, i) => i === index ? replacement : entry),
-  }));
+  const stored = readState().active;
+  if (storedWorkoutChanged(current, stored)) return false;
+  const previous = current.entries[index];
+  const completed = previous.sets.filter((set) => set.done);
+  const entries = current.entries.slice();
+  if (completed.length) {
+    entries.splice(index, 1, { ...previous, sets: completed }, replacement);
+  } else {
+    entries[index] = replacement;
+  }
+  if (!setActive({ ...current, entries }, current.id)) return false;
+  if (completed.length) justAdded.value = index + 1;
+  return true;
 }
 
 /**
@@ -430,6 +467,56 @@ export function applyPlateWeight(entryIndex: number, weight: number): void {
     if (setIndex < 0) return session;
     return setSet(session, entryIndex, setIndex, { weight, suggested: false });
   });
+}
+
+/** El descanso debe proceder de la serie anterior, incluso si dos ejercicios se llaman igual. */
+export function canExtendLiveRest({ entryIndex, setIndex }: LiveOpportunity, now = NOW()): boolean {
+  const current = active.value;
+  const entry = current?.entries[entryIndex];
+  const timer = rest.value;
+  return !!current && !!entry && timer.running && restSeconds.value > 0 &&
+    remainingSec(timer, now) > 0 && timer.label === entry.name &&
+    restSource?.sessionId === current.id && restSource.entryIndex === entryIndex &&
+    restSource.exId === entry.exId && restSource.setIndex === setIndex - 1 &&
+    entry.sets[setIndex - 1]?.ts === restSource.ts && checkRestOwnership() === 'current';
+}
+
+/** Sólo al aceptar. Una respuesta tardía nunca debe arrastrar cambios a otras series. */
+export function applyLiveAdvice(
+  opportunity: LiveOpportunity,
+  advice: LiveAdvice,
+  profileId: string,
+): boolean {
+  const current = active.peek();
+  if (!current || profileId !== activeProfileId.peek()) return false;
+  const { entryIndex, setIndex } = opportunity;
+  const entry = current.entries[entryIndex];
+  const target = entry?.sets[setIndex];
+  if (!target || target.done) return false;
+  const material = { settings: settings.peek(), equipment: equipment.peek(), exercises: exercises.peek() };
+  const checked = parseLiveAdvice(JSON.stringify(advice), current, opportunity, material);
+  if (!checked) return false;
+
+  // writeActive comprueba el id. Aquí también hay que detectar ediciones del mismo
+  // entreno en otra pestaña mientras se esperaba la respuesta.
+  const stored = readState().active;
+  if (storedWorkoutChanged(current, stored)) return false;
+  const weight = checked.weight ?? '';
+  const changeSet = checked.reps !== target.reps || weight !== target.weight;
+  if (changeSet) {
+    const next = setSet(current, entryIndex, setIndex, { reps: checked.reps, weight, suggested: false });
+    if (!setActive(next, current.id)) return false;
+  } else if (!stored) {
+    return false;
+  }
+
+  const now = NOW();
+  if (checked.extraRest > 0 && canExtendLiveRest(opportunity, now)) {
+    setRest(addRest(rest.peek(), checked.extraRest, now));
+    scheduleRestNotice();
+    return true;
+  }
+  return changeSet;
 }
 
 export const removeExercise = (index: number): void => void update((s) => removeEntry(s, index));
@@ -514,7 +601,10 @@ export function toggleSetAt(index: number, setIndex: number, on?: boolean): void
   if (!setActive(result.session, current.id)) return;
   ensureAudio();
   if (result.rest.action === 'start') {
-    startRestTimer(result.rest.sec, result.rest.label);
+    const entry = result.session.entries[index];
+    const ts = entry.sets[setIndex].ts;
+    const source = ts ? { sessionId: current.id, entryIndex: index, exId: entry.exId, setIndex, ts } : null;
+    startRestTimer(result.rest.sec, result.rest.label, source);
   } else if (result.rest.action === 'cancel') {
     stopRestTimer();
   }
@@ -640,6 +730,10 @@ let lastRestWrite = {
   value: restoredRest.ok ? restoredRest.value : null,
 };
 
+// La etiqueta sola no distingue ejercicios repetidos ni un temporizador manual.
+// Tras recargar no conocemos el origen y por prudencia no ampliamos el descanso.
+let restSource: { sessionId: string; entryIndex: number; exId: string; setIndex: number; ts: string } | null = null;
+
 /** Descanso en curso, reactivo. */
 export const rest = signal<RestState>(fromPersisted(lastRestWrite.value, NOW()));
 
@@ -761,8 +855,9 @@ if (rest.value.running) keepAliveWith();
  * de audio. El tiempo sigue saliendo de `endsAt - Date.now()`, como siempre:
  * esto solo son avisos.
  */
-export function startRestTimer(sec: number, label: string): void {
+export function startRestTimer(sec: number, label: string, source: typeof restSource = null): void {
   ensureAudio();
+  restSource = source;
   setRest(startRest(sec, label, NOW()));
   scheduleRestNotice();
   keepAliveWith();
@@ -804,6 +899,7 @@ function actOnVisibleRest(
     return;
   }
 
+  if (current.endsAt <= now) restSource = null;
   const next = intent === 'add' ? addRest(current, sec, now) : subRest(current, sec, now);
   if (ownership === 'current') {
     setRest(next);

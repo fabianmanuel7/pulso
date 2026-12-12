@@ -76,8 +76,9 @@ pantalla completa y funciona offline).
 - Pulsa **Empezar entrenamiento** para registrar las series. **Descansar hoy** en el menú conserva
   el plan y permite restaurarlo desde Hoy o Calendario. Toca una fecha de la semana para abrir su detalle.
 - **Modo gimnasio** activa el modo súper simple del perfil. En sus opciones puedes volver a la
-  sesión completa. Para cambiar un ejercicio usa **⋯ → Sustituir ejercicio**. Confirma solo si
-  quieres retirar sus series y notas de la sesión actual.
+  sesión completa. En **Sustituir ejercicio** puedes elegir manualmente o indicar el motivo
+  y pedir una alternativa a Gemini. Revisa la propuesta antes de confirmar. La carga del
+  ejercicio anterior no se traslada al nuevo.
 - La tarjeta **Última sesión** ofrece **Repetir sesión** con los pesos anteriores. También puedes
   repetir desde las últimas sesiones de Hoy o desde el historial de Progreso.
 - Si cambias a otra pestaña con una sesión activa, la barra compacta mantiene el tiempo y el progreso;
@@ -189,11 +190,28 @@ los ejercicios y las cargas antes de aplicar el resultado. Omite pesos sin refer
 saltos excesivos o cargas que no se pueden montar con los discos disponibles. Los objetivos por
 serie de una sesión confirmada se conservan para compararlos con lo que se hizo.
 
+- **En Hoy**, Pulso busca señales en los registros del perfil. Por ejemplo, tres sesiones
+  comparables sin cambios, dos bajadas seguidas de rendimiento o una pausa de dos semanas.
+  Puedes ocultar el aviso durante el día o pedirle a Gemini que valore qué hacer. Los datos
+  describen el entrenamiento registrado y por sí solos no permiten diagnosticar fatiga.
 - Antes de empezar puedes indicar cómo te sientes y cuánto tiempo tienes, revisar la propuesta,
   editarla o pedir otra. Pulso puede reutilizar propuestas idénticas durante 15 minutos en memoria.
+- **Entre series**, una caída de repeticiones o un esfuerzo alto pueden activar una consulta
+  opcional sobre la siguiente serie. Puedes mantener lo previsto, ajustar la propuesta o aceptarla.
+  El cambio se limita a la serie pendiente y, si procede, al descanso en curso. Se conservan
+  las series completadas y la rutina original.
+- Abrir Hoy o registrar una serie no envía estos datos a Gemini. Para pedir consejo en estos dos
+  casos necesitas una clave configurada y permiso para compartir el historial deportivo.
 - Al terminar puedes pedir un análisis. En el Coach también puedes revisar la semana o el mes.
   Estas consultas se hacen a petición del usuario.
 - Los recuerdos propuestos por Gemini requieren confirmación para incorporarse a la memoria del perfil.
+- En las opciones del Coach puedes revisar patrones de los últimos 90 días. Pulso recalcula las
+  observaciones con los registros disponibles y muestra en qué datos se basan y con qué confianza.
+  El intervalo entre dos series incluye la ejecución de la segunda. Los patrones se comparten
+  con Gemini solo cuando permites compartir el historial deportivo.
+- Desde el chat puedes pedir cambios como «Mueve mi entrenamiento del jueves al viernes»,
+  «Cambia el press con barra por press con mancuernas en mi rutina de empuje» o «Prioriza
+  hombros durante seis semanas». Revisa los cambios propuestos antes de confirmarlos.
 
 - La vista prioriza la conversación: al empezar aparecen accesos a **Sugerir entreno** y **Planificar semana**; las demás acciones, memoria y conexión están en **Opciones** de la cabecera.
 - Chat con contexto real: perfil, objetivo, equipamiento, inventario de discos, ejercicios permitidos y
@@ -229,6 +247,10 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 
 - En **Esta semana**, selecciona una zona del mapa muscular o su botón para consultar ejercicios
   y series completadas. Cada serie cuenta para el grupo principal del ejercicio.
+- En **Mapa muscular → Recuperación**, el color resume el tiempo desde el último entrenamiento
+  directo, las series y el esfuerzo registrado. Toca un grupo para ver los datos. Es una estimación
+  visual que se calcula en el dispositivo. Los colores y estados de recuperación no se envían
+  a Gemini ni intervienen en la planificación.
 - El resumen final compara volumen con una sesión anterior de la misma rutina o con los mismos
   ejercicios. La meta semanal cuenta días distintos de entrenamiento.
 
