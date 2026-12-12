@@ -18,11 +18,11 @@
 import { useState } from 'preact/hooks';
 
 import { fmtDur, fmtN, fmtVol } from '@/domain/format';
-import { label as dateLabel, addDays, nowTs, startOfWeek } from '@/domain/dates';
+import { label as dateLabel, nowTs } from '@/domain/dates';
 import { fromKg, unitLabel } from '@/domain/units';
 import { resolveExercise } from '@/domain/data';
 import type { Session } from '@/domain/types';
-import { exercises, patchSettings, settings, sessions } from '@/state/store';
+import { exercises, patchSettings, settings } from '@/state/store';
 import { setSavedAdaptiveFeedback } from '@/state/session';
 import { activeProfileId } from '@/state/profiles';
 import { addChat, promptHistory } from '@/state/chat';
@@ -37,6 +37,7 @@ import { Modal } from './Modal';
 import type { SessionDoneSummary } from './session-done-helpers';
 
 import '../styles/progreso.css';
+import '../styles/achievements.css';
 
 /** Texto del delta: «+1,2k kg vs. el 22 sep». Sin anterior no se pinta. */
 function deltaText(summary: SessionDoneSummary): string | null {
@@ -44,16 +45,6 @@ function deltaText(summary: SessionDoneSummary): string | null {
   const sign = summary.delta > 0 ? '+' : summary.delta < 0 ? '−' : '';
   const abs = Math.abs(summary.delta);
   return `${sign}${fmtVol(fromKg(abs, settings.value.units))} ${unitLabel(settings.value.units)} vs. el ${dateLabel(summary.previousDate, 'short')}`;
-}
-
-function weekIsComplete(throughDate: string): boolean {
-  const from = startOfWeek(throughDate);
-  const dates = new Set(
-    sessions.value
-      .map((saved) => String(saved.date ?? ''))
-      .filter((iso) => iso >= from && iso <= addDays(from, 6)),
-  );
-  return dates.size >= Math.max(1, settings.value.daysPerWeek);
 }
 
 export interface SessionDoneSheetProps {
@@ -77,7 +68,7 @@ export function SessionDoneSheet({
   const { session, records } = summary;
   const [ownerProfileId] = useState(() => activeProfileId.value);
   const delta = deltaText(summary);
-  const weekComplete = weekIsComplete(session.date);
+  const { week, weekCompleted: weekComplete, unlocked } = summary;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [feedbacks, setFeedbacks] = useState<Record<number, 'time' | 'difficulty' | null>>({});
   const [analyzing, setAnalyzing] = useState(false);
@@ -161,6 +152,15 @@ export function SessionDoneSheet({
         </>
       }
     >
+      {unlocked.length > 0 ? (
+        <div class="achievement-celebration" role="status">
+          <span class="achievement-medal"><Icon name={unlocked[0].icon} /></span>
+          <div>
+            <div class="tiny">{unlocked.length === 1 ? 'Logro desbloqueado' : 'Logros desbloqueados'}</div>
+            <strong>{unlocked.map((badge) => badge.title).join(' · ')}</strong>
+          </div>
+        </div>
+      ) : null}
       <div class="grid c2">
         <Kpi
           label="Series"
@@ -170,7 +170,9 @@ export function SessionDoneSheet({
         <Kpi
           label="Duración"
           value={fmtDur(summary.duration)}
-          delta={summary.streak > 1 ? `racha de ${summary.streak} días` : 'sesión completada'}
+          delta={week.paused ? 'racha en pausa' : week.current
+            ? `racha de ${week.current} ${week.current === 1 ? 'semana' : 'semanas'}`
+            : 'sesión completada'}
         />
       </div>
 
@@ -204,7 +206,7 @@ export function SessionDoneSheet({
             <div class="pg2-done-week">
               <strong>Semana completada</strong>
               <span>
-                Alcanzaste tu objetivo de {settings.value.daysPerWeek} días de entrenamiento.
+                Alcanzaste tu objetivo de {week.goal} {week.goal === 1 ? 'día' : 'días'} de entrenamiento.
               </span>
             </div>
           ) : null}

@@ -9,7 +9,7 @@
  *   plan diga otra cosa);
  * - `day.plan` sucio (JSON a mano, items sin ejercicio) no arruina el hero;
  * - "Repetir" carga el peso de la MEJOR serie, no del último set;
- * - la racha del chip es la MISMA que pinta Progreso (`totals()`).
+ * - el cálculo diario de analytics coincide con el resumen de totales.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -386,10 +386,10 @@ describe('greeting', () => {
   });
 });
 
-/* ---------- el chip de racha de la barra ---------- */
+/* ---------- racha diaria de analytics ---------- */
 
-describe('racha del chip', () => {
-  it('es la misma que pinta Progreso (totals)', () => {
+describe('racha diaria de analytics', () => {
+  it('totals conserva el resultado de streak', () => {
     const sessions = [
       sesion(HOY, [entrada('press', [serie(60, 8)])]),
       sesion('2026-09-23', [entrada('press', [serie(60, 8)])]),

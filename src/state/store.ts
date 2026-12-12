@@ -12,6 +12,7 @@ import { batch, computed, signal } from '@preact/signals';
 
 import { AI_MODELS, TEMPLATES } from '@/domain/data';
 import { defaultEquipment, seedExercises, type EquipmentMap } from '@/domain/data';
+import { changeWeeklyGoal } from '@/domain/consistency';
 import { today } from '@/domain/dates';
 import { DEFAULT_SETTINGS } from '@/domain/defaults';
 import { demoSessions as buildDemoSessions } from '@/domain/demo';
@@ -724,6 +725,9 @@ export const settings = signal<Settings>(initial.settings);
 export function patchSettings(patch: Partial<Settings>): Settings {
   const state = readState();
   const next = withDefaults({ ...state.settings, ...patch }, DEFAULT_SETTINGS);
+  if (patch.daysPerWeek !== undefined && next.daysPerWeek !== state.settings.daysPerWeek) {
+    next.consistency = changeWeeklyGoal(asSessions(state.sessions), state.settings, next.daysPerWeek, today());
+  }
   /* el inventario se normaliza AQUÍ también (no solo al persistir) para que el
      signal y localStorage vean siempre el mismo formato */
   next.plates = normalizePlates(next.plates);

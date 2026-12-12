@@ -17,8 +17,11 @@
  * - **La racha se mide con la sesión ya dentro del historial**: es la racha de
  *   hoy, que es lo que el usuario quiere ver justo al terminar.
  */
-import { durationOf, setsOf, streak, volumeOf } from '@/domain/analytics';
-import type { Session } from '@/domain/types';
+import { durationOf, setsOf, volumeOf } from '@/domain/analytics';
+import { achievements, type Achievement } from '@/domain/achievements';
+import { weeklyConsistency, type Consistency } from '@/domain/consistency';
+import { DEFAULT_SETTINGS } from '@/domain/defaults';
+import type { Session, Settings } from '@/domain/types';
 
 import { newPrs, prsBefore } from './progress-helpers';
 import type { SessionPr } from './progress-helpers';
@@ -31,8 +34,10 @@ export interface SessionDoneSummary {
   exercises: number;
   /** duración en MILISEGUNDOS (así la devuelve `durationOf`; `fmtDur` la formatea) */
   duration: number;
-  /** racha actual (días) contando esta sesión */
-  streak: number;
+  /** Racha semanal y objetivo efectivo al guardar esta sesión. */
+  week: Consistency;
+  weekCompleted: boolean;
+  unlocked: Achievement[];
   /** récords nuevos, vacío si ninguno */
   records: SessionPr[];
   /** diferencia de volumen con la sesión anterior, `null` si no hay anterior */
@@ -102,7 +107,15 @@ export function sessionDoneSummary(
   current: Session,
   sessions: readonly Session[],
   todayIso: string,
+  settings: Pick<Settings, 'daysPerWeek' | 'consistency'> = DEFAULT_SETTINGS,
 ): SessionDoneSummary {
+  const before = sessions.filter((session) => session.id !== current.id);
+  const previousWeekState = weeklyConsistency(before, settings, todayIso);
+  const week = weeklyConsistency(sessions, settings, todayIso);
+  const prior = achievements(before, previousWeekState.best, todayIso);
+  const unlocked = achievements(sessions, week.best, todayIso).filter(
+    (badge) => badge.unlocked && !prior.some((old) => old.id === badge.id && old.unlocked),
+  );
   const volume = volumeOf(current);
   const previous = previousSession(sessions, current);
   const comparable = previousComparable(sessions, current);
@@ -114,7 +127,9 @@ export function sessionDoneSummary(
     sets: setsOf(current),
     exercises: current.entries.length,
     duration: durationOf(current),
-    streak: streak(sessions, todayIso),
+    week,
+    weekCompleted: !week.paused && week.days >= week.goal && previousWeekState.days < week.goal,
+    unlocked,
     records,
     delta: previous ? volume - volumeOf(previous) : null,
     previousName: previous ? (previous.name ?? null) : null,

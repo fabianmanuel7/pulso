@@ -564,7 +564,7 @@ function buildSummary(input: SummaryInput): string[] {
 
   const t = totals(window, todayIso);
   bullets.push(
-    `Últimas ${window.length} sesiones: ${fmtVol(t.volume)} kg movidos en ${t.sets} series · racha de ${t.streak} día${t.streak === 1 ? '' : 's'} · media ${fmtDur(t.avgDuration)} por sesión.`,
+    `Últimas ${window.length} sesiones: ${fmtVol(t.volume)} kg movidos en ${t.sets} series · media ${fmtDur(t.avgDuration)} por sesión.`,
   );
 
   /* los cambios en plena rutina van pegados arriba: si no, con 6 viñetas de

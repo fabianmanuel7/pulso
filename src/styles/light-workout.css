@@ -1,0 +1,36 @@
+.light-open {
+  width: 100%;
+  min-height: 44px;
+}
+.light-workout,
+.light-preview,
+.light-footer,
+.light-modes {
+  display: grid;
+  gap: 10px;
+}
+.light-modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.light-modes .btn {
+  white-space: normal;
+  min-height: 46px;
+  height: auto;
+  line-height: 1.3;
+}
+.light-modes [aria-pressed='true'] {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.light-preview {
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+.light-footer {
+  width: 100%;
+  gap: 4px;
+}

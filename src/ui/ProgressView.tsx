@@ -14,6 +14,7 @@ import { pickExercise, pickedExercise } from '@/state/progress';
 import { LineChart, ProgressCharts } from './charts';
 import { Icon } from './Icon';
 import { LastStimulus } from './LastStimulus';
+import { AchievementGallery } from './AchievementGallery';
 import { DemoDataPanel } from './DemoDataPanel';
 import { PrTableButton } from './PrTableModal';
 import { SessionHistory } from './SessionHistory';
@@ -439,6 +440,7 @@ export function ProgressView() {
     {active.value ? <ActiveWorkoutStatus workout={active.value} /> : null}
     <WeekMuscleMap />
     <EmptyAction workoutActive={!!active.value} />
+    <AchievementGallery />
   </div>;
 
   return (
@@ -484,6 +486,7 @@ export function ProgressView() {
               </>
               : <>
                 <WeekCard />
+                <AchievementGallery />
                 <WeekMuscleMap />
                 <RecentRecords onSelect={selectRecord} />
                 <details class="card pg2-statistics">

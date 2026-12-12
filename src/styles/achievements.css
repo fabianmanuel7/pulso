@@ -1,0 +1,88 @@
+.achievements {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.achievement-list {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.achievement-list button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 46px;
+  padding: 4px 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.achievement-list button[aria-pressed='true'] {
+  background: var(--surface-2);
+  border-color: var(--accent-text);
+}
+.achievement-list button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.achievement-medal {
+  display: grid;
+  place-items: center;
+  width: min(100%, 38px);
+  aspect-ratio: 1;
+  flex: none;
+  background: var(--surface-3);
+  clip-path: polygon(50% 0, 94% 23%, 94% 74%, 50% 100%, 6% 74%, 6% 23%);
+}
+.achievement-medal .ico {
+  width: 54%;
+  height: 54%;
+}
+.earned .achievement-medal,
+.achievement-celebration .achievement-medal {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.achievement-list .achievement-tick {
+  position: absolute;
+  bottom: 2px;
+  right: 4%;
+  width: 14px;
+  height: 14px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  color: var(--surface);
+}
+.achievement-celebration {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--accent-soft);
+  padding: 10px 12px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.achievement-celebration strong {
+  color: var(--accent-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .achievement-celebration .achievement-medal {
+    animation: earned-medal 520ms ease-out;
+  }
+}
+@keyframes earned-medal {
+  0% {
+    transform: scale(0.6) rotate(-16deg);
+  }
+  65% {
+    transform: scale(1.15) rotate(6deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}

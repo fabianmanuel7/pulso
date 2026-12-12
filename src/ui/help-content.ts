@@ -594,7 +594,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'progreso',
     title: 'KPIs de Progreso',
     paras: [
-      'En «Ver estadísticas», «Volumen total» es todo el peso que has movido (peso × repeticiones). «Esta semana» es lo mismo solo de estos días. «Tiempo total» son las horas de entreno y «Racha», los días seguidos sin faltar.',
+      'En «Ver estadísticas», «Volumen total» es todo el peso que has movido (peso × repeticiones). «Esta semana» es lo mismo solo de estos días. «Tiempo total» son las horas de entreno y «Racha» muestra las semanas en que alcanzaste tu meta. La racha actual y tu mejor marca usan todo el historial, aunque cambies el periodo.',
       'La demostración de Progreso usa una vista temporal; sus sesiones no se mezclan con tus estadísticas reales.',
     ],
     see: ['glossary.volume', 'opt.demo'],
@@ -918,8 +918,12 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'glossary.streak': {
     id: 'glossary.streak',
     section: 'glosario',
-    title: 'Racha',
-    paras: ['Días seguidos entrenando sin faltar ninguno.'],
+    title: 'Racha semanal',
+    paras: [
+      'Toca la llama de la cabecera para ver tu constancia. Sumas una semana cuando alcanzas tu meta de días de entrenamiento entre el lunes y el domingo. Varias sesiones el mismo día cuentan como un día.',
+      'Cada cuatro semanas cumplidas ganas un protector, hasta guardar tres. Si cierras una semana por debajo de tu meta, se usa uno automáticamente para mantener la racha sin aumentarla. Sin protectores, la racha vuelve a cero.',
+      'Puedes pausar la racha por vacaciones o salud. Conservas lo ganado y las semanas en pausa no suman ni gastan protectores. Al reanudar se cuenta la semana en curso.',
+    ],
     see: ['prog.consistency'],
   },
   'glossary.pr': {

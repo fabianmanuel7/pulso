@@ -144,7 +144,36 @@ describe('sessionDoneSummary', () => {
     const ayer = sesion('s1', '2026-09-23', [entrada('press', [serie(80, 5)])]);
     const current = sesion('s2', HOY, [entrada('press', [serie(80, 6)])]);
 
-    expect(sessionDoneSummary(current, [ayer, current], HOY).streak).toBe(2);
+    const out = sessionDoneSummary(current, [ayer, current], HOY, {
+      daysPerWeek: 5,
+      consistency: { initialGoal: 2, goals: { '2026-09-28': 5 } },
+    });
+    expect(out.week.current).toBe(1);
+    expect(out.week.goal).toBe(2);
+    expect(out.weekCompleted).toBe(true);
+  });
+
+  it('no celebra metas en pausa ni vuelve a anunciar logros ya conseguidos', () => {
+    const first = sesion('a', HOY, [entrada('press', [serie(80, 5)])]);
+    const current = { ...first, id: 'b' };
+    const paused = sessionDoneSummary(first, [first], HOY, {
+      daysPerWeek: 1,
+      consistency: { pauses: { '2026-09-21': 'pause' } },
+    });
+    expect(paused.weekCompleted).toBe(false);
+    expect(paused.unlocked.map((badge) => badge.id)).toEqual(['first']);
+    const again = sessionDoneSummary(current, [first, current], HOY, { daysPerWeek: 1 });
+    expect(again.weekCompleted).toBe(false);
+    expect(again.unlocked).toEqual([]);
+  });
+
+  it('celebra solo la nueva insignia al llegar a cuatro semanas', () => {
+    const history = ['03', '10', '17', '24'].map((day) =>
+      sesion(day, '2026-09-' + day, [entrada('press', [serie(80, 5)])]),
+    );
+    const out = sessionDoneSummary(history[3], history, HOY, { daysPerWeek: 1 });
+    expect(out.week.current).toBe(4);
+    expect(out.unlocked.map((badge) => badge.id)).toEqual(['week-4']);
   });
 
   it('una sesión en lb compara en kg, no en libras', () => {

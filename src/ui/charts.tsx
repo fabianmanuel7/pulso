@@ -38,6 +38,7 @@ import { GROUPS, groupColor, resolveExercise } from '@/domain/data';
 import { dowIdx, label as dateLabel, today } from '@/domain/dates';
 import { fmtDur, fmtN, fmtVol } from '@/domain/format';
 import { max as maxOf, sum } from '@/domain/num';
+import { consistency } from '@/state/consistency';
 import { pickExercise, pickedExercise } from '@/state/progress';
 import { exercises, sessions } from '@/state/store';
 
@@ -537,7 +538,7 @@ export function ProgressCharts({ groupExtra, prExtra }: ProgressChartsProps = {}
   const cur = two[1] ?? { volume: 0, sessions: 0, sets: 0, minutes: 0 };
   const prev = two[0] ?? { volume: 0 };
   const delta = prev.volume ? Math.round(((cur.volume - prev.volume) / prev.volume) * 100) : 0;
-  const recordCount = Object.keys(prs(list)).length;
+  const streak = consistency();
 
   /* --- series semanales (antes pide 52 y se queda con la ventana elegida) --- */
   const all = weeklySeries(list, 52);
@@ -596,7 +597,8 @@ export function ProgressCharts({ groupExtra, prExtra }: ProgressChartsProps = {}
   const activePr = activeId ? prs(list)[activeId] : undefined;
 
   /* --- récords, día de la semana y consistencia --- */
-  const prList = Object.values(prs(list))
+  const records = Object.values(prs(list));
+  const prList = records
     .sort((a, b) => b.e1rm - a.e1rm)
     .slice(0, 6);
   const dowBars: BarDatum[] = byDow(list).map((n, i) => ({
@@ -655,10 +657,11 @@ export function ProgressCharts({ groupExtra, prExtra }: ProgressChartsProps = {}
           delta={`media ${fmtDur(t.avgDuration)} por sesión`}
         />
         <Kpi
-          label="Racha"
-          value={fmtN(t.streak, 0)}
-          unit="días"
-          delta={`mejor racha ${fmtN(t.bestStreak, 0)} · ${fmtN(recordCount, 0)} récords`}
+          label={streak.paused ? 'Racha en pausa' : 'Racha actual'}
+          value={fmtN(streak.current, 0)}
+          unit={streak.current === 1 ? 'semana' : 'semanas'}
+          delta={`Mejor racha de ${streak.best} ${streak.best === 1 ? 'semana' : 'semanas'} · ${fmtN(records.length, 0)} récords`}
+          help="glossary.streak"
         />
       </div>
 

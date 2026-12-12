@@ -369,7 +369,7 @@ export function buildContext(params: BuildContextParams): string {
   const tot = totals(sessions, todayIso);
   out.push(
     `Totales: ${tot.sessions} sesiones, ${fmtVol(tot.volume)} kg movidos,` +
-      ` racha actual ${tot.streak} días, media ${fmtDur(tot.avgDuration)} por sesión.`,
+      ` media ${fmtDur(tot.avgDuration)} por sesión.`,
   );
   out.push('');
 

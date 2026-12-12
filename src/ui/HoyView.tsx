@@ -23,7 +23,7 @@ import { useState } from 'preact/hooks';
 
 import { estimatedMinutes } from '@/domain/duration';
 import { go } from '@/app/router';
-import { durationOf, sessionDate, setsOf, totals, volumeOf } from '@/domain/analytics';
+import { durationOf, sessionDate, setsOf, volumeOf } from '@/domain/analytics';
 import { groupLabel, isAvailable, resolveExercise } from '@/domain/data';
 import { label as dateLabel, dowLong, today } from '@/domain/dates';
 import { fmtDur, fmtMmss, fmtN, fmtVol, fmtW } from '@/domain/format';
@@ -41,6 +41,7 @@ import {
   startRestTimer,
   skipVisibleRest,
 } from '@/state/session';
+import { consistency } from '@/state/consistency';
 import { activeProfileId } from '@/state/profiles';
 import {
   equipment,
@@ -54,6 +55,8 @@ import {
 import { DAY_STATE_LABEL, restoreDayPlanPatch, restDayPatch } from './calendar-helpers';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { SessionCheckIn } from './SessionCheckIn';
+import { LightWorkout } from './LightWorkout';
+import { motivation } from './hoy-motivation';
 import { ProactiveCoach } from './ProactiveCoach';
 import { HelpBtn } from './HelpModal';
 import { greeting, lastSessions, planRows, todayPlan, weekCells } from './hoy-helpers';
@@ -148,7 +151,7 @@ function Hero({
         <div class="between">
           <div>
             <div class="h2">Sesión de hoy completada</div>
-            <div class="sub">{dateLabel(now)} · sigue así</div>
+            <div class="sub">{dateLabel(now)}</div>
           </div>
           <div class="row" style="gap:4px">
             <Icon name="check-circle" />
@@ -274,9 +277,12 @@ function Hero({
 
 /* ---------- semana ---------- */
 
-function WeekStrip({ cells }: { cells: ReturnType<typeof weekCells> }) {
-  const done = cells.filter((cell) => cell.state === 'done').length;
-  const goal = Math.max(1, settings.value.daysPerWeek);
+function WeekStrip({ cells, week, message }: {
+  cells: ReturnType<typeof weekCells>;
+  week: ReturnType<typeof consistency>;
+  message: string;
+}) {
+  const { days: done, goal, current } = week;
   return (
     <section class="hy-week">
       <SectionHead
@@ -317,9 +323,19 @@ function WeekStrip({ cells }: { cells: ReturnType<typeof weekCells> }) {
       <div class="hy-goal">
         <progress value={Math.min(done, goal)} max={goal} aria-label="Objetivo semanal" />
         <span class="tiny muted">
-          {done} de {goal} días
+          {done} de {goal} {goal === 1 ? 'día' : 'días'}
         </span>
       </div>
+      <div class="tiny muted mt-s">
+        Racha de {current} {current === 1 ? 'semana' : 'semanas'}
+        {week.paused ? ' · En pausa' : week.protectedLast ? ' · Semana protegida' : ''}
+      </div>
+      {message && (
+        <div class="row mt-s" aria-label="Motivación del Coach">
+          <span class="ico accent"><Icon name="sparkles" /></span>
+          <span class="tiny grow">{message}</span>
+        </div>
+      )}
     </section>
   );
 }
@@ -468,13 +484,13 @@ function SessionDetail({ session }: { session: Session }) {
 
 function LastSessions({
   list,
-  stats,
+  count,
   openId,
   onToggle,
   onRepeat,
 }: {
   list: Session[];
-  stats: ReturnType<typeof totals>;
+  count: number;
   openId: string | null;
   onToggle: (id: string) => void;
   onRepeat: (session: Session) => void;
@@ -484,7 +500,7 @@ function LastSessions({
       <SectionHead
         title="Últimas sesiones"
         help="hoy.lastSessions"
-        right={stats.sessions ? `${stats.sessions} en total · racha ${stats.streak} d` : undefined}
+        right={count ? `${count} en total` : undefined}
       />
       {!list.length ? (
         <div class="empty">
@@ -597,7 +613,6 @@ export function HoyView() {
   const s = settings.value;
   const list = sessions.value;
   const plan = todayPlan(schedule.value[now], routines.value, list, now);
-  const stats = totals(list, now);
 
   const [tool, setTool] = useState<'plates' | 'timer' | null>(null);
   const [openSession, setOpenSession] = useState<string | null>(null);
@@ -637,6 +652,11 @@ export function HoyView() {
     toast('Sesión cargada con los pesos anteriores', { kind: 'ok' });
   }
 
+  const week = consistency(now);
+  const resting = plan.status === 'rest' || schedule.value[now]?.status === 'rest';
+  const message = motivation({
+    today: now, rest: resting, week, sessions: list, exercises: exercises.value, unit: s.units,
+  });
   const cells = weekCells(schedule.value, list, now, routines.value);
   const recent = lastSessions(list, 4);
   const latest = recent[0];
@@ -666,8 +686,9 @@ export function HoyView() {
         />
       ) : null}
 
-      <ProactiveCoach todayIso={now} />
-      <WeekStrip cells={cells} />
+      {!resting && !week.paused && plan.status !== 'done' && <LightWorkout />}
+      {!resting && !week.paused && <ProactiveCoach todayIso={now} />}
+      <WeekStrip cells={cells} week={week} message={message} />
       {latest ? (
         <button type="button" class="card tight hy-repeat-quick" onClick={() => repeat(latest)}>
           <span class="hy-repeat-copy">
@@ -748,7 +769,7 @@ export function HoyView() {
 
       <LastSessions
         list={recent}
-        stats={stats}
+        count={list.length}
         openId={openSession}
         onToggle={(id) => setOpenSession(openSession === id ? null : id)}
         onRepeat={repeat}

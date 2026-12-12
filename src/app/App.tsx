@@ -2,10 +2,9 @@
  * Shell de la app: barra superior, **vista por pestaña** (rutas por hash, `router.ts`)
  * y la barra de abajo. Cada pestaña monta su vista.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { closeMoreMenu, go, moreMenuOpen, openMoreMenu, route, selectMoreDestination, startRouter, TABS, type Tab } from '@/app/router';
-import { totals } from '@/domain/analytics';
 import { TEMPLATES } from '@/domain/data';
 import { today } from '@/domain/dates';
 import { fmtClock } from '@/domain/format';
@@ -19,6 +18,7 @@ import {
   sessionSeconds,
   startLoop,
 } from '@/state/session';
+import { consistency } from '@/state/consistency';
 import { startSyncAuto } from '@/state/sync';
 import { activeProfile, activeProfileId, profileInitial } from '@/state/profiles';
 import { demoMode, meta, routines, sessions, settings, storageAvailable } from '@/state/store';
@@ -36,6 +36,7 @@ import { RestDock, SessionCard, SessionDock } from '@/ui/SessionCard';
 import { SessionDoneSheet } from '@/ui/SessionDoneSheet';
 import { sessionDoneSummary } from '@/ui/session-done-helpers';
 import { SettingsView } from '@/ui/SettingsView';
+import { WeeklyStreak } from '@/ui/WeeklyStreak';
 import { toast } from '@/ui/toast';
 
 /**
@@ -52,7 +53,7 @@ function FinishedSheet() {
   if (!done) return null;
   return (
     <SessionDoneSheet
-      summary={sessionDoneSummary(done, sessions.value, today())}
+      summary={sessionDoneSummary(done, sessions.value, today(), settings.value)}
       onClose={() => {
         lastFinished.value = null;
       }}
@@ -228,7 +229,9 @@ export function App() {
   const bar = useRef<HTMLElement | null>(null);
   const current = TABS.find((t) => t.key === route.value.tab) ?? TABS[0];
   const sub = tabSub(current.key);
-  const streak = totals(sessions.value).streak;
+  const day = today();
+  const streak = useMemo(() => consistency(day), [day, sessions.value, s.daysPerWeek, s.consistency]);
+  const [streakProfile, setStreakProfile] = useState<string | null>(null);
   const session = active.value;
   const focusedWorkout = Boolean(session && s.simpleWorkoutMode && current.key === 'hoy');
   const prog = session ? sessionProgress(session) : null;
@@ -295,11 +298,14 @@ export function App() {
           <button
             type="button"
             class="chip v2-streak"
-            title="Racha de entrenamiento"
-            onClick={() => go('progreso')}
+            title="Constancia semanal"
+            aria-label={`Racha semanal de ${streak.current} ${streak.current === 1 ? 'semana' : 'semanas'}${streak.paused ? ', en pausa' : ''}`}
+            aria-haspopup="dialog"
+            onClick={() => setStreakProfile(activeProfileId.value)}
           >
             <Icon name="fire" />
-            <span>{streak}</span>
+            <span>{streak.current}</span>
+            {streak.paused && <span class="weekly-paused" aria-hidden="true" />}
           </button>
           {profile ? (
             <button
@@ -372,6 +378,10 @@ export function App() {
       ) : null}
 
       {moreOpen ? <MoreModal current={current.key} onClose={closeMoreMenu} /> : null}
+
+      {streakProfile === activeProfileId.value && (
+        <WeeklyStreak streak={streak} onClose={() => setStreakProfile(null)} />
+      )}
 
       <FinishedSheet />
 

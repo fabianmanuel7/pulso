@@ -141,6 +141,12 @@ export interface Settings {
   /** ★ llega con `data.js` (GOALS) */
   goal: string;
   daysPerWeek: number;
+  /** Cambios por lunes local. Nunca se guarda el motivo de una pausa. */
+  consistency?: {
+    initialGoal?: number;
+    goals?: Record<string, number>;
+    pauses?: Record<string, 'pause' | 'after' | 'resume'>;
+  };
   theme: Theme;
   accent: string;
   units: Unit;

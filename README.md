@@ -67,7 +67,30 @@ pantalla completa y funciona offline).
   El servidor es un Worker de Cloudflare + KV (`sync-worker/`); para probar sin cuenta,
   `node tools/sync-dev.mjs`.
 
+### Constancia y descanso
+
+- La llama muestra las semanas en las que alcanzaste tu meta de días de entrenamiento. La semana
+  va de lunes a domingo. Dos sesiones el mismo día cuentan como un día. Un día de descanso
+  no corta la racha y la semana en curso puede seguir abierta hasta el domingo.
+- Cada cuatro semanas cumplidas ganas un protector, con un máximo de tres. Al cerrar una semana
+  en la que faltaron días, Pulso usa uno automáticamente si hay una racha que proteger. La semana
+  protegida conserva la racha sin incrementarla.
+- Toca la llama para ver tu récord o pausar la racha hasta que decidas reanudarla. Las semanas
+  en pausa no consumen protectores. No hace falta indicar el motivo de la pausa.
+- La meta anterior se conserva para las semanas cerradas. Si ya cumpliste la de esta semana,
+  los cambios empiezan el lunes siguiente. Para los registros anteriores al primer cambio de
+  meta, Pulso usa la frecuencia que tenías configurada.
+- En **Progreso** puedes consultar siete insignias, sus requisitos y cuánto te falta para cada una.
+  Las rachas y los logros se recalculan con los entrenamientos guardados del perfil. Corregir o
+  eliminar registros puede modificar los resultados.
+
 ### Hoy / Entrenar
+
+- **Hoy tengo poca energía** ofrece una sesión breve según el tiempo y las ganas que tengas.
+  Puedes consultar a Gemini, elegir la alternativa local o descansar. Solo se comparte tu
+  elección al pedir la propuesta de Gemini. Comprueba los ejercicios antes de empezar.
+- Los mensajes de constancia en **Hoy** usan tus registros y tu meta semanal. No generan
+  peticiones automáticas al Coach.
 
 - La bienvenida permite elegir objetivo, días, unidades y material y previsualizar una primera rutina.
   Si Hoy ya tiene un plan propio o un descanso, la propuesta se guarda en Rutinas.

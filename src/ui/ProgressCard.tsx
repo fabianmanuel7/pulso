@@ -4,7 +4,7 @@
  * Antes era una tarjeta de "comprobación del port" con sus propios KPIs y sus
  * barras de volumen, que salían DUPLICADOS junto a los de `ProgressCharts` (la
  * única rejilla que replica a antes). Ahora es la cabecera de la pestaña: el
- * subtítulo `V.sub`  (`N sesiones · N kg movidos · racha N días`) y la
+ * subtítulo `V.sub`  (`N sesiones · N kg movidos · racha N semanas`) y la
  * fecha desde la que hay datos; los KPIs y los gráficos viven en
  * `ProgressCharts`, que es donde los pinta antes también.
  *
@@ -14,6 +14,7 @@
 import { totals } from '@/domain/analytics';
 import { label as dateLabel } from '@/domain/dates';
 import { fmtN, fmtVol } from '@/domain/format';
+import { consistency } from '@/state/consistency';
 import { sessions } from '@/state/store';
 
 import { HelpBtn } from './HelpModal';
@@ -21,7 +22,7 @@ import { HelpBtn } from './HelpModal';
 /** El `V.sub`  (`views-stats.js:13-17`), en componentes. */
 function subtitle(count: number, volume: number, streak: number): string {
   if (!count) return 'Aún sin datos · empieza a entrenar';
-  return `${fmtN(count, 0)} sesiones · ${fmtVol(volume)} kg movidos · racha ${fmtN(streak, 0)} días`;
+  return `${fmtN(count, 0)} sesiones · ${fmtVol(volume)} kg movidos · racha de ${fmtN(streak, 0)} ${streak === 1 ? 'semana' : 'semanas'}`;
 }
 
 export function ProgressCard() {
@@ -40,7 +41,7 @@ export function ProgressCard() {
           </span>
         </div>
       </div>
-      <div class="tiny muted">{subtitle(t.sessions, t.volume, t.streak)}</div>
+      <div class="tiny muted">{subtitle(t.sessions, t.volume, consistency().current)}</div>
     </section>
   );
 }
