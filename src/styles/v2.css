@@ -477,7 +477,8 @@
   gap: 2px;
   /* `safe-area-inset-top` = muesca/barra de estado: con `viewport-fit=cover`
      (index.html) el contenido no debe meterse debajo del notch. */
-  padding: calc(10px + env(safe-area-inset-top)) 16px 12px;
+  padding: calc(6px + env(safe-area-inset-top)) max(19px, env(safe-area-inset-right)) 7px
+    max(19px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: saturate(160%) blur(14px);
@@ -486,14 +487,38 @@
 .v2-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 17px;
+  gap: 10px;
+  min-height: var(--tap);
+  font-size: 18px;
 }
 
-/* Chip de racha (el #btn-streak ): a la derecha de la marca, con el
-   mismo dato que Progreso y con el click que ya tenía. */
-.v2-streak {
-  margin-left: auto;
+.v2-brand > b {
+  margin-right: auto;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+
+.v2-brand .v2-streak {
+  position: relative;
+  height: 33px;
+  gap: 6px;
+  padding-inline: 12px;
+  border: none;
+  background: color-mix(in srgb, var(--surface-2) 98%, var(--accent));
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.v2-streak::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.v2-streak .ico {
+  width: 17px;
+  height: 17px;
 }
 
 .v2-main {
@@ -518,12 +543,9 @@
   text-overflow: ellipsis;
 }
 
-/* Alto REAL de la barra sin el safe-area (padding 8 + chip 40 + padding 8 +
-   borde 1). Lo lee `.coach-view` para llenar el viewport que le queda; el
-   `env(safe-area-inset-bottom)` lo suma cada consumidor, porque es variable.
-   Si cambia cualquier valor de la regla de abajo, hay que cambiarlo aquí. */
+/* Coach y los controles flotantes suman el área segura por separado. */
 :root {
-  --v2-tabs-h: 62px;
+  --v2-tabs-h: 75px;
 }
 
 .v2-tabs {
@@ -532,30 +554,41 @@
   z-index: 30;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2px;
-  padding: 6px max(2px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom))
-    max(2px, env(safe-area-inset-left));
+  padding: 10px max(6px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom))
+    max(6px, env(safe-area-inset-left));
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: saturate(160%) blur(16px);
+  background: color-mix(in srgb, var(--bg), var(--surface));
 }
 
 .v2-tabs .chip {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
+  gap: 5px;
   min-width: 0;
-  min-height: 48px;
-  padding: 3px 1px;
-  font-size: 10px;
+  height: calc(var(--v2-tabs-h) - 23px);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: clamp(10px, 2.9vw, 10.5px);
+  font-weight: 520;
   line-height: 1.1;
-  white-space: nowrap;
+}
+
+.v2-tabs .chip[aria-current] {
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 
 .v2-tabs .chip .ico {
-  width: 19px;
-  height: 19px;
+  width: 21px;
+  height: 21px;
+}
+
+.v2-more-icon {
+  font-size: 21px;
+  line-height: 1;
 }
 
 .more-destinations .list-item {

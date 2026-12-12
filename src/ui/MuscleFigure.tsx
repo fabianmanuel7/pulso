@@ -63,7 +63,7 @@ export function MuscleFigure({
                     class={group ? (selected === key ? 'trained is-selected' : 'trained') : 'idle'}
                     style={{
                       fill: group?.color,
-                      opacity: group && !group.statusLabel && selected !== key ? 0.58 : 1,
+                      opacity: group && !group.statusLabel && selected && selected !== key ? 0.58 : 1,
                     }}
                     onClick={group ? () => onSelect(key) : undefined}
                   >

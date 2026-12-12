@@ -9,7 +9,7 @@
  * Nota: los ajustes SIN `onInput` se guardan al perder el foco (su `onChange` de
  * Preact es el evento `change` del navegador), igual que hacía antes.
  */
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import { EQUIPMENT } from '@/domain/catalog';
 import { daysSince, exerciseSummary, type ExerciseSummary } from '@/domain/analytics';
@@ -84,7 +84,7 @@ import {
   togglePlate,
   updatePlate,
 } from '@/state/store';
-import { MAX_PROFILES, activeProfileId, profileInitial, profiles } from '@/state/profiles';
+import { MAX_PROFILES, activeProfile, activeProfileId, profileInitial, profiles } from '@/state/profiles';
 import { TEST_NOTICE_SEC, testRestNotice, active as activeSession } from '@/state/session';
 import { ExerciseGenModal } from '@/ui/ExerciseGenModal';
 import { SyncCard } from '@/ui/SyncCard';
@@ -105,18 +105,20 @@ import {
 import { backupPreviewText, individualBackupPreview, profilesBackupPreview } from './backup-preview';
 import { toast } from '@/ui/toast';
 
-const SUBS = [
-  { key: 'perfil', label: 'Perfil', icon: 'user' },
-  { key: 'apariencia', label: 'Apariencia', icon: 'moon' },
-  { key: 'entreno', label: 'Entreno', icon: 'timer' },
-  { key: 'equipo', label: 'Equipo', icon: 'dumbbell' },
-  { key: 'discos', label: 'Discos', icon: 'plate' },
-  { key: 'ejercicios', label: 'Ejercicios', icon: 'database' },
-  { key: 'coach', label: 'Coach AI', icon: 'sparkles' },
-  { key: 'datos', label: 'Datos', icon: 'download' },
-] as const;
+import '@/styles/settings.css';
 
-type SubKey = (typeof SUBS)[number]['key'];
+const categories = [
+  { key: 'entreno', label: 'Entrenamiento', hint: 'Meta semanal, nivel y descansos', icon: 'dumbbell', view: SecEntreno },
+  { key: 'equipo', label: 'Material y equipamiento', hint: 'Pesas, discos y máquinas', icon: 'plate', view: SecEquipo },
+  { key: 'coach', label: 'Coach e inteligencia artificial', hint: 'Gemini, memoria y permisos', icon: 'sparkles', view: SecCoach },
+  { key: 'apariencia', label: 'Apariencia y notificaciones', hint: 'Tema, sonidos y avisos', icon: 'moon', view: SecApariencia },
+  { key: 'datos', label: 'Datos y sincronización', hint: 'Dispositivos, copias y exportación', icon: 'database', view: SecDatos },
+];
+const material = [
+  { key: 'discos', label: 'Discos', hint: 'Inventario y pesos de las barras', icon: 'plate', view: SecDiscos },
+  { key: 'ejercicios', label: 'Ejercicios', hint: 'Biblioteca y ejercicios personalizados', icon: 'dumbbell', view: SecEjercicios },
+];
+const sections = [{ key: 'perfil', label: 'Mi perfil', view: SecPerfil }, ...categories, ...material];
 
 /**
  * Versión para «Acerca de»: la `version` de `package.json`, inyectada por
@@ -130,7 +132,6 @@ const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION_
 
 function SecPerfil() {
   const st = settings.value;
-  const goal = st.goal;
   const [newProfile, setNewProfile] = useState('');
   const [profileMsg, setProfileMsg] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -325,6 +326,38 @@ function SecPerfil() {
         />
         <div class="divider" />
         <SelectRow
+          label="Unidades"
+          hint="Cambia la visualización de pesos"
+          help="opt.units"
+          value={st.units}
+          options={[
+            { value: 'kg', label: 'Kilogramos (kg)' },
+            { value: 'lb', label: 'Libras (lb)' },
+          ]}
+          onChange={(u) => {
+            if (u === st.units) return;
+            setSettingsPath('units', u);
+            /* igual que antes (app.js:199): cambiar la unidad no convierte nada,
+               los discos del inventario pasan a leerse en la nueva */
+            toast('Los discos del inventario se interpretan en la unidad elegida', {
+              kind: 'warn',
+              ms: 5000,
+            });
+          }}
+        />
+      </div>
+      <TrainingGoals />
+    </>
+  );
+}
+
+function TrainingGoals() {
+  const st = settings.value;
+  const goal = st.goal;
+  return (
+    <>
+      <div class="card">
+        <SelectRow
           label="Nivel"
           hint="Ajusta volumen y complejidad de las sugerencias"
           help="opt.level"
@@ -347,26 +380,6 @@ function SecPerfil() {
           value={String(st.daysPerWeek)}
           options={['2', '3', '4', '5', '6'].map((d) => ({ value: d, label: d }))}
           onChange={(d) => setSettingsPath('daysPerWeek', Number(d))}
-        />
-        <SelectRow
-          label="Unidades"
-          hint="Cambia la visualización de pesos"
-          help="opt.units"
-          value={st.units}
-          options={[
-            { value: 'kg', label: 'Kilogramos (kg)' },
-            { value: 'lb', label: 'Libras (lb)' },
-          ]}
-          onChange={(u) => {
-            if (u === st.units) return;
-            setSettingsPath('units', u);
-            /* igual que antes (app.js:199): cambiar la unidad no convierte nada,
-               los discos del inventario pasan a leerse en la nueva */
-            toast('Los discos del inventario se interpretan en la unidad elegida', {
-              kind: 'warn',
-              ms: 5000,
-            });
-          }}
         />
       </div>
       <InfoCard>
@@ -452,7 +465,7 @@ function SecApariencia() {
         />
         <SwitchRow
           label="Notificaciones del sistema"
-          hint="Aviso al terminar el descanso (llega con el bloque PWA)"
+          hint="Recibe un aviso cuando termine el descanso"
           help="opt.notify"
           value={st.notify}
           onChange={(v) => {
@@ -487,6 +500,7 @@ function SecEntreno() {
   const st = settings.value;
   return (
     <>
+      <TrainingGoals />
       <div class="card flush">
         <SwitchRow
           label="Descanso automático al marcar serie"
@@ -601,6 +615,7 @@ function SecEquipo() {
   const active = Object.keys(eq).filter((k) => eq[k]).length;
   return (
     <>
+      <SettingsLinks items={material} />
       <div class="card tight">
         <div class="between mb-s">
           <div class="h3 help-h3">
@@ -1937,37 +1952,59 @@ function SecDatos() {
 
 /* ========================================================================== */
 
-export function SettingsView({ sub }: { sub: string | null }) {
-  const key: SubKey = SUBS.find((s) => s.key === sub)?.key ?? 'perfil';
+function SettingsLinks({ items }: { items: typeof categories }) {
+  return (
+    <div class="settings-links">
+      {items.map(({ key, label, hint, icon }) => (
+        <button key={key} type="button" onClick={() => go('ajustes', key)}>
+          <span class="settings-symbol"><Icon name={icon} /></span>
+          <span>{label}<small>{hint}</small></span>
+          <Icon name="chev-r" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SettingsIndex() {
+  const name = activeProfile.value?.name || settings.value.name || 'Mi perfil';
+  const count = sessions.value.length;
   return (
     <>
-      {/* `.seg` estiliza `button`, así que la subnavegación va con botones
-          que cambian el hash (el router es la única fuente de la subsección). El ?
-          de la pestaña va fuera del `.seg` (que es scrollable) en su fila. */}
-      <div class="help-row mb">
-        <div class="seg">
-          {SUBS.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              class={key === s.key ? 'on' : ''}
-              aria-current={key === s.key ? 'page' : undefined}
-              onClick={() => go('ajustes', s.key)}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
+      <div class="settings-links">
+        <button class="settings-profile" type="button" onClick={() => go('ajustes', 'perfil')}>
+          <span class="settings-symbol" aria-hidden="true">{profileInitial(name)}</span>
+          <span>{name}<small>Mi perfil · {count} {count === 1 ? 'sesión' : 'sesiones'}</small></span>
+          <Icon name="chev-r" />
+        </button>
+      </div>
+      <SettingsLinks items={categories} />
+      <details class="settings-extra">
+        <summary>Opciones avanzadas <Icon name="chev-d" /></summary>
+        <SettingsLinks items={material} />
+        <LockedPhoneTest />
+      </details>
+    </>
+  );
+}
+
+export function SettingsView({ sub }: { sub: string | null }) {
+  const section = sections.find((item) => item.key === sub);
+  const View = section?.view ?? SettingsIndex;
+  const nested = material.some((item) => item.key === sub);
+  useLayoutEffect(() => window.scrollTo(0, 0), [sub]);
+  return (
+    <>
+      {section && (
+        <button class="settings-back" type="button" onClick={() => go('ajustes', nested ? 'equipo' : null)}>
+          <Icon name="chev-l" /> {nested ? 'Material y equipamiento' : 'Ajustes'}
+        </button>
+      )}
+      <div class="settings-heading">
+        <h2>{section?.label ?? 'Ajustes'}</h2>
         <HelpBtn id="tab.ajustes" title="Ajustes" />
       </div>
-      {key === 'perfil' ? <SecPerfil /> : null}
-      {key === 'apariencia' ? <SecApariencia /> : null}
-      {key === 'entreno' ? <SecEntreno /> : null}
-      {key === 'equipo' ? <SecEquipo /> : null}
-      {key === 'discos' ? <SecDiscos /> : null}
-      {key === 'ejercicios' ? <SecEjercicios /> : null}
-      {key === 'coach' ? <SecCoach /> : null}
-      {key === 'datos' ? <SecDatos /> : null}
+      <View />
     </>
   );
 }

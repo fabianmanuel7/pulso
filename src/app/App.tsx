@@ -136,7 +136,7 @@ function BottomNav({
         aria-current={isMoreRoute(current) ? 'page' : undefined}
         onClick={onMore}
       >
-        <Icon name="bars" />
+        <span class="v2-more-icon" aria-hidden="true">⋯</span>
         <span>Más</span>
       </button>
     </nav>
@@ -146,7 +146,7 @@ function BottomNav({
 function MoreModal({ current, onClose }: { current: string; onClose: () => void }) {
   const destinations = TABS.filter((t) => t.key === 'coach' || t.key === 'ajustes');
   return (
-    <Modal title="Más" sub="Coach y configuración" onClose={onClose}>
+    <Modal title="Más" onClose={onClose}>
       <div class="more-destinations">
         {destinations.map((t) => (
           <button
@@ -161,19 +161,21 @@ function MoreModal({ current, onClose }: { current: string; onClose: () => void 
             {t.key === current ? <span class="tiny muted">Actual</span> : null}
           </button>
         ))}
+        <button
+          type="button"
+          class="list-item tappable"
+          aria-haspopup="dialog"
+          onClick={() => openHelp('guide')}
+        >
+          <Icon name="info" />
+          <span class="li-main"><span class="li-title">Guía de la app</span></span>
+        </button>
       </div>
     </Modal>
   );
 }
 
-/**
- * Subtítulo de pestaña.
- *
- * Solo lo pintan aquí las pestañas que no lo llevan ya DENTRO de su vista: Hoy
- * sale con el saludo (`HoyView`), Progreso con `ProgressCard` y Coach con su
- * tarjeta de conexión. El de Calendario depende del cursor, que vive en
- * `CalendarView`, así que lo pinta esa vista. `App.test.ts` vigila ese reparto.
- */
+/** Solo Rutinas delega su subtítulo en la barra común. */
 export function tabSub(tab: string): string {
   if (tab === 'rutinas') {
     const n = routines.value.length;
@@ -181,7 +183,6 @@ export function tabSub(tab: string): string {
       ? `${n} ${n === 1 ? 'rutina guardada' : 'rutinas guardadas'} · ${TEMPLATES.length} plantillas`
       : 'Crea tu primera rutina o usa una plantilla';
   }
-  if (tab === 'ajustes') return 'Personaliza Pulso a tu medida';
   return '';
 }
 
@@ -295,6 +296,7 @@ export function App() {
       <header class="v2-bar" ref={bar}>
         <div class="v2-brand">
           <b>Pulso</b>
+          <SessionClock />
           <button
             type="button"
             class="chip v2-streak"
@@ -310,7 +312,7 @@ export function App() {
           {profile ? (
             <button
               type="button"
-              class="chip pf-chip"
+              class="pf-chip"
               title={`Perfil: ${profile.name}`}
               aria-label={`Cambiar de perfil (${profile.name})`}
               aria-haspopup="dialog"
@@ -319,21 +321,8 @@ export function App() {
               <span class="pf-avatar" style={`background:${profile.color}`} aria-hidden="true">
                 {profileInitial(profile.name)}
               </span>
-              <span class="pf-name">{profile.name}</span>
-              <Icon name="chev-d" />
             </button>
           ) : null}
-          <SessionClock />
-          <button
-            type="button"
-            class="chip"
-            title="Guía de la app"
-            aria-label="Guía de la app"
-            aria-haspopup="dialog"
-            onClick={() => openHelp('guide')}
-          >
-            <Icon name="info" />
-          </button>
         </div>
       </header>
 

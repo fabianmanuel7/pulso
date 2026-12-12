@@ -35,6 +35,11 @@
   gap: 12px;
 }
 
+.pg2-view > .h1 {
+  font-size: 24px;
+  letter-spacing: -0.95px;
+}
+
 .pg2-view > * {
   min-width: 0;
 }
@@ -45,13 +50,16 @@
 
 .pg2-view h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
+  letter-spacing: -0.48px;
   font-weight: 650;
 }
 
 .pg2-week-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: auto auto minmax(0, auto);
+  justify-content: space-between;
+  margin-top: 15px;
   gap: 8px;
 }
 
@@ -63,16 +71,10 @@
 }
 
 .pg2-week-stats strong {
-  font-family: var(--mono);
-  font-size: clamp(18px, 5vw, 24px);
+  font-size: clamp(18px, 6.3vw, 25px);
+  letter-spacing: -0.9px;
   line-height: 1.2;
-  white-space: nowrap;
-}
-
-.pg2-week-stats strong small {
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .pg2-week-stats span {
@@ -163,7 +165,7 @@
 }
 
 .pg2-progress-tabs button {
-  min-height: 44px;
+  min-height: 36px;
   padding: 4px;
   color: var(--muted);
   background: transparent;
@@ -388,6 +390,7 @@
 
 .pg2-statistics > summary {
   list-style: none;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -400,15 +403,15 @@
   display: none;
 }
 .pg2-statistics > summary::after {
-  content: '⌄';
+  content: '›';
   color: var(--muted);
   font-size: 18px;
 }
 .pg2-statistics[open] > summary::after {
-  content: '⌃';
+  transform: rotate(90deg);
 }
 .pg2-statistics-body {
-  padding-top: 12px;
+  margin-top: 12px;
 }
 .pg2-statistics-body > .tiny {
   margin-bottom: 14px;
@@ -431,7 +434,24 @@
 }
 
 .pg2-muscle-map { padding: 15px; }
-.pg2-muscle-total { color: var(--muted); font: 600 12px var(--mono); white-space: nowrap; }
+.pg2-muscle-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  margin-block: -8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pg2-muscle-total .ico { width: 15px; }
+.pg2-muscle-map .seg-toggle { border-radius: 13px; }
+.pg2-muscle-map .seg-thumb {
+  background: var(--surface-3);
+  box-shadow: none;
+  border-radius: 9px;
+}
+.pg2-muscle-map .seg-opt.on { color: var(--text); }
+.pg2-muscle-map > .muscle-figure:last-child { margin-bottom: 0; }
 .pg2-muscle-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .pg2-muscle-group {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 8px;

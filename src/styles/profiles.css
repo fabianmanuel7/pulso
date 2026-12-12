@@ -20,19 +20,19 @@
 }
 
 .pf-chip {
-  max-width: 150px;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin-inline: -6px;
+  border-radius: 50%;
 }
 
 .pf-chip .pf-avatar {
-  width: 18px;
-  height: 18px;
-  font-size: 10px;
-}
-
-.pf-chip .pf-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  width: 31px;
+  height: 31px;
+  font-size: 14px;
+  font-weight: 750;
 }
 
 .pf-row.active {
@@ -114,10 +114,4 @@
   min-height: 32px;
   padding: 0 10px;
   font-size: 12px;
-}
-
-@media (max-width: 380px) {
-  .pf-chip .pf-name {
-    display: none;
-  }
 }

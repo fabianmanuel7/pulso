@@ -851,34 +851,15 @@ function StatusCard() {
 
   if (!hasKey) {
     return (
-      <section class="card accent">
-        <div class="row">
-          <span class="ico" style="color:var(--accent-text)">
-            <Icon name="key" />
-          </span>
-          <div class="grow">
-            <div class="h3">Conecta tu coach</div>
-            <div class="tiny muted">
-              Pega tu API key de Google AI Studio y elige modelo y nivel de pensamiento. Se guarda
-              solo en este dispositivo.
-            </div>
-          </div>
-          <HelpBtn id="coach.apiKey" title="API key del coach" />
+      <section class="coach-connect">
+        <div class="between">
+          <strong>Conecta Gemini</strong>
+          <Icon name="sparkles" />
         </div>
-        <div class="row mt-s" style="gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn primary" onClick={() => go('ajustes', 'coach')}>
-            <Icon name="gear" />
-            Configurar
-          </button>
-          <a
-            class="btn ghost"
-            href="https://aistudio.google.com/apikey"
-            target="_blank"
-            rel="noopener"
-          >
-            Obtener API key
-          </a>
-        </div>
+        <p>Añade tu clave para recibir propuestas personalizadas.</p>
+        <button type="button" class="btn primary" onClick={() => go('ajustes', 'coach')}>
+          Configurar Gemini <Icon name="chev-r" />
+        </button>
       </section>
     );
   }
@@ -1058,7 +1039,17 @@ function serializeMemory(sections: MemorySections): string {
 
 /* ---------- acciones rápidas ---------- */
 
+const COACH_GROUPS = [
+  { title: 'Entrenar', icon: 'dumbbell', description: 'Sugerir o adaptar una sesión' },
+  { title: 'Planificar', icon: 'calendar', description: 'Organizar tu semana o un bloque' },
+  { title: 'Analizar', icon: 'chart', description: 'Progreso, volumen y recuperación' },
+  { title: 'Mi perfil', icon: 'user', description: 'Memoria y preferencias' },
+] as const;
+
+type CoachGroup = (typeof COACH_GROUPS)[number]['title'];
+
 export interface QuickAction {
+  group: Exclude<CoachGroup, 'Mi perfil'>;
   task: CoachTask;
   label: string;
   icon: string;
@@ -1072,73 +1063,79 @@ export interface QuickAction {
   jump?: { tab: string; toast: string };
 }
 
-/**
- * Los 6 chips de `views-coach.js:30`, con sus mismos iconos y textos. Los tres
- * últimos antes los mandaba al chat con `send(prompts[kind])`, así que aquí son
- * una tarea `chat` con el MISMO `ask` (se apila como mensaje del usuario).
- */
 export const QUICK_ACTIONS: readonly QuickAction[] = [
   {
+    group: 'Entrenar',
     task: 'suggest',
     label: 'Sugerir entreno',
     icon: 'dumbbell',
     ask: 'Genera el entreno de hoy para mí.',
   },
   {
+    group: 'Planificar',
     task: 'plan',
     label: 'Plan semanal',
     icon: 'calendar',
     ask: 'Planifica mi semana de entrenamiento.',
   },
   {
+    group: 'Analizar',
     task: 'analyze',
     label: 'Analizar progreso',
     icon: 'chart',
     ask: 'Analiza mi progreso de las últimas 6 semanas.',
   },
   {
+    group: 'Analizar',
     task: 'analyze',
     label: 'Revisión semanal',
     icon: 'calendar',
     ask: 'Haz una revisión de mi última semana de entrenamiento: resume lo que muestran los datos, señala tendencias con cautela y propón un ajuste concreto para la semana siguiente.',
   },
   {
+    group: 'Analizar',
     task: 'analyze',
     label: 'Revisión mensual',
     icon: 'chart',
     ask: 'Haz una revisión de mis últimas 4 semanas de entrenamiento. Resume constancia, volumen, ejercicios y récords usando solo datos disponibles, y sugiere prioridades para el mes siguiente.',
   },
   {
+    group: 'Planificar',
     task: 'chat',
     label: 'Estrategia inicial',
     icon: 'target',
     ask: 'Con mis objetivos, experiencia, equipo y entrenamiento reciente disponibles, propón una estrategia inicial para las próximas 4 semanas. Señala qué información falta y no inventes datos.',
   },
   {
+    group: 'Planificar',
     task: 'chat',
     label: 'Estrategia por bloques',
     icon: 'bars',
     ask: 'Diseña una estrategia de entrenamiento por bloques para mis próximas 8 semanas según mi historial, objetivo y equipo disponibles. Explica el foco de cada bloque, cómo revisar el progreso y cuándo ajustar; no inventes datos faltantes.',
   },
   {
+    group: 'Entrenar',
     task: 'chat',
     label: 'Sugerencias contextuales',
     icon: 'sparkles',
     ask: 'A partir de mi contexto y datos disponibles, identifica hasta tres acciones proactivas que puedan ayudarme ahora. Para cada una explica qué dato la justifica y pregunta antes de hacer cambios o guardar información.',
   },
   {
+    group: 'Analizar',
     task: 'chat',
     label: 'Revisar volumen',
     icon: 'bars',
     ask: 'Revisa mi volumen semanal por grupo muscular y dime qué grupos están descompensados y cómo corregirlo.',
   },
   {
+    group: 'Entrenar',
     task: 'chat',
     label: 'Romper un récord',
     icon: 'target',
     ask: 'Elige el ejercicio donde tengo más margen de mejora y dame un plan concreto de 4 semanas para subir mi récord.',
   },
   {
+    group: 'Analizar',
     task: 'chat',
     label: 'Consejo de recuperación',
     icon: 'rest',
@@ -1189,6 +1186,7 @@ export function CoachView() {
   const [draft, setDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [group, setGroup] = useState<CoachGroup | null>(null);
   const [proposal, setProposal] = useState<(ActionPreview & {profile:string}) | null>(null);
   const priority = currentFocus();
   const profile = activeProfileId.value;
@@ -1622,41 +1620,95 @@ export function CoachView() {
       </div>
 
       {menuOpen ? (
-        <Modal title="Opciones del coach" onClose={() => setMenuOpen(false)} help="coach.quick">
+        <Modal title="Opciones del Coach" onClose={() => setMenuOpen(false)}>
           <StatusCard />
-          <div class="label mt">Acciones</div>
-          <div class="coach-menu-actions">
-          {QUICK_ACTIONS.slice(2).map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              class="btn ghost"
-              disabled={wait.running}
-              title={draft.trim() ? 'Tu texto se enviará como contexto' : undefined}
-              onClick={() => {
-                const text = chipText(action.ask, draft);
-                if (draft.trim()) setDraft(''); /* ya se envió: la caja queda vacía */
-                setMenuOpen(false);
-                void run(action.task, text, action.jump);
-              }}
-            >
-              <Icon name={action.icon} />
-              {action.label}
-            </button>
-          ))}
+          <div class="coach-groups">
+            {COACH_GROUPS.map(({ title, icon, description }) => (
+              <button
+                key={title}
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setGroup(title)}
+              >
+                <span class="coach-group-icon">
+                  <Icon name={icon} />
+                </span>
+                <span class="grow">
+                  <strong>{title}</strong>
+                  <span class="tiny muted">{description}</span>
+                </span>
+                <Icon name="chev-r" class="muted" />
+              </button>
+            ))}
           </div>
-          <LearningPanel />
-          {priority && (
-            <div class="card tight mt-s">
-              <div class="label">Prioridad temporal</div>
-              <p>{priority}</p>
-              {settings.value.ai.shareMemory === false && <p class="tiny">En pausa mientras la memoria esté desactivada.</p>}
-              <button type="button" class="btn ghost sm" onClick={() => {
-                if (!removeFocus()) toast('No se pudo quitar la prioridad.', {kind:'err'});
-              }}>Quitar prioridad</button>
+        </Modal>
+      ) : null}
+      {group ? (
+        <Modal
+          title={group}
+          onClose={() => setGroup(null)}
+          help={group === 'Mi perfil' ? 'coach.what' : 'coach.quick'}
+        >
+          {group === 'Mi perfil' ? (
+            <>
+              <LearningPanel />
+              {priority && (
+                <div class="card tight mt-s">
+                  <div class="label">Prioridad temporal</div>
+                  <p>{priority}</p>
+                  {settings.value.ai.shareMemory === false && (
+                    <p class="tiny">En pausa mientras la memoria esté desactivada.</p>
+                  )}
+                  <button
+                    type="button"
+                    class="btn ghost sm"
+                    onClick={() => {
+                      if (!removeFocus()) toast('No se pudo quitar la prioridad.', { kind: 'err' });
+                    }}
+                  >
+                    Quitar prioridad
+                  </button>
+                </div>
+              )}
+              <MemoryPanel />
+              <div class="row wrap mt-s">
+                <button type="button" class="btn ghost" onClick={() => go('ajustes', 'coach')}>
+                  <Icon name="gear" /> Configurar Gemini
+                </button>
+                <a
+                  class="btn quiet"
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Obtener API key
+                </a>
+                <HelpBtn id="coach.apiKey" title="API key del coach" />
+              </div>
+            </>
+          ) : (
+            <div class="coach-menu-actions">
+              {QUICK_ACTIONS.filter((action) => action.group === group).map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  class="btn ghost"
+                  disabled={wait.running}
+                  title={draft.trim() ? 'Tu texto se enviará como contexto' : undefined}
+                  onClick={() => {
+                    const text = chipText(action.ask, draft);
+                    if (draft.trim()) setDraft(''); /* ya se envió: la caja queda vacía */
+                    setGroup(null);
+                    setMenuOpen(false);
+                    void run(action.task, text, action.jump);
+                  }}
+                >
+                  <Icon name={action.icon} />
+                  {action.label}
+                </button>
+              ))}
             </div>
           )}
-          <MemoryPanel />
         </Modal>
       ) : null}
       {proposal && proposal.profile === activeProfileId.value && (

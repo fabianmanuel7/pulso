@@ -6,7 +6,7 @@
  * único modo que `tsc` tipa con `vite/client`) y se comprueba que cada
  * `help="…"` (filas de `kit`) y cada `<HelpBtn id="…">` (cabeceras) apunta a un
  * id que existe, que Ajustes engancha todas sus entradas `opt.*` y que cada
- * pestaña tiene su ? en su vista. Un id borrado de `help-content.ts` ya lo
+ * pestaña ofrece ayuda en su vista. Un id borrado de `help-content.ts` ya lo
  * caza `tsc` (es un union literal); lo que este test vigila es lo contrario:
  * que nadie se QUede sin enganchar.
  */
@@ -88,7 +88,8 @@ describe('entrada a la guía', () => {
     ] as const;
 
     for (const [id, file] of tabViews) {
-      expect(idsIn(SOURCES[file] ?? ''), `${id} en ${file}`).toContain(id);
+      const src = SOURCES[file] ?? '';
+      expect([...idsIn(src), ...openedIn(src)], `${id} en ${file}`).toContain(id);
     }
   });
 
@@ -105,7 +106,6 @@ describe('entrada a la guía', () => {
 
   it('el onboarding apunta a la guía (una línea, sin reestructurar el modal)', () => {
     const onboarding = SOURCES['./Onboarding.tsx'] ?? '';
-    expect(onboarding).toMatch(/guía de la app/u);
-    expect(onboarding).toMatch(/Ajustes →\s*Ayuda/u);
+    expect(onboarding).toMatch(/Más →\s*Guía de la app/u);
   });
 });

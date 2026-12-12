@@ -1,5 +1,6 @@
 import type { Consistency } from '@/domain/consistency';
 import { setPaused } from '@/state/consistency';
+import { AchievementGallery } from './AchievementGallery';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import '../styles/weekly-streak.css';
@@ -43,6 +44,7 @@ export function WeeklyStreak({ streak, onClose }: { streak: Consistency; onClose
                 : 'Cuenta cada día que entrenes de lunes a domingo, aunque hagas varias sesiones.'}
           </div>
         </section>
+        <AchievementGallery />
         <section>
           <div class="row between">
             <strong>Protectores</strong>

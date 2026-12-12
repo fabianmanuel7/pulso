@@ -11,11 +11,13 @@ import type { CoachResolvedItem } from '@/state/coach';
 import { exercises, settings } from '@/state/store';
 
 import { useCoachWait, WaitMeta } from './coach-wait';
+import { LightWorkout } from './LightWorkout';
 import { Icon } from './Icon';
 import { checkInRoutineItems, sessionCheckInPrompt, type SessionCheckIn } from './session-checkin';
 
 interface Props {
   title: string;
+  allowLight: boolean;
   items: readonly PlanItem[];
   onAccept: (items: RoutineItem[]) => void;
 }
@@ -30,7 +32,7 @@ function visibleBasis(value: unknown): string {
 }
 
 /** Opcional: abrir el formulario no manda datos; solo «Preparar propuesta» llama al coach. */
-export function SessionCheckIn({ title, items, onAccept }: Props) {
+export function SessionCheckIn({ title, items, onAccept, allowLight }: Props) {
   const [open, setOpen] = useState(false);
   const [energy, setEnergy] = useState(3);
   const [sleepHours, setSleepHours] = useState(7);
@@ -139,13 +141,13 @@ export function SessionCheckIn({ title, items, onAccept }: Props) {
   }
 
   return (
-    <section class="card tight mt-s hy-checkin">
+    <section class="hy-checkin">
       <button type="button" class="hy-checkin-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span><Icon name="sparkles" /> Ajustar antes de empezar <span class="tiny muted">· opcional</span></span>
-        <Icon name={open ? 'chev-u' : 'chev-d'} />
+        <Icon name="filter" /> Ajustar sesión
       </button>
       {open ? (
         <div class="col mt-s" style="gap:10px">
+          {allowLight && <LightWorkout />}
           <div class="tiny muted">Gemini propondrá cambios temporales para «{title}». El plan guardado no se modifica. Abrir este formulario no envía nada.</div>
           <div class="grid c2">
             <label class="field"><span class="label">Energía (1–5)</span><input class="input num" aria-label="Energía" type="number" min="1" max="5" disabled={wait.running} value={energy} onInput={(e) => changeCheckIn(setEnergy, Math.max(1, Math.min(5, Number(e.currentTarget.value) || 1)))} /></label>

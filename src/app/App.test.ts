@@ -44,12 +44,8 @@ describe('tabSub (el subtítulo de pestaña)', () => {
     expect(tabSub('rutinas')).toBe(`2 rutinas guardadas · ${TEMPLATES.length} plantillas`);
   });
 
-  it('ajustes: subtítulo fijo', () => {
-    expect(tabSub('ajustes')).toBe('Personaliza Pulso a tu medida');
-  });
-
   it('las demás pestañas lo pinta SU vista, así que el shell no dice nada', () => {
-    for (const tab of ['hoy', 'calendario', 'coach', 'progreso']) {
+    for (const tab of ['hoy', 'calendario', 'coach', 'progreso', 'ajustes']) {
       expect(tabSub(tab)).toBe('');
     }
   });

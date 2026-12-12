@@ -173,8 +173,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'app',
     title: 'Guía de la app',
     paras: [
-      'La barra inferior muestra Hoy, Rutinas, Calendario, Progreso y Más. Abre Más para entrar a Coach o Ajustes. También puedes abrir esas vistas desde sus enlaces directos; Más queda marcado mientras estás en una de ellas. La sesión activa se abre en Hoy y, en modo súper simple, la barra se oculta solo durante esa sesión.',
-      'Para empezar rápido: la tarjeta de Hoy deja ver el plan antes de empezar y la última sesión tiene un botón para repetirla. Si cambias de pestaña durante un entreno, la barra compacta muestra su tiempo y progreso; «Retomar sesión» vuelve a Hoy sin cerrarlo. «Auto-planificar» llena la semana, tengas o no clave de IA.',
+      'La barra inferior muestra Hoy, Rutinas, Calendario, Progreso y Más. En Más encontrarás Coach, Ajustes y la Guía de la app. Arriba, toca tu inicial para cambiar de perfil o la llama para consultar tu racha y tus insignias. En modo súper simple, la barra inferior se oculta durante la sesión.',
+      'En Hoy, toca el nombre de la rutina para revisar los ejercicios. Si cambias de pestaña durante un entreno, la barra compacta muestra su tiempo y progreso. «Retomar sesión» vuelve a Hoy sin cerrarlo.',
       'Si algo no queda claro, busca el botón ⓘ que hay al lado y tócalo: te explica esa opción. Desde aquí llegas a todas, también al glosario.',
     ],
     see: ['flow.start', 'flow.finish', 'flow.repeat', 'flow.plan'],
@@ -184,7 +184,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'app',
     title: 'Empezar a entrenar',
     paras: [
-      'Hoy → tarjeta del día → «Empezar sesión». Si hoy no hay plan, elige «Libre» o abre una rutina desde la pestaña Rutinas.',
+      'En Hoy pulsa «Empezar entrenamiento». Si no hay plan, usa «Entrenar libre» o «Elegir rutina».',
       'Marca cada serie con el botón «ok» de su fila; el descanso arranca solo. Al terminar, «Finalizar sesión» guarda el entreno y marca el día como hecho.',
     ],
     see: ['tab.hoy', 'entreno.suggested'],
@@ -204,7 +204,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'app',
     title: 'Repetir una sesión',
     paras: [
-      'En Hoy, usa la tarjeta «Última sesión» o el botón «Repetir» de las últimas sesiones. También puedes abrir una sesión desde Progreso → Historial de sesiones y repetirla desde su detalle.',
+      'En Hoy abre «Opciones del entrenamiento» y pulsa «Repetir última sesión». También puedes repetir una sesión reciente o buscarla en Progreso → Historial y repetirla desde su detalle.',
       'Se abre el mismo entreno con los pesos de la última vez. Solo cambia el peso si hoy vas más fuerte: las series, los descansos y las notas vienen igual.',
     ],
     see: ['hoy.lastSessions', 'tab.progreso'],
@@ -214,7 +214,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'app',
     title: 'Auto-planificar la semana',
     paras: [
-      'Calendario → «Auto-planificar». También desde Hoy → «Plan automático». La semana se rellena con tus rutinas, tu material y tu historial.',
+      'En Calendario, pulsa «Auto-planificar» para preparar la semana con tus rutinas, tu material y tu historial.',
       'Con clave la escribe el coach (sello «IA»); sin clave, tu propio dispositivo (sello «local»). En los dos casos verás la propuesta antes de guardarla: la aplicas o la descartas.',
     ],
     see: ['cal.autoplan', 'cal.planProposal'],
@@ -226,8 +226,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'tabs',
     title: 'Hoy',
     paras: [
-      'Tu día de un vistazo: el saludo, la tarjeta del plan y la tira de la semana. «Ver los N ejercicios» despliega el contenido del plan sin empezar el entreno.',
-      'La tarjeta «Última sesión» te deja repetirla con sus pesos anteriores. Más abajo aparecen las sesiones recientes y las herramientas (calculadora de discos y temporizador).',
+      'Toca el nombre del entrenamiento para ver los ejercicios antes de empezar. En «Ajustar sesión» puedes indicar cómo te sientes y cuánto tiempo tienes.',
+      'Abre «Opciones del entrenamiento» para repetir tu última sesión con sus pesos anteriores. Debajo de «Tu semana» encontrarás la calculadora de discos, el temporizador y tus sesiones recientes.',
     ],
     see: ['hoy.plan', 'flow.start'],
   },
@@ -258,7 +258,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Coach',
     paras: [
       'Abre Coach desde Más. Es el chat con IA y el planificador semanal.',
-      'El chat con el coach, 6 acciones rápidas y la «Memoria del coach», que puedes editar.',
+      'En «Opciones» puedes elegir Entrenar, Planificar o Analizar. Abre «Mi perfil» para revisar patrones, editar la memoria del coach o configurar Gemini.',
       'Puede sugerirte un entreno, revisar tu volumen o tu reparto por músculo, atacar un récord y generar ejercicios nuevos. La tarjeta de «Sugerir entreno» conserva su propuesta: puedes empezar esa sesión exacta o guardarla como rutina. Ve tu historial, tu plan y tu material, así que sus propuestas encajan con lo que entrenas.',
       'Necesita una clave de Google AI Studio. Sin ella, la app sigue funcionando con el planificador local.',
     ],
@@ -269,8 +269,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'tabs',
     title: 'Progreso',
     paras: [
-      'Arriba ves las sesiones, series y el volumen de esta semana, además de los últimos récords personales. Busca un ejercicio para consultar su evolución; «Ver estadísticas» despliega los gráficos y sus filtros.',
-      'El historial aparece debajo de las estadísticas: abre una fila para ver sus series y marcas, o usa «Ver todo» para consultar la lista completa. Desde el detalle puedes repetir una sesión.',
+      'En Resumen ves las sesiones, las series y el volumen de esta semana. Toca una zona del mapa muscular o el total de series para ver el reparto. Abre «Ver estadísticas y récords» para consultar tus marcas y filtrar los gráficos por periodo.',
+      'En Ejercicios puedes buscar un movimiento y consultar su evolución. En Historial, toca una sesión para ver sus series y marcas o repetirla.',
     ],
     see: ['prog.e1rm', 'prog.prs', 'prog.subtitle'],
   },
@@ -280,7 +280,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Ajustes',
     paras: [
       'Abre Ajustes desde Más. Los enlaces directos y las subsecciones siguen disponibles.',
-      'Aquí lo configuras todo. Tiene 8 subsecciones: Perfil, Apariencia, Entreno, Equipo, Discos, Ejercicios, Coach AI y Datos.',
+      'Toca tu nombre para gestionar perfiles. En Material y equipamiento encontrarás los discos y la biblioteca de ejercicios. Opciones avanzadas incluye la prueba de avisos con el móvil bloqueado.',
     ],
     see: ['opt.goal', 'guide'],
   },
@@ -291,9 +291,9 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'hoy',
     title: 'Plan de hoy',
     paras: [
-      '«Empezar» inicia la sesión que toca hoy: la app mira el Calendario, tus rutinas y tu historial. «Saltar» está en el menú del plan y marca el día como descanso, conservando el plan para poder restaurarlo.',
-      'Si no hay nada programado aparece «Sin plan para hoy»: puedes entrenar libre, elegir una de tus rutinas o saltarte el día.',
-      '«Ver los N ejercicios» abre o pliega la lista del plan. El sello dice de dónde sale: «IA» si lo escribió el coach con tu clave, «plan» si lo calculó tu dispositivo.',
+      'Pulsa «Empezar entrenamiento» para iniciar el plan de hoy. En «Opciones del entrenamiento», elige «Descansar hoy» para guardar el plan y poder restaurarlo después.',
+      'Si aparece «Sin plan para hoy», puedes entrenar libre o elegir una de tus rutinas.',
+      'Toca el título de la rutina para desplegar o plegar los ejercicios. El sello «IA» indica que el coach preparó el plan.',
     ],
     see: ['tab.hoy', 'flow.start'],
   },
@@ -302,7 +302,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'hoy',
     title: 'Últimas sesiones',
     paras: [
-      'La tarjeta «Última sesión» repite rápidamente tu entreno más reciente. La lista de debajo muestra las sesiones recientes con fecha, volumen, duración y grupos musculares; toca una para ver sus series.',
+      'En las sesiones recientes puedes consultar la fecha, el volumen, la duración y los grupos musculares. Toca una sesión para ver sus series o pulsa «Repetir» para entrenar de nuevo.',
       '«Repetir» monta otra vez esa sesión con los pesos anteriores: solo toca ajustarlos si ese día vas más fuerte.',
     ],
     see: ['flow.repeat', 'glossary.volume'],
@@ -345,7 +345,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Descanso de cada ejercicio',
     paras: [
       'El descanso asignado a este ejercicio, en segundos. Puedes cambiarlo desde el menú ⋯ del ejercicio.',
-      'Con 0 no se programa descanso; si el valor no está definido, se usa el descanso general. «Descanso por ejercicio» en Ajustes → Entreno solo muestra u oculta este dato durante la sesión; no cambia el temporizador.',
+      'Con 0 no se programa descanso; si el valor no está definido, se usa el descanso general. «Descanso por ejercicio» en Ajustes → Entrenamiento solo muestra u oculta este dato durante la sesión; no cambia el temporizador.',
     ],
     see: ['opt.autoRest', 'glossary.rest'],
   },
@@ -355,7 +355,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Qué discos cargan este peso',
     paras: [
       'El botón «discos» abre la calculadora con el peso de ese ejercicio ya puesto. Te dice qué discos poner en cada lado, con el material que tienes.',
-      'Si un peso no se puede montar, es que te faltan discos: añádelos en Ajustes → Discos.',
+      'Si un peso no se puede montar, es que te faltan discos: añádelos en Ajustes → Material y equipamiento → Discos.',
     ],
     see: ['opt.plates', 'opt.material'],
   },
@@ -397,7 +397,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Opciones para crear una rutina',
     paras: [
       'Desde «Nueva rutina» puedes empezar desde cero, usar una plantilla que se calcula en tu dispositivo y sin conexión, o pedir una propuesta al coach, que tiene en cuenta tu historial.',
-      'Pedir al coach necesita tu clave de Google AI Studio. Si no la has puesto, la app te lleva a Ajustes → Coach AI. Si la petición falla después de iniciar, se conserva el planificador local como alternativa.',
+      'Pedir al coach necesita tu clave de Google AI Studio. Si no la has puesto, la app te lleva a Ajustes → Coach e inteligencia artificial. Si la petición falla después de iniciar, se conserva el planificador local como alternativa.',
       'Los ejercicios que no están en tu biblioteca se pueden crear o descartar desde la propuesta. Si queda alguno por decidir, la rutina no se guarda hasta que lo resuelvas y vuelvas a pulsar «Aplicar».',
     ],
     see: ['rutinas.generate', 'coach.apiKey'],
@@ -491,7 +491,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Sin API key: plan local',
     paras: [
       'Sin clave de API, la semana la calcula tu propio dispositivo. Funciona igual; lo único que cambia es que no la escribe el coach.',
-      'Si quieres usar el coach, añade la clave en Ajustes → Coach AI.',
+      'Si quieres usar el coach, añade la clave en Ajustes → Coach e inteligencia artificial.',
     ],
     see: ['coach.apiKey', 'cal.autoplan'],
   },
@@ -522,7 +522,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'coach',
     title: 'Cómo aprende de ti',
     paras: [
-      'Lo que le cuentas en el chat se guarda en la Memoria del coach: lesiones, cuánto llevas entrenando, lo que te gusta o te sienta mal, tus objetivos. La actualiza él solo y tú puedes corregirla o borrarla.',
+      'Gemini puede proponer que se guarden tus preferencias u objetivos en la memoria del coach. Tú decides qué recuerdos confirmar.',
       'También aprende de lo que haces: los ejercicios que marcas ★ salen primero en buscadores y generadores, y tu historial le sirve para no repetir estímulos y para ver qué te falta. Cuanto más entrenas con Pulso, mejor te conoce.',
     ],
     see: ['coach.memory', 'opt.exercises'],
@@ -532,7 +532,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'coach',
     title: 'Memoria del coach',
     paras: [
-      'Lo que el coach recuerda entre conversaciones: tus lesiones, cuánto llevas entrenando, lo que prefieres. Puedes escribirlo tú y él lo va actualizando con lo que le cuentas.',
+      'En Coach → Opciones → Mi perfil puedes revisar y editar lo que el coach recuerda entre conversaciones, como tu experiencia y tus preferencias.',
       'Si lo borras, empieza de cero. Tiene un límite de caracteres: cuando se llena, se van quitando las entradas más antiguas.',
     ],
     see: ['coach.learns', 'coach.apiKey', 'tab.coach'],
@@ -542,7 +542,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'coach',
     title: 'Acciones rápidas',
     paras: [
-      'Son preguntas de un clic. El coach ya conoce tu historial, tu plan y tu volumen, así que solo eliges qué quieres que haga.',
+      'Al empezar una conversación puedes elegir «Sugerir entreno» o «Plan semanal». Para ver todas las acciones, abre «Opciones» y elige Entrenar, Planificar o Analizar.',
       '«Sugerir entreno» conserva la propuesta en el chat para empezar esa sesión exacta o guardarla como rutina; «Romper un récord» te dice cómo atacar tu mejor marca y «Revisar volumen» mira si entrenas demasiado o muy poco.',
       'Si has escrito algo en la caja de la conversación antes de pulsar, ese texto viaja con la acción como contexto (para concretar más) y la caja se queda vacía. Con la caja vacía el chip manda su pregunta de siempre.',
     ],
@@ -553,7 +553,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'coach',
     title: 'Generador de ejercicios nuevos',
     paras: [
-      'Está en Ajustes → Ejercicios, con «Generar con IA». Le describes qué buscas (o entras desde un grupo muscular sin ejercicios) y propone ejercicios que aún no tienes, mirando tu historial y tu material.',
+      'Está en Ajustes → Material y equipamiento → Ejercicios, con «Generar con IA». Le describes qué buscas (o entras desde un grupo muscular sin ejercicios) y propone ejercicios que aún no tienes, mirando tu historial y tu material.',
       'Es sincero: si lo que pides ya lo cubres, o no tienes datos para justificarlo, te lo dirá y no rellenará con ejercicios de más. Antes de crear nada ves la previsualización con sus avisos (parecido a otro ejercicio, material que no tienes…): eliges cuáles añadir y solo entonces se guardan.',
     ],
     see: ['opt.exercises', 'coach.sees'],
@@ -574,7 +574,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Pie de cada respuesta',
     paras: [
       'El pie de cada respuesta dice con qué modelo contestó, cuánto tardó, cuántos tokens gastó (lo que te cobra Google) y si aprendió algo nuevo.',
-      'Si lees «respuesta cortada por maxTokens», sube el máximo de tokens en Ajustes → Coach AI.',
+      'Si lees «respuesta cortada por maxTokens», sube el máximo de tokens en Ajustes → Coach e inteligencia artificial.',
     ],
     see: ['opt.maxTokens', 'opt.model'],
   },
@@ -594,7 +594,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'progreso',
     title: 'KPIs de Progreso',
     paras: [
-      'En «Ver estadísticas», «Volumen total» es todo el peso que has movido (peso × repeticiones). «Esta semana» es lo mismo solo de estos días. «Tiempo total» son las horas de entreno y «Racha» muestra las semanas en que alcanzaste tu meta. La racha actual y tu mejor marca usan todo el historial, aunque cambies el periodo.',
+      'En «Ver estadísticas y récords», «Volumen total» es todo el peso que has movido (peso × repeticiones). «Esta semana» es lo mismo solo de estos días. «Tiempo total» son las horas de entreno y «Racha» muestra las semanas en que alcanzaste tu meta. La racha actual y tu mejor marca usan todo el historial, aunque cambies el periodo.',
       'La demostración de Progreso usa una vista temporal; sus sesiones no se mezclan con tus estadísticas reales.',
     ],
     see: ['glossary.volume', 'opt.demo'],
@@ -702,7 +702,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Mostrar RPE',
     paras: [
       'El RPE es cuánto te costó la serie, del 1 al 10: 7 significa que aún podías hacer dos repeticiones y 10 que fuiste al fallo.',
-      'En la vista habitual, al activarlo aparece una columna más en cada serie. El Modo súper simple la oculta; para volver a verla, apágalo en Ajustes → Entreno. El RPE se guarda y se promedia, pero no cambia ningún cálculo.',
+      'En la vista habitual, al activarlo aparece una columna más en cada serie. El Modo súper simple la oculta; para volver a verla, apágalo en Ajustes → Entrenamiento. El RPE se guarda y se promedia, pero no cambia ningún cálculo.',
     ],
     see: ['glossary.rpe', 'entreno.drag'],
   },
@@ -721,7 +721,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Notificaciones del sistema',
     paras: [
       'Para que te avise con el móvil bloqueado hace falta dar permiso de notificaciones. Sin permiso, la cuenta atrás no puede sonar con la pantalla apagada.',
-      'Para comprobar cómo llega, abre Ajustes → Entreno → Avanzado y pulsa «Probar aviso con el móvil bloqueado».',
+      'Para comprobar cómo llega, abre Ajustes → Opciones avanzadas y pulsa «Probar aviso con el móvil bloqueado».',
     ],
     see: ['opt.keepAwake', 'entreno.rest'],
   },
@@ -779,7 +779,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'ajustes',
     title: 'Modelo',
     paras: [
-      'Qué versión de Gemini usa el coach. Se cambia en Ajustes → Coach AI → Avanzado. Hay tres: «Gemini 4 Hydrogen», el más capaz y el que viene marcado; «Gemini 3.8 Flash», respaldo estable; y «Gemini 3.5 Flash-Lite», rápido y económico para el día a día.',
+      'Qué versión de Gemini usa el coach. Se cambia en Ajustes → Coach e inteligencia artificial → Avanzado. Hay tres: «Gemini 4 Hydrogen», el más capaz y el que viene marcado; «Gemini 3.8 Flash», respaldo estable; y «Gemini 3.5 Flash-Lite», rápido y económico para el día a día.',
     ],
     see: ['opt.thinkingLevel', 'coach.apiKey'],
   },
@@ -837,7 +837,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Datos de ejemplo',
     paras: [
       '«Ver demostración en Progreso» abre una vista separada con sesiones inventadas para explorar los gráficos.',
-      'Los datos son temporales y no cuentan en tu historial, Coach ni sugerencias de peso. Puedes salir desde Progreso o Ajustes → Datos.',
+      'Los datos son temporales y no cuentan en tu historial, Coach ni sugerencias de peso. Puedes salir desde Progreso o Ajustes → Datos y sincronización.',
     ],
     see: ['prog.kpis', 'tab.progreso'],
   },
@@ -947,7 +947,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'glosario',
     title: 'Material (equipo)',
     paras: [
-      'Lo que marcas en Ajustes → Equipo. Decide qué ejercicios te puede proponer la app y qué discos puede calcular.',
+      'Lo que marcas en Ajustes → Material y equipamiento. Decide qué ejercicios te puede proponer la app y qué discos puede calcular.',
     ],
     see: ['opt.material', 'opt.plates'],
   },

@@ -226,3 +226,51 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+
+/* Opciones del Coach */
+.modal-body:has(> .coach-groups) {
+  padding: 12px 17px calc(24px + env(safe-area-inset-bottom));
+}
+.coach-connect {
+  padding: 16px;
+  margin-bottom: 18px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent-text) 24%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+}
+.coach-connect p {
+  font-size: 14px;
+  color: var(--text-2);
+  margin: 6px 0 14px;
+  max-width: 36ch;
+}
+.coach-connect .btn { width: 100%; }
+.coach-groups {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+  overflow: hidden;
+}
+.coach-groups button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  min-height: 78px;
+}
+.coach-groups button + button { border-top: 1px solid var(--border); }
+.coach-groups button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -4px; }
+.coach-groups button:active { background: var(--surface-3); }
+.coach-groups strong { display: block; margin-bottom: 2px; }
+.coach-group-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: 14px;
+}

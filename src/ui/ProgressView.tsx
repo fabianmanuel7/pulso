@@ -3,7 +3,7 @@ import { useId, useMemo, useRef, useState } from 'preact/hooks';
 import { go } from '@/app/router';
 import { sessionDate } from '@/domain/analytics';
 import { resolveExercise } from '@/domain/data';
-import { addDays, label as dateLabel, startOfWeek, today } from '@/domain/dates';
+import { addDays, label as dateLabel, parse, startOfWeek, today } from '@/domain/dates';
 import { fmtN, fmtVol } from '@/domain/format';
 import { norm } from '@/domain/text';
 import type { ActiveSession, Session, Unit } from '@/domain/types';
@@ -14,7 +14,6 @@ import { pickExercise, pickedExercise } from '@/state/progress';
 import { LineChart, ProgressCharts } from './charts';
 import { Icon } from './Icon';
 import { LastStimulus } from './LastStimulus';
-import { AchievementGallery } from './AchievementGallery';
 import { DemoDataPanel } from './DemoDataPanel';
 import { PrTableButton } from './PrTableModal';
 import { SessionHistory } from './SessionHistory';
@@ -80,18 +79,30 @@ function WeekMuscleMap({ sourceSessions = sessions.value, currentWorkout = activ
   const recovery = mode === 'recovery';
   const rows = recovery ? [] : muscleWeekMap(sourceSessions, exercises.value, weekStart, addDays(weekStart, 6), currentWorkout);
   const [selected, setSelected] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const total = rows.reduce((sum, row) => sum + row.sets, 0);
   const chosen = rows.find((row) => row.key === selected) ?? rows[0];
   const max = Math.max(1, ...rows.map((row) => row.sets));
   return (
     <section class="card pg2-muscle-map">
       <div class="row between mb-s">
-        <div><h2>Mapa muscular</h2><div class="tiny muted">{recovery ? 'Recuperación orientativa · Último día por grupo' : 'Series completadas esta semana'}</div></div>
-        {!recovery && <span class="pg2-muscle-total">{rows.reduce((sum, row) => sum + row.sets, 0)} series</span>}
+        <h2>Mapa muscular</h2>
+        {!recovery && (rows.length ? (
+          <button type="button" class="pg2-muscle-total" aria-expanded={expanded}
+            aria-label={`${total} ${total === 1 ? 'serie' : 'series'} por grupo muscular`}
+            onClick={() => setExpanded(!expanded)}>
+            {total} {total === 1 ? 'serie' : 'series'}
+            <Icon name={expanded ? 'chev-u' : 'chev-d'} />
+          </button>
+        ) : <span class="tiny muted">0 series</span>)}
       </div>
       <SegToggle label="Vista del mapa muscular" value={mode} onChange={setMode}
         options={[{value: 'series', label: 'Series'}, {value: 'recovery', label: 'Recuperación'}]} />
+      {recovery && <div class="tiny muted mt-s">Recuperación orientativa · Último día por grupo</div>}
       {recovery ? <RecoveryMap sessions={sourceSessions} exercises={exercises.value} active={currentWorkout} /> : rows.length ? <>
-        <MuscleFigure rows={rows} selected={chosen?.key} onSelect={setSelected} />
+        <MuscleFigure rows={rows} selected={expanded ? chosen?.key : undefined}
+          onSelect={(key) => { setSelected(key); setExpanded(true); }} />
+        {expanded && <>
         <div class="pg2-muscle-groups" role="group" aria-label="Seleccionar grupo muscular">
           {rows.map((row) => (
             <button key={row.key} type="button" class={`pg2-muscle-group${chosen?.key === row.key ? ' is-selected' : ''}`}
@@ -106,6 +117,7 @@ function WeekMuscleMap({ sourceSessions = sessions.value, currentWorkout = activ
           <strong>{chosen.label} · {chosen.sets} {chosen.sets === 1 ? 'serie' : 'series'}</strong>
           <div>{chosen.exercises.map((item) => <span key={item.id}>{item.name} <b>{item.sets}</b></span>)}</div>
         </div> : null}
+        </>}
       </> : <div class="pg2-section-empty">Cuando marques series como hechas, verás aquí los grupos trabajados.</div>}
     </section>
   );
@@ -130,7 +142,7 @@ function WeekCard() {
       <div class="row between mb-s">
         <h2>Esta semana</h2>
         <span class="tiny muted">
-          {dateLabel(start, 'short')}–{dateLabel(end, 'short')}
+          {new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' }).formatRange(parse(start), parse(end))}
         </span>
       </div>
       {week.sessions ? (
@@ -145,7 +157,7 @@ function WeekCard() {
           </div>
           <div>
             <strong>
-              {fmtVol(week.volume)} <small>kg</small>
+              {fmtVol(week.volume).replace(/k$/, ' mil')} kg
             </strong>
             <span>volumen</span>
           </div>
@@ -416,18 +428,19 @@ function ExerciseProgress() {
 }
 
 const PROGRESS_TABS = [
-  { id: 'exercise', label: 'Por ejercicio' },
-  { id: 'week', label: 'Esta semana' },
+  { id: 'week', label: 'Resumen' },
+  { id: 'exercise', label: 'Ejercicios' },
   { id: 'history', label: 'Historial' },
 ] as const;
 type ProgressTab = (typeof PROGRESS_TABS)[number]['id'];
 
 export function ProgressView() {
-  const [activeTab, setActiveTab] = useState<ProgressTab>('exercise');
+  const [activeTab, setActiveTab] = useState<ProgressTab>('week');
   const scope = useId();
   const root = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  if (demoMode.value) return <div class="pg2-view"><DemoDataPanel /><WeekMuscleMap sourceSessions={demoSessions.value} currentWorkout={null} /></div>;
+  const title = <h1 class="h1">Progreso</h1>;
+  if (demoMode.value) return <div class="pg2-view">{title}<DemoDataPanel /><WeekMuscleMap sourceSessions={demoSessions.value} currentWorkout={null} /></div>;
 
   const selectRecord = (id: string): void => {
     pickExercise(id);
@@ -436,15 +449,16 @@ export function ProgressView() {
   };
 
   if (!sessions.value.length) return <div class="pg2-view">
+    {title}
     <DemoDataPanel />
     {active.value ? <ActiveWorkoutStatus workout={active.value} /> : null}
     <WeekMuscleMap />
     <EmptyAction workoutActive={!!active.value} />
-    <AchievementGallery />
   </div>;
 
   return (
     <div class="pg2-view" ref={root}>
+      {title}
       <div class="pg2-progress-tabs" role="tablist" aria-label="Vistas de progreso">
         {PROGRESS_TABS.map(({ id, label }, index) => (
           <button
@@ -486,12 +500,11 @@ export function ProgressView() {
               </>
               : <>
                 <WeekCard />
-                <AchievementGallery />
                 <WeekMuscleMap />
-                <RecentRecords onSelect={selectRecord} />
-                <details class="card pg2-statistics">
-                  <summary>Ver estadísticas</summary>
-                  <div class="pg2-statistics-body">
+                <details class="pg2-statistics">
+                  <summary>Ver estadísticas y récords</summary>
+                  <RecentRecords onSelect={selectRecord} />
+                  <div class="card pg2-statistics-body">
                     <div class="tiny muted">
                       Elige un periodo para consultar volumen, sesiones, grupos musculares, progresión y consistencia.
                     </div>

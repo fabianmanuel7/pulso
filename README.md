@@ -9,8 +9,8 @@ y **todo funciona sin key** (el planificador local cubre sugerencias y plan sema
 > Las convenciones, la arquitectura y el flujo de entrega están en [AGENTS.md](AGENTS.md).
 
 En móvil, la barra inferior mantiene Hoy, Rutinas, Calendario y Progreso a un toque; **Más** abre un
-único menú para Coach y Ajustes. Los enlaces directos siguen funcionando y Más queda marcado en esas
-rutas. El acceso a perfiles permanece en la barra superior.
+único menú para Coach, Ajustes y la Guía de la app. Los enlaces directos siguen funcionando y Más queda marcado en esas
+rutas. En la barra superior, toca tu inicial para cambiar de perfil o la llama para ver tu racha e insignias.
 
 ---
 
@@ -55,11 +55,11 @@ pantalla completa y funciona offline).
   chat; la **API key del coach se comparte** entre todos.
 - Cambiar de perfil con una sesión activa la **guarda en ese perfil** (y avisa); al volver, la
   retomas donde estaba, con su descanso.
-- **Gestión** en _Ajustes → Perfil_: crear, usar, renombrar y borrar. El perfil principal usa
+- **Gestión** en _Ajustes → Mi perfil_: crear, usar, renombrar y borrar. El perfil principal usa
   `pulso.state`; los demás, `pulso.state.<id>`, así que los datos existentes no se migran.
 - **Backups**: por perfil (formato de siempre) o un archivo con **todos los perfiles**. La key se
   incluye solo si marcas la opción.
-- **Sincronización móvil ↔ PC sin cuentas** (_Ajustes → Datos_): un **código de pareja** vincula los
+- **Sincronización móvil ↔ PC sin cuentas** (_Ajustes → Datos y sincronización_): un **código de pareja** vincula los
   dispositivos y los datos viajan **cifrados con AES-GCM** (el servidor solo ve un hash y un texto
   cifrado). Las sesiones y rutinas se **suman** (nunca se pisan), los ajustes van por «último cambio
   gana» y, si los dos cambiaron lo mismo, la app **pregunta** antes de decidir. La sesión en curso se
@@ -80,13 +80,13 @@ pantalla completa y funciona offline).
 - La meta anterior se conserva para las semanas cerradas. Si ya cumpliste la de esta semana,
   los cambios empiezan el lunes siguiente. Para los registros anteriores al primer cambio de
   meta, Pulso usa la frecuencia que tenías configurada.
-- En **Progreso** puedes consultar siete insignias, sus requisitos y cuánto te falta para cada una.
+- Al tocar la **llama** puedes consultar siete insignias, sus requisitos y cuánto te falta para cada una.
   Las rachas y los logros se recalculan con los entrenamientos guardados del perfil. Corregir o
   eliminar registros puede modificar los resultados.
 
 ### Hoy / Entrenar
 
-- **Hoy tengo poca energía** ofrece una sesión breve según el tiempo y las ganas que tengas.
+- Con un plan, abre **Ajustar sesión**. **Hoy tengo poca energía** ofrece una sesión breve según el tiempo y las ganas que tengas.
   Puedes consultar a Gemini, elegir la alternativa local o descansar. Solo se comparte tu
   elección al pedir la propuesta de Gemini. Comprueba los ejercicios antes de empezar.
 - Los mensajes de constancia en **Hoy** usan tus registros y tu meta semanal. No generan
@@ -94,7 +94,7 @@ pantalla completa y funciona offline).
 
 - La bienvenida permite elegir objetivo, días, unidades y material y previsualizar una primera rutina.
   Si Hoy ya tiene un plan propio o un descanso, la propuesta se guarda en Rutinas.
-- **Ver rutina completa** despliega los ejercicios antes de iniciar la sesión. La duración estimada
+- Tocar el título de la rutina despliega los ejercicios antes de iniciar la sesión. La duración estimada
   suma 40 segundos por serie y las pausas previstas, sin calentamiento ni desplazamientos.
 - Pulsa **Empezar entrenamiento** para registrar las series. **Descansar hoy** en el menú conserva
   el plan y permite restaurarlo desde Hoy o Calendario. Toca una fecha de la semana para abrir su detalle.
@@ -102,7 +102,7 @@ pantalla completa y funciona offline).
   sesión completa. En **Sustituir ejercicio** puedes elegir manualmente o indicar el motivo
   y pedir una alternativa a Gemini. Revisa la propuesta antes de confirmar. La carga del
   ejercicio anterior no se traslada al nuevo.
-- La tarjeta **Última sesión** ofrece **Repetir sesión** con los pesos anteriores. También puedes
+- En **Opciones del entrenamiento** puedes **Repetir última sesión** con los pesos anteriores. También puedes
   repetir desde las últimas sesiones de Hoy o desde el historial de Progreso.
 - Si cambias a otra pestaña con una sesión activa, la barra compacta mantiene el tiempo y el progreso;
   **Retomar sesión** vuelve a Hoy sin cerrar ni finalizarla.
@@ -111,7 +111,7 @@ pantalla completa y funciona offline).
 - Al pulsar **Finalizar sesión**, el resumen confirma series, duración y récords nuevos. **Ver detalle**
   despliega volumen, RPE, series por ejercicio y nota; **Listo** cierra la hoja y **Ver progreso** abre
   las estadísticas. Calendario y Repetir quedan como accesos secundarios.
-- **Modo súper simple** (_Ajustes → Entreno_). Destaca la serie que toca, deja peso, repeticiones y el
+- **Modo súper simple** (_Ajustes → Entrenamiento_). Destaca la serie que toca, deja peso, repeticiones y el
   botón de registro a mano y mantiene visible el progreso. **Ver rutina** abre la vista completa sin
   perder lo registrado ni cambiar el ajuste. El modo se guarda por perfil y viene apagado de fábrica.
 - **Guías visuales**. En la vista habitual y en modo súper simple, expande cualquiera de los **24
@@ -127,7 +127,7 @@ pantalla completa y funciona offline).
   (Unlicense) para los curls de muñeca a un brazo.
 - **Consejo del ejercicio y nota personal**. Abre **Ver consejo** para consultar la indicación de la
   rutina o de la biblioteca. En modo súper simple está en `⋯`, junto a **Nota personal**, donde puedes
-  guardar cómo te sentiste. En _Ajustes → Entreno_ puedes dejar visibles el consejo y el descanso
+  guardar cómo te sentiste. En _Ajustes → Entrenamiento_ puedes dejar visibles el consejo y el descanso
   configurado para cada ejercicio.
 - **Temporizador de descanso**. En la vista habitual, **Resumen / Descanso** alterna entre el progreso
   y la cuenta atrás, con `−15 s`, `+15 s` y **Saltar**. En el modo súper simple, el progreso sigue
@@ -139,7 +139,7 @@ pantalla completa y funciona offline).
   el aviso nombra el **siguiente ejercicio**, que es cuando de verdad cambias de máquina—. En la última
   serie de la sesión no arranca nada, desmarcar una serie lo cancela, `+15 s` con el descanso ya
   terminado arranca una cuenta nueva y los últimos 3 segundos suenan con ticks suaves (Ajustes →
-  Apariencia).
+  Apariencia y notificaciones).
 - **Editar una serie se aplica hacia abajo**: cambiar el peso (o las reps) de la serie 2 lo copia a las
   siguientes de ese ejercicio; nunca a las de arriba ni a las ya marcadas (esas ya se hicieron). Así no
   repites el mismo peso cuatro veces.
@@ -160,7 +160,7 @@ pantalla completa y funciona offline).
   con las reps objetivo y un esfuerzo razonable; si no, mantiene la carga. Los pesos se comparan en kg,
   aunque cada sesión conserve su unidad. La explicación aparece bajo el ejercicio. Sin historial, el campo
   queda **vacío**; si la carga varió, usa una referencia realmente levantada.
-- **RPE por serie opcional** (_Ajustes → Entreno_). Añade una columna en la vista habitual para
+- **RPE por serie opcional** (_Ajustes → Entrenamiento_). Añade una columna en la vista habitual para
   apuntar el esfuerzo de cada serie (1-10). Se guarda con la sesión y aparece en el detalle.
 - **Calculadora de discos** integrada (y como herramienta suelta) con **modo de carga**: barra, **1
   mancuerna** (unilateral) o **2 mancuernas** cargables. El mismo inventario no rinde igual en cada caso
@@ -173,7 +173,7 @@ pantalla completa y funciona offline).
 - **Repetir cualquier sesión anterior** recupera serie por serie los pesos y repeticiones registrados,
   además del descanso y las indicaciones del ejercicio. Las series nuevas quedan sin marcar, sin RPE ni nota
   personal; la nota original se conserva solo en el historial. También puedes entrenar libre o iniciar el plan del día.
-- Panel del día: tira semanal, KPIs (sesiones, volumen, series), últimas sesiones.
+- En **Tu semana** puedes consultar tu meta y abrir el detalle de cada día.
 
 ### Rutinas
 
@@ -228,7 +228,7 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 - Al terminar puedes pedir un análisis. En el Coach también puedes revisar la semana o el mes.
   Estas consultas se hacen a petición del usuario.
 - Los recuerdos propuestos por Gemini requieren confirmación para incorporarse a la memoria del perfil.
-- En las opciones del Coach puedes revisar patrones de los últimos 90 días. Pulso recalcula las
+- En **Coach → Opciones → Mi perfil** puedes revisar patrones de los últimos 90 días. Pulso recalcula las
   observaciones con los registros disponibles y muestra en qué datos se basan y con qué confianza.
   El intervalo entre dos series incluye la ejecución de la segunda. Los patrones se comparten
   con Gemini solo cuando permites compartir el historial deportivo.
@@ -236,7 +236,9 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   «Cambia el press con barra por press con mancuernas en mi rutina de empuje» o «Prioriza
   hombros durante seis semanas». Revisa los cambios propuestos antes de confirmarlos.
 
-- La vista prioriza la conversación: al empezar aparecen accesos a **Sugerir entreno** y **Planificar semana**; las demás acciones, memoria y conexión están en **Opciones** de la cabecera.
+- Al abrir un chat vacío puedes elegir **Sugerir entreno** o **Plan semanal**. En **Opciones**
+  encontrarás **Entrenar**, **Planificar** y **Analizar**. En **Mi perfil** puedes revisar la memoria
+  y los patrones de entrenamiento o configurar Gemini.
 - Chat con contexto real: perfil, objetivo, equipamiento, inventario de discos, ejercicios permitidos y
   prohibidos, historial reciente, días desde el último estímulo por grupo, récords y plan de la semana.
 - Acciones rápidas: sugerir un entreno, plan de la semana, análisis de progreso, revisión de volumen,
@@ -249,7 +251,7 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   modificarlas sin reenviar todo el JSON.
 - Propone el **descanso por ejercicio** (compuestos 180-240 s, auxiliares 90-120 s, aislamientos
   60-75 s), que puedes ajustar a mano durante la sesión, en la rutina o en tus ejercicios.
-- En Ajustes → Coach AI quedan a la vista la **API key**, su estado y la prueba de conexión. En
+- En Ajustes → Coach e inteligencia artificial quedan a la vista la **API key**, su estado y la prueba de conexión. En
   **Avanzado** se configuran el modelo (`gemini-4-hydrogen`, recomendado, o `gemini-3.8-flash` y
   `gemini-3.5-flash-lite` como respaldo), el **thinking level** (`auto|minimal|low|medium|high|xhigh`),
   el resumen de razonamiento (`includeThoughts`), el máximo de tokens, la espera y el system prompt.
@@ -268,7 +270,7 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 
 ### Progreso (estadísticas)
 
-- En **Esta semana**, selecciona una zona del mapa muscular o su botón para consultar ejercicios
+- En **Resumen**, toca una zona del mapa muscular o el total de series para consultar ejercicios
   y series completadas. Cada serie cuenta para el grupo principal del ejercicio.
 - En **Mapa muscular → Recuperación**, el color resume el tiempo desde el último entrenamiento
   directo, las series y el esfuerzo registrado. Toca un grupo para ver los datos. Es una estimación
@@ -277,15 +279,15 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 - El resumen final compara volumen con una sesión anterior de la misma rutina o con los mismos
   ejercicios. La meta semanal cuenta días distintos de entrenamiento.
 
-- Puedes abrir una **demostración temporal** con sesiones de ejemplo desde Progreso o Ajustes → Datos. Las sesiones
+- Puedes abrir una **demostración temporal** con sesiones de ejemplo desde Progreso o Ajustes → Datos y sincronización. Las sesiones
   de demostración no se mezclan con tu historial guardado ni se sincronizan; salir de la demostración vuelve a tus
   datos reales. También puedes generar otra muestra desde el panel.
 - KPIs: volumen total y semanal (con % vs semana previa), sesiones, series, tiempo, racha actual y mejor racha.
-- **Por ejercicio** abre la comparación de las dos últimas sesiones, con fechas, repeticiones por
+- **Ejercicios** abre la comparación de las dos últimas sesiones, con fechas, repeticiones por
   serie y la curva de 1RM estimado. Solo se muestra una diferencia de reps cuando coinciden las series
   registradas y la carga; si cambian, se muestran los datos de ambas sesiones sin sugerir una mejora.
-- **Esta semana** reúne sesiones, series, volumen y récords, desde donde se abre la tabla completa.
-  **Ver estadísticas** muestra los gráficos y sus filtros.
+- **Resumen** reúne sesiones, series y volumen de la semana.
+  **Ver estadísticas y récords** muestra las marcas recientes, la tabla completa y los gráficos con sus filtros.
 - **Historial** abre las sesiones registradas. Cada fila abre su detalle, desde donde puedes repetirla.
 - Gráficos SVG propios (sin librerías): volumen por semana, sesiones, series, minutos, donut de reparto
   por grupo muscular, barras por grupo, frecuencia por día de la semana, heatmap de consistencia.
@@ -297,7 +299,7 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 ### PWA (instalable y sin conexión)
 
 - **Se instala como app** (Añadir a pantalla de inicio / icono de instalar del navegador) y abre a pantalla
-  completa, sin barra del navegador. Desde _Ajustes → Datos → Instalar como aplicación_ hay un botón que usa el
+  completa, sin barra del navegador. Desde _Ajustes → Datos y sincronización → Instalar como aplicación_ hay un botón que usa el
   diálogo nativo si está disponible y, si no (p. ej. Safari en iOS), explica los pasos.
 - **Funciona sin conexión** después de una primera visita en línea: el build incluye en el _service worker_
   (`public/sw.js`) la lista y los hashes del HTML, CSS, JS e iconos. Si falta algún archivo de una
@@ -308,12 +310,14 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 
 ### Ajustes
 
-- **Perfil**: nombre, nivel, objetivo (hipertrofia, fuerza, perder grasa, salud), días/semana, unidades kg/lb.
-- **Apariencia**: tema **AMOLED (negro puro #000)**, oscuro o claro; 10 acentos de color; sonido y volumen;
-  vibración; notificaciones; mantener pantalla encendida durante la sesión.
-- **Entreno**. Descanso automático, incremento de progresión, RPE, visibilidad del consejo y del
+- Toca tu nombre para abrir **Mi perfil** y gestionar tus perfiles. Aquí puedes cambiar
+  tu nombre, nivel, objetivo, días por semana y unidades (kg o lb).
+- **Apariencia y notificaciones** permite elegir el tema **AMOLED (negro puro #000)**, oscuro o claro
+  y uno de diez colores de acento. También puedes ajustar el sonido, el volumen, la vibración y los avisos
+  o mantener la pantalla encendida durante la sesión.
+- **Entrenamiento** reúne objetivo, nivel, meta semanal, descanso automático, incremento de progresión, RPE, visibilidad del consejo y del
   descanso por ejercicio, y modo súper simple.
-- **Equipo**: 49 piezas en 6 categorías (barras, mancuernas, estructuras, máquinas, bancos, accesorios,
+- **Material y equipamiento** incluye accesos a **Discos** y **Ejercicios**, además de 49 piezas (barras, mancuernas, estructuras, máquinas, bancos, accesorios,
   cardio) con presets: casa básica, gimnasio completo, todo, solo peso corporal.
 - **Discos**: inventario editable (medida × **discos** × disponible; se cuenta en unidades sueltas y se
   reparten entre los huecos, así que **con un número impar sobra uno**), peso de barra/barra EZ/mango
@@ -325,9 +329,9 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   Al actualizar un perfil antiguo se retiran solo los ejercicios stock que sigan intactos y no estén
   referenciados; se conservan los usados, los editados por el usuario y los propios. El historial sigue
   mostrando el nombre de los ejercicios retirados.
-- **Coach AI**: toda la configuración descrita arriba.
-- **Entreno**: el diagnóstico «Probar aviso con el móvil bloqueado» está en **Avanzado**.
-- **Datos**: exportar/importar copia JSON, cargar 8 semanas de ejemplo para ver las gráficas,
+- **Coach e inteligencia artificial** permite configurar Gemini, memoria y permisos.
+- **Opciones avanzadas** incluye «Probar aviso con el móvil bloqueado» y accesos a Discos y Ejercicios.
+- **Datos y sincronización** permite vincular dispositivos, exportar o importar una copia JSON, cargar 8 semanas de ejemplo para ver las gráficas,
   quitarlas, borrar todo y ver el espacio usado.
 
 ---
@@ -340,7 +344,7 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   Las notas personales de sesión quedan fuera salvo que marques **Compartir con el Coach** para esa nota.
   Se envían las notas de rutina y las indicaciones de prescripción porque forman parte del plan de
   entrenamiento; las notas generales de la sesión no se envían.
-- Exporta una copia desde _Ajustes → Datos_ de vez en cuando: borrar los datos del navegador borra la app.
+- Exporta una copia desde _Ajustes → Datos y sincronización_ de vez en cuando: borrar los datos del navegador borra la app.
 
 ## Modelos y thinking
 
@@ -359,7 +363,7 @@ Cada petición a Gemini lleva, como `systemInstruction`, el contexto generado po
 `src/features/coach/context.ts`. Se envía **en todas las funciones del coach** (chat, sesión de hoy,
 plan semanal y análisis):
 
-1. **Perfil**: nombre, nivel, objetivo, días/semana, unidades, incremento, descanso base y rangos objetivo
+1. Toca tu nombre para abrir **Mi perfil** y gestionar tus perfiles. Puedes cambiar nombre, nivel, objetivo, días/semana, unidades, incremento, descanso base y rangos objetivo
    (series/reps/descanso derivados del objetivo).
 2. **Equipamiento** activo e **inventario de discos en kg** (con el original en lb entre paréntesis), barra
    principal y máximo cargable.
@@ -382,7 +386,7 @@ plan semanal y análisis):
 10. **Memoria confirmada** y observaciones de progreso identificadas por separado. En chat y análisis
     Gemini puede consultar el historial mediante una herramienta de solo lectura con resultados limitados.
 
-En Ajustes → Coach puedes excluir el historial deportivo y la conversación previa, o la memoria
+En Ajustes → Coach e inteligencia artificial puedes excluir el historial deportivo y la conversación previa, o la memoria
 guardada, por separado. El perfil, las plantillas, el material y lo que incluyas en la consulta
 actual siguen formando parte de la petición.
 
@@ -435,11 +439,11 @@ fuera de sí mismo, así que se prueba sin navegador.
 - **Tests**: viven en `src/**/*.test.ts` (Vitest), sin navegador; los flujos de modal y timer
   que no se pueden probar así se verifican con Playwright.
 - **Modo demo**: `?demo=1` carga 8 semanas de sesiones de ejemplo con datos para probar gráficos y
-  calendario. Se quitan desde _Ajustes → Datos_.
+  calendario. Se quitan desde _Ajustes → Datos y sincronización_.
 - **Datos base e iconos**: `src/domain/catalog.ts` contiene grupos, material y opciones del coach;
   los ejercicios iniciales están en `src/domain/seed.ts`. Ambos ficheros y `src/ui/icons.ts` se editan
   a mano con cuidado; las comprobaciones de dominio están en `src/domain/data.test.ts`.
-- **Añadir un ejercicio**: a la semilla (`src/domain/seed.ts`) o desde _Ajustes → Ejercicios_ (los propios
+- **Añadir un ejercicio**: a la semilla (`src/domain/seed.ts`) o desde _Ajustes → Material y equipamiento → Ejercicios_ (los propios
   se fusionan con la semilla al recargar, conservando tus flags de permitido/prohibido).
 - **Añadir una pestaña**: amplía `TABS` en `src/app/router.ts` y añade la vista en `src/ui/`.
 - **Estado**: todo pasa por los setters de `src/state/store.ts` (lectura-modificación-escritura),

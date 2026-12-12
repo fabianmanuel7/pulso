@@ -161,7 +161,7 @@ export function Onboarding() {
         <div class="card tight mt">
           <div class="tiny muted">
             Todo se guarda en tu dispositivo. El coach AI es opcional: puedes activarlo después con
-            tu propia API key de Gemini. Encuentra la guía de la app en Ajustes → Ayuda.
+            tu propia API key de Gemini. Si necesitas ayuda, ve a Más → Guía de la app.
           </div>
         </div>
       ) : null}
