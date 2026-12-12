@@ -1,16 +1,22 @@
 # Pulso · entrenamiento, progreso y coach AI
 
 App de entrenamiento personal hecha con **Vite + TypeScript + Preact**. Todos los datos viven en
-tu dispositivo (`localStorage`). El coach con IA es opcional y usa **tu propia API key de Gemini**,
-y **todo funciona sin key** (el planificador local cubre sugerencias y plan semanal).
+tu dispositivo (`localStorage`). Puedes entrenar y planificar la semana sin clave. El chat y la adaptación
+de la sesión según cómo te sientes usan **tu propia API key de Gemini**.
 
 **Web**: <https://fabianmanuel7.github.io/pulso/> (publicada por Actions desde `main`).
 
 > Las convenciones, la arquitectura y el flujo de entrega están en [AGENTS.md](AGENTS.md).
 
-En móvil, la barra inferior mantiene Hoy, Rutinas, Calendario y Progreso a un toque; **Más** abre un
-único menú para Coach, Ajustes y la Guía de la app. Los enlaces directos siguen funcionando y Más queda marcado en esas
-rutas. En la barra superior, toca tu inicial para cambiar de perfil o la llama para ver tu racha e insignias.
+En móvil, la barra inferior incluye Hoy, Rutinas, Calendario, Progreso y **Más**. En Más encontrarás
+Coach, Ajustes y la Guía de la app. Arriba, toca tu inicial para cambiar de perfil o la llama para ver
+tu racha e insignias.
+
+### Encontrar ayuda
+
+Abre **Más → Guía de la app**. Puedes buscar «repetir sesión», elegir un acceso rápido o explorar
+los temas por área. **Volver** recupera la lista que estabas consultando. Si ya estás en una pantalla
+y tienes dudas sobre una opción, toca el icono ⓘ para leer su explicación directamente.
 
 ---
 

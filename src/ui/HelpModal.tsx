@@ -9,14 +9,12 @@
  * ÚLTIMO, su `.modal-scrim` queda encima de cualquier otro modal sin tocar
  * `z-index`. Sin DOM (tests en Node) `openHelp` solo mueve la señal.
  *
- * El texto vive en `help-content.ts`: aquí no se escribe ni una frase. El índice
- * de la guía (buscador + un `<details>` por sección) se pinta dentro del tema
- * `guide` y, reexportado, en Ajustes → Ayuda: así un ⓘ de opción no arrastra 80
- * temas al modal, pero el índice sigue siendo uno solo.
+ * El texto vive en `help-content.ts`: aquí no se escribe ni una frase. El tema
+ * `guide` presenta el buscador, los accesos directos y las áreas compactas.
  */
 import { signal } from '@preact/signals';
 import { render } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 
 import {
   HELP_IDS,
@@ -25,6 +23,7 @@ import {
   seeLinks,
   topic,
   topicsBySection,
+  type HelpSection,
   type HelpId,
   type HelpTopic,
 } from './help-content';
@@ -43,18 +42,29 @@ export const helpId = signal<HelpId | null>(null);
  */
 const trail = signal<HelpId[]>([]);
 
-/**
- * Secciones desplegadas del índice. Vive a nivel de módulo a propósito: al
- * abrir un tema el índice se desmonta, y al volver debe seguir como lo dejaste
- * (si no, cada «Volver» te devuelve todo plegado y pierdes el hilo).
- */
-const openSections = signal<ReadonlySet<string>>(new Set<string>());
+/** Estado de navegación del índice: se conserva mientras el tema ocupa la vista. */
+const guideQuery = signal('');
+const guideArea = signal<string | null>(null);
+let guideScrollTop = 0;
+let guideFocusId: string | null = null;
 
-function toggleSection(section: string, open: boolean): void {
-  const next = new Set(openSections.value);
-  if (open) next.add(section);
-  else next.delete(section);
-  openSections.value = next;
+const GUIDE_AREAS: { id: string; title: string; icon: string; sections: HelpSection[] }[] = [
+  { id: 'inicio', title: 'Primeros pasos', icon: 'home', sections: ['app', 'tabs'] },
+  { id: 'entreno', title: 'Entrenar', icon: 'dumbbell', sections: ['hoy', 'entreno'] },
+  {
+    id: 'planificacion',
+    title: 'Rutinas y calendario',
+    icon: 'calendar',
+    sections: ['rutinas', 'calendario'],
+  },
+  { id: 'coach', title: 'Coach y Gemini', icon: 'sparkles', sections: ['coach'] },
+  { id: 'progreso', title: 'Progreso', icon: 'chart', sections: ['progreso'] },
+  { id: 'ajustes', title: 'Ajustes y conceptos', icon: 'gear', sections: ['ajustes', 'glosario'] },
+];
+
+function rememberGuidePosition(target: string): void {
+  guideFocusId = target;
+  guideScrollTop = document.querySelector<HTMLElement>('#help-root .modal-body')?.scrollTop ?? 0;
 }
 
 /** Para ignorar en runtime ids pasados a mano con un cast (los válidos los ve `tsc`). */
@@ -72,6 +82,10 @@ export function openHelp(id: HelpId): void {
   const current = helpId.value;
   if (current === null) trail.value = [];
   else if (current !== id) trail.value = [...trail.value, current];
+  if (current !== null && current !== id && typeof document !== 'undefined') {
+    const body = document.querySelector<HTMLElement>('#help-root .modal-body');
+    if (body) body.scrollTop = 0;
+  }
   helpId.value = id;
   ensureHelpHost();
 }
@@ -83,14 +97,23 @@ export function backHelp(): void {
     closeHelp();
     return;
   }
-  helpId.value = prev[prev.length - 1];
+  const destination = prev[prev.length - 1];
+  helpId.value = destination;
   trail.value = prev.slice(0, -1);
+  if (destination !== 'guide' && typeof document !== 'undefined') {
+    const body = document.querySelector<HTMLElement>('#help-root .modal-body');
+    if (body) body.scrollTop = 0;
+  }
 }
 
 /** Cierra el modal (el scrim, la X y ESC llaman a esto vía `Modal`). */
 export function closeHelp(): void {
   helpId.value = null;
   trail.value = [];
+  guideArea.value = null;
+  guideQuery.value = '';
+  guideScrollTop = 0;
+  guideFocusId = null;
 }
 
 /**
@@ -120,7 +143,15 @@ export function HelpBtn({ id, title }: { id: HelpId; title?: string }) {
 function TopicRow({ t }: { t: HelpTopic }) {
   return (
     <li>
-      <button type="button" class="list-item tappable" onClick={() => openHelp(t.id)}>
+      <button
+        type="button"
+        class="list-item tappable"
+        data-help-topic={t.id}
+        onClick={() => {
+          rememberGuidePosition(`topic:${t.id}`);
+          openHelp(t.id);
+        }}
+      >
         <span class="li-main">
           <span class="li-title">{t.title}</span>
         </span>
@@ -131,64 +162,144 @@ function TopicRow({ t }: { t: HelpTopic }) {
 }
 
 /**
- * Índice de la guía: buscador sin acentos (mientras se escribe manda la lista
- * de resultados) y, sin búsqueda, un `<details>` por sección con sus temas.
- *
- * Se exporta porque también se pinta en Ajustes → Ayuda (`SecAyuda`): el mismo
- * markup en el modal y en la subsección, sin duplicar el índice.
+ * Índice de la guía: buscador por relevancia, tres accesos concretos y seis áreas.
  */
 export function GuideIndex() {
-  const [q, setQ] = useState('');
+  const q = guideQuery.value;
+  const index = useRef<HTMLDivElement>(null);
+  const areaHeading = useRef<HTMLHeadingElement>(null);
   const results = searchHelp(q);
   const groups = topicsBySection();
+  const activeArea = GUIDE_AREAS.find((area) => area.id === guideArea.value);
+  const topicsForArea = activeArea
+    ? activeArea.sections
+        .flatMap((section) => groups.find((group) => group.section === section)?.topics ?? [])
+        .filter((t) => t.id !== 'guide')
+    : [];
+  useEffect(() => {
+    const body = index.current?.closest<HTMLElement>('.modal-body');
+    if (body && guideFocusId !== 'area-heading') body.scrollTop = guideScrollTop;
+    if (guideFocusId?.startsWith('topic:')) {
+      const id = guideFocusId.slice('topic:'.length);
+      index.current?.querySelector<HTMLElement>(`[data-help-topic="${id}"]`)?.focus();
+    } else if (guideFocusId?.startsWith('quick:')) {
+      const id = guideFocusId.slice('quick:'.length);
+      index.current?.querySelector<HTMLElement>(`[data-help-quick="${id}"]`)?.focus();
+    } else if (guideFocusId?.startsWith('area:')) {
+      const id = guideFocusId.slice('area:'.length);
+      index.current?.querySelector<HTMLElement>(`[data-help-area="${id}"]`)?.focus();
+    } else if (guideFocusId === 'area-heading') {
+      areaHeading.current?.focus();
+    }
+    guideFocusId = null;
+  }, [activeArea?.id]);
   return (
-    <div class="help-index">
-      <div class="search">
-        <Icon name="search" />
-        <input
-          class="input"
-          type="search"
-          placeholder="Buscar: 1RM, descanso, racha…"
-          aria-label="Buscar en la ayuda"
-          autocomplete="off"
-          value={q}
-          onInput={(event) => setQ(event.currentTarget.value)}
-        />
-      </div>
-      {q ? (
-        <ul class="help-list">
-          {results.map((t) => (
-            <TopicRow key={t.id} t={t} />
-          ))}
-          {results.length === 0 ? <li class="tiny muted help-empty">Sin resultados.</li> : null}
-        </ul>
-      ) : (
-        <div>
-          {groups.map((g) => {
-            const open = openSections.value.has(g.section);
-            return (
-              <details class="help-gloss" key={g.section} open={open}>
-                <summary
-                  onClick={(event) => {
-                    /* el desplegado lo manda el estado (así sobrevive al volver),
-                     no el navegador */
-                    event.preventDefault();
-                    toggleSection(g.section, !open);
-                  }}
-                >
-                  <Icon name="chev-r" class="gloss-caret" />
-                  <span class="grow">{SECTION_LABELS[g.section]}</span>
-                  <span class="gloss-count">{g.topics.length}</span>
-                </summary>
-                <ul class="help-list">
-                  {g.topics.map((t) => (
-                    <TopicRow key={t.id} t={t} />
-                  ))}
-                </ul>
-              </details>
-            );
-          })}
+    <div class="help-index" ref={index}>
+      {activeArea ? (
+        <div class="help-area-view">
+          <button
+            type="button"
+            class="help-area-back"
+            onClick={() => {
+              const body = index.current?.closest<HTMLElement>('.modal-body');
+              if (body) body.scrollTop = 0;
+              guideArea.value = null;
+              guideFocusId = `area:${activeArea.id}`;
+            }}
+          >
+            <Icon name="chev-l" />
+            Todas las áreas
+          </button>
+          <h2 ref={areaHeading} tabIndex={-1} class="help-area-title">
+            <Icon name={activeArea.icon} />
+            {activeArea.title}
+          </h2>
+          <ul class="help-list">
+            {topicsForArea.map((t) => (
+              <TopicRow key={t.id} t={t} />
+            ))}
+          </ul>
         </div>
+      ) : (
+        <>
+          <div class="search">
+            <Icon name="search" />
+            <input
+              class="input help-search"
+              type="search"
+              placeholder="Buscar: 1RM, descanso, racha…"
+              aria-label="Buscar en la ayuda"
+              autocomplete="off"
+              value={q}
+              onFocus={() => {
+                if (guideFocusId === 'search') guideFocusId = null;
+              }}
+              onInput={(event) => {
+                guideQuery.value = event.currentTarget.value;
+              }}
+            />
+          </div>
+          {q ? (
+            <ul class="help-list">
+              {results
+                .filter((t) => t.id !== 'guide')
+                .map((t) => (
+                  <TopicRow key={t.id} t={t} />
+                ))}
+              {results.filter((t) => t.id !== 'guide').length === 0 ? (
+                <li class="tiny muted help-empty">Sin resultados.</li>
+              ) : null}
+            </ul>
+          ) : (
+            <>
+              <div class="help-quick" aria-label="Accesos rápidos">
+                {(
+                  [
+                    ['flow.start', 'Empezar a entrenar', 'play'],
+                    ['flow.repeat', 'Repetir sesión', 'refresh'],
+                    ['coach.apiKey', 'Conectar Gemini', 'key'],
+                  ] as const
+                ).map(([id, label, icon]) => (
+                  <button
+                    type="button"
+                    class="help-quick-link"
+                    data-help-quick={id}
+                    key={id}
+                    onClick={() => {
+                      rememberGuidePosition(`quick:${id}`);
+                      openHelp(id);
+                    }}
+                  >
+                    <Icon name={icon} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              <ul class="help-area-list" aria-label="Temas de ayuda">
+                {GUIDE_AREAS.map((area) => (
+                  <li key={area.id}>
+                    <button
+                      type="button"
+                      class="help-area-row"
+                      data-help-area={area.id}
+                      onClick={() => {
+                        rememberGuidePosition(`area:${area.id}`);
+                        const body = index.current?.closest<HTMLElement>('.modal-body');
+                        if (body) body.scrollTop = 0;
+                        guideArea.value = area.id;
+                        guideFocusId = 'area-heading';
+                      }}
+                    >
+                      <Icon name={area.icon} class="help-area-icon" />
+                      <span>{area.title}</span>
+                      <Icon name="chev-r" class="help-area-chevron" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
       )}
     </div>
   );
@@ -200,28 +311,24 @@ function TopicView({ id }: { id: HelpId }) {
   const see = seeLinks(id);
   return (
     <>
-      <div class="tiny muted help-sec">{SECTION_LABELS[t.section]}</div>
-      <div class="help-body">
-        {t.paras.map((p, i) => (
-          <p class="sub" key={i}>
-            {p}
-          </p>
-        ))}
-      </div>
-      {see.length ? (
+      {id !== 'guide' ? <div class="tiny muted help-sec">{SECTION_LABELS[t.section]}</div> : null}
+      {id !== 'guide' ? (
+        <div class="help-body">
+          {t.paras.map((p, i) => (
+            <p class="sub" key={i}>
+              {p}
+            </p>
+          ))}
+        </div>
+      ) : null}
+      {see.length && id !== 'guide' ? (
         <div class="help-see">
           <div class="tiny muted help-see-head">Ver también</div>
           <div class="help-see-chips">
             {see.map((s) => (
-              <button
-                type="button"
-                class={`chip${s.same ? '' : ' see-jump'}`}
-                key={s.id}
-                title={s.same ? undefined : `Otro apartado: ${SECTION_LABELS[s.section]}`}
-                onClick={() => openHelp(s.id)}
-              >
+              <button type="button" class="help-see-link" key={s.id} onClick={() => openHelp(s.id)}>
                 {s.title}
-                {s.same ? null : <span class="see-tag">{SECTION_LABELS[s.section]}</span>}
+                <Icon name="chev-r" />
               </button>
             ))}
           </div>
@@ -243,18 +350,17 @@ function HelpHost() {
       foot={
         canBack || id !== 'guide' ? (
           <>
-            {canBack ? (
-              <button type="button" class="btn ghost" onClick={backHelp}>
-                <Icon name="chev-l" />
-                Volver
-              </button>
-            ) : null}
-            {id === 'guide' ? null : (
-              <button type="button" class="btn ghost" onClick={() => openHelp('guide')}>
-                <Icon name="info" />
-                Guía completa
-              </button>
-            )}
+            <button
+              type="button"
+              class="btn ghost"
+              onClick={() => {
+                if (canBack) backHelp();
+                else openHelp('guide');
+              }}
+            >
+              <Icon name="chev-l" />
+              {canBack ? 'Volver' : 'Guía'}
+            </button>
           </>
         ) : null
       }

@@ -1,23 +1,19 @@
 # AGENTS.md · Pulso
 
-Contexto para trabajar en esta app. Si el hilo se alarga o se pierde el contexto, **lee esto
-primero**: aquí está lo vital (stack, comandos, arquitectura, convenciones y las decisiones que no
-se deben "arreglar" sin querer).
-
-> Última actualización: 8-dic-2026 · contexto del coach, cargas sin datos y validación de calidad.
-
----
+Guía de trabajo para `fabianmanuel7/pulso` · revisada el 12 de diciembre de 2026.
+Lee primero las secciones 1 y 2. Consulta el área que vayas a modificar y contrasta estas notas con el código.
+Mantén aquí las decisiones vigentes. El historial se consulta con `git log` y las instrucciones de uso viven en `README.md`.
 
 ## 1. Qué es
 
-App de entrenamiento personal: sesiones con series/peso/reps, timer de descanso, rutinas,
-calendario, estadísticas y un coach con IA opcional. **Todo vive en el dispositivo**
-(`localStorage`); el coach usa la **API key propia de Gemini** del usuario y **todo funciona sin
-key** (el planificador local cubre sugerencias y plan semanal).
+Pulso registra entrenamientos, rutinas, calendario y progreso en el dispositivo (`localStorage`).
+La sincronización cifrada es opcional. El usuario prefiere Gemini con su propia API key cuando está
+configurada. Sin clave se puede entrenar y preparar sugerencias o semanas locales. El chat y la
+adaptación del plan al formulario previo requieren Gemini. No simules una respuesta de IA.
 
 - **Stack**: Vite + TypeScript (strict) + Preact + `@preact/signals`. Sin router externo, sin
   librería de gráficos, sin framework de CSS.
-- **Publicada**: <https://fabiancito777.github.io/pulso/> (GitHub Actions → Pages desde `main`).
+- **Publicada**: <https://fabianmanuel7.github.io/pulso/> (GitHub Actions → Pages desde `main`).
 - **PWA**: instalable y offline (`public/sw.js`, `public/manifest.webmanifest`).
 - UI mobile-first en español, tema AMOLED por defecto.
 
@@ -25,8 +21,10 @@ key** (el planificador local cubre sugerencias y plan semanal).
 
 ## 2. Arrancar y verificar
 
+Usa Node 22, como en `.github/workflows/deploy.yml`. Instala dependencias con `npm ci` si faltan o cambia el lockfile.
+
 ```bash
-npm install
+npm ci
 npm run dev        # http://localhost:5173 (HMR)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint .
@@ -50,25 +48,31 @@ npm run verify     # typecheck + lint + test + build
   bloqueado o instalación de la PWA, **mirarlo en el navegador**: eso no lo cubren los tests.
 - Antes de dar algo por bueno: `npm run verify`.
 
-> Estado de referencia (24-nov-2026): `npm run verify` pasó con 59 archivos y 1186 pruebas.
+### Coordinación y ahorro de cuota
 
-**Entrega de cambios**
+- El usuario prefiere **GPT-6.3 Astra con esfuerzo bajo** (`gpt-6.3-astra`, `low`). Reutiliza el mismo agente
+  mediante tareas de seguimiento mientras esté disponible, también para correcciones y pruebas.
+  Antes de crear uno, revisa los agentes disponibles. Si el anterior ya no está disponible, usa uno nuevo
+  con ese modelo y esfuerzo. La reutilización puede aprovechar contexto y caché, sin garantizar un ahorro.
+- El principal coordina, revisa el diff y los errores, ejecuta `npm run verify` y entrega. Delega la implementación
+  de código y las comprobaciones manuales en navegador. Evita abrir varios agentes para trabajos que se
+  pueden resolver en secuencia. Si no se puede delegar la revisión de navegador, informa de esa limitación.
+- Para UI, usa datos ficticios en un perfil aislado. Comprueba móvil y escritorio, acceso a las acciones
+  afectadas, foco, cierre de modales y desbordamiento. Limita la prueba a lo que cambió. Por ejemplo, para
+  las guías visuales comprueba la miniatura, el visor, las fases y la carga del recurso en el modo afectado.
+  No marques series ni arranques el temporizador salvo que el cambio lo requiera.
+- No gastes cuota de Gemini en pruebas de interfaz. Usa respuestas simuladas. No subas claves, copias de
+  perfiles, archivos de entorno ni capturas con datos personales.
 
-- Cierra cada tarea que modifique el repositorio con un commit y un push a la rama remota
-  correspondiente, salvo que el usuario indique otra cosa. Ejecuta `npm run verify` antes del commit,
-  incluye solo los archivos de la tarea y comprueba después que la rama local y su upstream coinciden.
-  El push a `main` activa el despliegue de GitHub Pages.
-- Para cambios de código, un subagente GPT‑6 Luna con esfuerzo alto implementa y otro Luna con
-  esfuerzo alto revisa los flujos y hace la validación de navegador necesaria. El agente principal
-  coordina, revisa el diff y los bugs, ejecuta `npm run verify` y se encarga del commit y el push; no
-  prueba manualmente los flujos interactivos.
-- La revisión de navegador se limita al comportamiento cambiado. Para las guías visuales cubre la
-  miniatura, abrir/cerrar el visor, cambiar de fase, visibilidad en el modo afectado y carga del
-  asset. No marques series ni pruebes el timer o flujos adyacentes salvo que hayan cambiado o haya
-  evidencia concreta de regresión. Si no se puede delegar la validación de navegador, informa ese
-  límite.
+### Entrega
 
----
+1. Comprueba `git status -sb`, el remoto y el estado de `origin/main`. Respeta los cambios ajenos.
+2. Antes del commit ejecuta `npm run verify` y revisa `git diff --check` y los archivos preparados.
+3. Para cambios solicitados en Pulso, el usuario prefiere commit y push directo a `main` sin abrir PR,
+   salvo indicación distinta. Si el remoto avanzó, integra sus cambios y verifica de nuevo. No fuerces el push.
+4. Confirma que HEAD y el upstream coinciden. El push a `main` activa GitHub Pages. Distingue entre código
+   subido y sitio publicado. Verifica el flujo del commit y la respuesta de la URL pública antes de anunciar
+   el despliegue. Vite usa `base: './'` para que los recursos funcionen bajo `/pulso/`.
 
 ## 3. Arquitectura
 
@@ -110,7 +114,7 @@ router (`src/app/router.ts`) guarda `{tab, sub}` en un signal y escucha `hashcha
 ## 4. Convenciones
 
 - **Rutas**: `#/tab` y `#/ajustes/<sub>`; `go(tab, sub)` en `src/app/router.ts`, pestañas en `TABS`.
-- **Estado**: nunca escribir `localStorage` ni mutar el estado a mano. Se pasa por los setters de
+- **Estado**: desde las vistas, evita escribir en `localStorage` o mutar el estado a mano. Se pasa por los setters de
   `src/state/store.ts` (lectura-modificación-escritura) o por los de `src/state/session.ts` para la
   sesión activa. Los hooks (`onStateWritten`, `onStateReplaced`) mantienen el resto en sincronía.
 - **Perfiles**: cada perfil tiene su clave (`pulso.state` para el principal, `pulso.state.<id>` para
@@ -124,8 +128,8 @@ router (`src/app/router.ts`) guarda `{tab, sub}` en un signal y escucha `hashcha
 - **Números en inputs**: `fmtN()` da coma decimal y **no sirve para `value` de
   `<input type="number">`**; usa `inputNum()` (punto decimal). Todo se calcula en kg y se convierte
   con `src/domain/units.ts`; cada disco guarda su unidad.
-- **Texto de usuario/IA**: Preact escapa solo; para HTML propio (markdown del chat, ayudas) pasa por
-  el parser de `src/state/chat.ts` (`parseMd`/`mdInline`), no por `innerHTML` suelto.
+- **Texto de usuario/IA**: Preact escapa solo; las ayudas son texto plano. Para Markdown del chat
+  usa `parseMd` y `mdInline` de `src/state/chat.ts`. Evita insertar HTML de usuarios o de Gemini.
 - **Vistas**: un componente por pestaña dentro de `src/ui/`, estilos en `src/styles/<vista>.css`,
   y su lógica con casos borde en `<vista>-helpers.ts` **con tests**.
 - **Añadir una pestaña**: entrada en `TABS` (`src/app/router.ts`) + componente en `src/ui/` + su
@@ -141,14 +145,27 @@ router (`src/app/router.ts`) guarda `{tab, sub}` en un signal y escucha `hashcha
 - **CSS**: `base.css` es la base y los componentes compartidos; `v2.css` y las hojas por vista
   añaden lo suyo. Evita duplicar reglas: el proyecto arrastró durante meses restos de la v1
   (`.nav*`, `.restbar*`, `.chart-wrap`…) que se limpiaron el 3-nov-2026.
-- **Nav**: `v2-tabs` muestra cinco accesos fijos en móvil: Hoy, Rutinas, Calendario, Progreso y Más.
-  Coach y Ajustes se abren desde el mismo modal de Más; los enlaces directos y las subsecciones de
-  Ajustes siguen funcionando, y Más aparece seleccionado en esas dos rutas. La barra se oculta en
-  modo súper simple únicamente mientras hay una sesión activa en Hoy; en las demás vistas sigue visible.
+## 5. Funcionamiento por área
 
----
+### Navegación, ayuda y constancia
 
-## 5. Cómo funciona lo importante
+- En móvil hay cinco accesos en `v2-tabs`. Hoy, Rutinas, Calendario y Progreso abren vistas. Más abre
+  Coach, Ajustes y Guía de la app. Conserva los enlaces directos, la vuelta con Atrás y el estado activo
+  de Más. La barra se oculta en Hoy durante una sesión en modo súper simple.
+- En Hoy toca el título para ver los ejercicios. «Ajustar sesión» reúne el formulario y la sesión breve.
+  El menú ⋯ permite repetir la última sesión. Evita duplicar mensajes entre `hoy-motivation.ts` y
+  `ProactiveCoach.tsx`. Mostrar el consejo local o abrir el formulario no debe llamar a Gemini.
+- La inicial abre perfiles. La llama abre `WeeklyStreak` y `AchievementGallery`. La racha cuenta días distintos
+  por semana local, de lunes a domingo. Cada cuatro semanas cumplidas se gana un protector (máximo tres).
+  Una semana protegida conserva la racha sin incrementarla. Respeta las pausas y las metas históricas.
+  Usa `domain/consistency.ts`, `domain/achievements.ts` y `state/consistency.ts`.
+- Progreso abre Resumen, seguido de Ejercicios e Historial. El mapa muestra series y recuperación.
+  La recuperación es una estimación visual local. No envíes sus indicadores a Gemini ni los uses al planificar.
+- Ajustes abre un índice de categorías. Conserva `#/ajustes/<sub>` para perfil, entreno, equipo, discos,
+  ejercicios, coach, apariencia y datos. Los discos y ejercicios también se abren desde Material y equipamiento.
+- `HelpModal.tsx` comparte la guía general y las respuestas contextuales de `HelpBtn`. Al cambiar una acción,
+  revisa también los textos y rutas en `help-content.ts`, la bienvenida y el README. Verifica búsqueda,
+  navegación y anclajes con `help-content.test.ts`, `help.test.ts` y `settings-help.test.ts`.
 
 ### Sesión activa
 
@@ -179,9 +196,9 @@ series marcadas, se calcula el RPE medio y el día queda `done` en el calendario
   estos datos aunque después cambie la rutina original.
 - Supersets: ejercicios consecutivos con el mismo `superset`. La insignia «SS A · 1/2» y el descanso corto del
   primero marcan la transición.
-- **Modo súper simple** (`settings.simpleWorkoutMode`, apagado de fábrica): Ajustes → Entreno lo
+- **Modo súper simple** (`settings.simpleWorkoutMode`, apagado de fábrica): Ajustes → Entrenamiento lo
   guarda por perfil. `App.tsx` aplica la vista focal cuando hay sesión activa en Hoy y `SessionCard.tsx`
-  reutiliza la tabla, el progreso y las acciones de sesión. La cabecera **Pulso** abre Ajustes → Entreno
+  reutiliza la tabla, el progreso y las acciones de sesión. La cabecera **Pulso** abre Ajustes → Entrenamiento
   sin finalizar. Volver a Hoy conserva la sesión. El temporizador libre mantiene su vista habitual.
 - **Guías visuales** (`domain/exercise-guides.ts`): disponibles en tarjetas expandidas de la vista
   habitual, del modo súper simple y en el editor de rutinas (antes de añadir desde resultados y en las
@@ -236,10 +253,10 @@ permitida, historial serie a serie, días desde el último estímulo, récords, 
 semanal), `prompts.ts` arma la petición, `parse.ts` tolera JSON envuelto, `local.ts` es el
 planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
 
-- **Coach centrado en conversación**: al iniciar muestra solo accesos a «Sugerir entreno» y
-  «Planificar semana». Las demás acciones, la memoria editable y el estado/prueba de conexión viven
-  en «Opciones» de la cabecera, implementado con el `Modal` compartido. Las tarjetas y los avisos de
-  origen local se conservan en el historial conversacional.
+- El chat vacío ofrece sugerir entreno y planificar la semana. En Opciones se agrupan Entrenar, Planificar,
+  Analizar y Mi perfil. Mantén visibles la procedencia de cada propuesta y la razón de cualquier respaldo local.
+  Las preferencias que propone Gemini requieren confirmación. Respeta los permisos de memoria e historial
+  del perfil. Las sugerencias en vivo y las sustituciones se revisan antes de cambiar el entrenamiento.
 
 - **Modelos** en `AI_MODELS` (`src/domain/catalog.ts`). `gemini-4-hydrogen` es el predeterminado
   desde la migración v5. `gemini-3.8-flash` y `gemini-3.5-flash-lite` están disponibles como respaldo.
@@ -274,16 +291,9 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
   Los omitidos explican si están vetados, falta material, chocan atributos o no existen. Solo los
   nombres inexistentes se pueden ofrecer para crear; vetados y no disponibles nunca se duplican.
 - **`applyWeek` descarta los días anteriores a hoy** (`skipped`); las fechas se comparan como ISO local.
-- **Progresión adaptativa local**: `domain/adaptive.ts` decide carga y reps por serie con la prescripción
-  y sesiones comparables; `adaptiveLoadOptions()` comparte la resolución de modo de la calculadora y usa
-  `solvePlates()` cuando hay inventario activo. Los saltos fallidos conservan su carga de origen; tras
-  dos intentos completos fallidos consolidan allí y esperan menor RPE con reps iguales o dos sesiones
-  completas al tope antes de reintentar. El feedback de falta de tiempo no se interpreta como fallo.
-  El snapshot en `ActiveEntry.adaptation` explica la recomendación frente al resultado y no cambia la rutina.
-  Contexto y prompts separan aportes explícitos editables de `settings.ai.memory` de
-  patrones observados, preservan texto personalizado y no atribuyen causas sin evidencia. Incluyen
-  tendencias numéricas semanales y feedback personal solo con `coachNoteShared === true`; el coach recibe
-  las notas/cues de prescripción, no las notas personales por defecto.
+- Para progresión de carga, consulta «Sesión activa». Separa en contexto y prompts preferencias explícitas,
+  patrones observados y resultados de entrenamiento. No atribuyas causas sin evidencia.
+
 - **Contexto de carga**: la sesión activa muestra los datos anotados de la primera serie pendiente
   y el objetivo de reps si está guardado en esa serie. El historial distingue el rango de la plantilla
   de la recomendación inicial. Las referencias de carga del plan usan la semana del cursor.
@@ -291,6 +301,9 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
   el calendario. Solo «Aplicar al calendario» confirma los cambios; pedir otra propuesta o descartarla
   no altera el plan guardado. Local e IA usan la semana del cursor y se omiten fechas de respuesta que
   queden fuera de esa semana. Sin key se usa el planificador local; con key se puede pedir al coach.
+
+### Calendario y progreso
+
 - **Hoy y calendario**: la semana del calendario son siete filas compactas que abren el mismo detalle
   de día que la vista mensual. «Saltar»/«Descanso» guarda una copia del plan previo en `restorePlan`;
   «Restaurar plan» recupera título, fuente, foco y rutina o ejercicios. «Limpiar» elimina los campos
@@ -317,14 +330,13 @@ evitan que un borrado resucite. `applySyncedState` **no re-sella** el estado a p
 ### PWA
 
 `public/sw.js`: precarga del shell y **network-first con respaldo en caché** (sin hashes de archivo,
-cache-first congelaría versiones). Mismo SW para las notificaciones de descanso. Solo se registra en
-`http/https`. El build va sin sourcemaps porque Pages publica `dist/` entero.
+cache-first congelaría versiones). Mismo SW para las notificaciones de descanso. Se registra en producción con HTTPS o localhost. El build va sin sourcemaps porque Pages publica `dist/` entero.
 
 ---
 
 ## 6. Trampas conocidas
 
-- `?demo=1` carga 8 semanas de ejemplo (se quitan en _Ajustes → Datos_); no dependas de ello en tests.
+- `?demo=1` usa una muestra temporal. Para probar el historial real usa datos de prueba aislados.
 - Los tests de red (`smoke`/`edge`/`quality`) gastan cuota real: no los metas en `npm test`.
 - `src/ui/icons.ts` y `src/domain/catalog.ts` son ficheros base sensibles: el catálogo lo vigila
   `src/domain/data.test.ts` (nombres, grupos, material). Tócalos a mano y con cuidado.
@@ -332,25 +344,3 @@ cache-first congelaría versiones). Mismo SW para las notificaciones de descanso
   un error técnico en inglés. No vuelvas a volcarlo al usuario.
 - `applyTheme()` corre **antes** del render: si lo mueves, la app parpadea con el tema por defecto.
 - Antes de añadir un `localStorage` nuevo, pregúntate si cabe en el estado o en una clave por perfil.
-
----
-
-## 7. Registro de cambios
-
-| Fecha       | Cambio                                                                                                                                                                                                                                                                                                                                                               | Por qué                                                                                                                                                                          |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 15-sep-2026 | Primera versión de este documento (app vanilla).                                                                                                                                                                                                                                                                                                                     | Dejar contexto entre sesiones.                                                                                                                                                   |
-| 3-nov-2026  | `AGENTS.md` reescrito para la v2 (Vite + Preact); documentados router, signals, perfiles, sync, coach y PWA reales.                                                                                                                                                                                                                                                  | El documento describía `js/*.js`, `?selftest=1` y utilidades que ya no existen.                                                                                                  |
-| 3-nov-2026  | `main.tsx`: se filtran los avisos benignos de `ResizeObserver` y los errores se muestran en lenguaje humano.                                                                                                                                                                                                                                                         | La app se acusaba a sí misma con un mensaje interno en inglés al abrir Ajustes y Coach.                                                                                          |
-| 3-nov-2026  | Limpieza de código muerto: 32 reglas CSS de la v1 (nav, appbar, restbar, chart-wrap, skeleton…), 10 exports y 9 iconos sin uso.                                                                                                                                                                                                                                      | Restos de la UI anterior; nada de eso se usaba desde ningún `.tsx`. Verificado con `typecheck`, `lint`, 1436 tests y `build`.                                                    |
-| 7-nov-2026  | Coach: validación de la salida del modelo (`domain/prescription.ts`), la propuesta local viaja en el prompt como borrador, `applyWeek` descarta días pasados, tope de tokens más alto en tareas JSON, política de reintentos unificada, catálogo reducido a `gemini-3.8-flash` y `gemini-3.5-flash-lite`, y `temperature`/`thinkingBudget` retirados (migración v4). | El modelo devolvía números imposibles, fechas antiguas y cambios de ajustes sin efecto; mitad del código del cliente era andamiaje sin uso.                                      |
-| 24-nov-2026 | Modo súper simple por perfil y separación entre consejo y nota personal. Se documenta la entrega con commit y push.                                                                                                                                                                                                                                                  | Reduce los controles durante la sesión y preserva las notas personales al guardar.                                                                                               |
-| 25-nov-2026 | Guías visuales para los 24 ejercicios predeterminados y limpieza del catálogo stock ampliado en perfiles antiguos.                                                                                                                                                                                                                                                   | Las guías cubren la biblioteca inicial; la migración retira stock sin cambios y sin uso, conservando ejercicios propios, editados o referenciados y las etiquetas del historial. |
-| 25-nov-2026 | Guías visuales accesibles también desde las tarjetas expandidas de la sesión habitual.                                                                                                                                                                                                                                                                               | Reutilizar las mismas miniaturas, visor y fases en ambos modos de entrenamiento.                                                                                                 |
-| 25-nov-2026 | Rutinas prioriza las guardadas y concentra creación en «Nueva rutina» → Desde cero / Usar plantilla / Pedir al coach. Coach AI deja key, estado y prueba de conexión a la vista; opciones de modelo y prompt pasan a Avanzado. El diagnóstico del aviso con móvil bloqueado está en Ajustes → Entreno → Avanzado.                                                    | Menos acciones competidoras y acceso directo a las opciones de configuración comunes.                                                                                            |
-| 25-nov-2026 | Hoy permite desplegar los ejercicios del plan, repetir la última sesión desde una tarjeta y retomar una sesión activa desde la barra compacta al cambiar de pestaña. Progreso muestra el resumen semanal y los últimos récords antes de búsqueda, estadísticas plegables e historial.                                                                                | Accesos más directos a entrenar y revisar el progreso.                                                                                                                           |
-| 26-nov-2026 | Navegación inferior móvil con cinco accesos fijos y un modal compartido para Coach y Ajustes; se conserva el estado por ruta y el acceso a perfiles.                                                                                                                                                                                                                 | Los destinos principales caben en pantalla y Coach/Ajustes siguen disponibles sin perder los enlaces directos.                                                                   |
-| 26-nov-2026 | El cierre de sesión prioriza series, duración y récords con detalle plegable; las guías visuales se reutilizan desde el editor de rutinas. La planificación semanal muestra el impacto por fecha antes de aplicarse.                                                                                                                                                 | Confirmar lo guardado de un vistazo y revisar ejercicios y cambios del calendario antes de actuar.                                                                               |
-| 26-nov-2026 | Hoy y Calendario distinguen descanso con restauración del plan; Calendario usa filas compactas con un detalle compartido y edita ejercicios mediante borrador por fecha. Repetir recupera las series exactas y Progreso puede abrir una demostración temporal.                                                                                                       | Evitar que saltar o editar un día borre la planificación, y facilitar la revisión y repetición sin alterar datos reales.                                                         |
-| 2-dic-2026  | Coach: contexto con decisiones del motor adaptativo y contraste de recomendación/resultado, tendencias semanales sin causas inventadas, memoria rotulada por procedencia y notas personales solo con consentimiento explícito.                                                                                                   | Mantener consistencia entre la progresión local y lo que sugiere Gemini, distinguiendo preferencias aportadas de patrones observados y protegiendo feedback privado.          |
-| 3-dic-2026  | Motor de progresión local con reps por serie, resolución compartida del modo de discos, ciclos de salto fallido/reintento y feedback explícito de tiempo/dificultad.                                                                                                                       | Ajustar carga y reps al rendimiento comparable, conservar inventario montable y no reescribir la rutina.                                                          |

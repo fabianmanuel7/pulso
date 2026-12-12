@@ -40,13 +40,13 @@ export type HelpSection = (typeof HELP_SECTIONS)[number];
 export const SECTION_LABELS: Record<HelpSection, string> = {
   app: 'Cómo usar Pulso',
   tabs: 'Navegación',
-  hoy: 'Pestaña Hoy',
+  hoy: 'Hoy',
   entreno: 'Durante el entreno',
   rutinas: 'Rutinas',
   calendario: 'Calendario',
   coach: 'Coach IA',
   progreso: 'Progreso',
-  ajustes: 'Ajustes que no son obvios',
+  ajustes: 'Ajustes',
   glosario: 'Glosario',
 };
 
@@ -173,9 +173,9 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'app',
     title: 'Guía de la app',
     paras: [
-      'La barra inferior muestra Hoy, Rutinas, Calendario, Progreso y Más. En Más encontrarás Coach, Ajustes y la Guía de la app. Arriba, toca tu inicial para cambiar de perfil o la llama para consultar tu racha y tus insignias. En modo súper simple, la barra inferior se oculta durante la sesión.',
-      'En Hoy, toca el nombre de la rutina para revisar los ejercicios. Si cambias de pestaña durante un entreno, la barra compacta muestra su tiempo y progreso. «Retomar sesión» vuelve a Hoy sin cerrarlo.',
-      'Si algo no queda claro, busca el botón ⓘ que hay al lado y tócalo: te explica esa opción. Desde aquí llegas a todas, también al glosario.',
+      'La barra inferior lleva a Hoy, Rutinas, Calendario, Progreso y Más. En Más están Coach y Ajustes. Toca tu inicial para cambiar de perfil y la llama para consultar tu racha.',
+      'En Hoy puedes revisar el plan antes de empezar. Si cambias de pestaña durante un entreno, la barra compacta muestra el progreso; tócala para volver a la sesión.',
+      'Los botones ⓘ explican cada opción. Usa «Ver también» para seguir a otros temas o abrir el glosario.',
     ],
     see: ['flow.start', 'flow.finish', 'flow.repeat', 'flow.plan'],
   },
@@ -185,7 +185,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Empezar a entrenar',
     paras: [
       'En Hoy pulsa «Empezar entrenamiento». Si no hay plan, usa «Entrenar libre» o «Elegir rutina».',
-      'Marca cada serie con el botón «ok» de su fila; el descanso arranca solo. Al terminar, «Finalizar sesión» guarda el entreno y marca el día como hecho.',
+      'Marca cada serie con «ok». Si el descanso automático está activo, la cuenta atrás empieza cuando queda otra serie o ejercicio. Al terminar, pulsa «Finalizar sesión» para guardar lo hecho.',
     ],
     see: ['tab.hoy', 'entreno.suggested'],
   },
@@ -205,7 +205,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Repetir una sesión',
     paras: [
       'En Hoy abre «Opciones del entrenamiento» y pulsa «Repetir última sesión». También puedes repetir una sesión reciente o buscarla en Progreso → Historial y repetirla desde su detalle.',
-      'Se abre el mismo entreno con los pesos de la última vez. Solo cambia el peso si hoy vas más fuerte: las series, los descansos y las notas vienen igual.',
+      'Se recuperan los ejercicios, pesos, repeticiones, descansos y consejos de esa sesión. Las series quedan sin marcar y tus notas personales y RPE empiezan vacíos.',
     ],
     see: ['hoy.lastSessions', 'tab.progreso'],
   },
@@ -215,7 +215,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Auto-planificar la semana',
     paras: [
       'En Calendario, pulsa «Auto-planificar» para preparar la semana con tus rutinas, tu material y tu historial.',
-      'Con clave la escribe el coach (sello «IA»); sin clave, tu propio dispositivo (sello «local»). En los dos casos verás la propuesta antes de guardarla: la aplicas o la descartas.',
+      'Con Gemini conectado, la calcula el coach (sello «IA»); si no, la calcula tu dispositivo (sello «local»). Revisa la propuesta y pulsa «Aplicar al calendario» para guardarla.',
     ],
     see: ['cal.autoplan', 'cal.planProposal'],
   },
@@ -258,9 +258,9 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Coach',
     paras: [
       'Abre Coach desde Más. Es el chat con IA y el planificador semanal.',
-      'En «Opciones» puedes elegir Entrenar, Planificar o Analizar. Abre «Mi perfil» para revisar patrones, editar la memoria del coach o configurar Gemini.',
-      'Puede sugerirte un entreno, revisar tu volumen o tu reparto por músculo, atacar un récord y generar ejercicios nuevos. La tarjeta de «Sugerir entreno» conserva su propuesta: puedes empezar esa sesión exacta o guardarla como rutina. Ve tu historial, tu plan y tu material, así que sus propuestas encajan con lo que entrenas.',
-      'Necesita una clave de Google AI Studio. Sin ella, la app sigue funcionando con el planificador local.',
+      'En «Opciones» encontrarás acciones para Entrenar, Planificar y Analizar, además del perfil del coach y la conexión con Gemini.',
+      'Puedes pedir una sesión, revisar el volumen o preparar la semana. La propuesta de entreno queda en el chat para empezarla tal cual o guardarla como rutina.',
+      'El chat con Gemini necesita una clave de Google AI Studio. Las plantillas y el plan semanal local siguen disponibles sin clave.',
     ],
     see: ['coach.what', 'coach.sees', 'coach.apiKey'],
   },
@@ -322,17 +322,17 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'entreno.suggested': {
     id: 'entreno.suggested',
     section: 'entreno',
-    title: 'Peso sugerido',
+    title: 'Peso sugerido y progresión',
     paras: [
-      'El peso en gris («sugerido») sale de tu última vez y de las repeticiones de hoy. La app calcula tu 1RM estimado y sube un escalón si la última vez te sobró.',
-      'Si escribes otro peso, manda el tuyo: esa serie deja de ser una sugerencia.',
+      'La sugerencia parte de la rutina y de sesiones anteriores con el mismo plan. Si completaste todas las series al máximo de reps con la misma carga y sin esfuerzo alto, puede proponer un aumento. Si faltan datos comparables, usa el historial disponible o mantiene la carga prescrita.',
+      'Tras dos intentos completos por debajo del mínimo y con esfuerzo alto, puede bajar un escalón. Un salto que resulte difícil puede consolidar la carga anterior. La sugerencia no cambia la rutina; puedes editarla para esta sesión.',
     ],
     see: ['glossary.1rm', 'opt.increment', 'entreno.drag'],
   },
   'entreno.drag': {
     id: 'entreno.drag',
     section: 'entreno',
-    title: 'El peso se arrastra hacia abajo',
+    title: 'Copiar un peso a las series siguientes',
     paras: [
       'Cuando cambias el peso de una serie, ese valor se copia a las series de abajo del mismo ejercicio que estén vacías o sin marcar.',
       'Nunca sube ni toca las series ya marcadas. El RPE no se copia, y un hueco en blanco no es un cero: sigue esperando su dato.',
@@ -342,7 +342,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'entreno.entryRest': {
     id: 'entreno.entryRest',
     section: 'entreno',
-    title: 'Descanso de cada ejercicio',
+    title: 'Ver o cambiar el descanso del ejercicio',
     paras: [
       'El descanso asignado a este ejercicio, en segundos. Puedes cambiarlo desde el menú ⋯ del ejercicio.',
       'Con 0 no se programa descanso; si el valor no está definido, se usa el descanso general. «Descanso por ejercicio» en Ajustes → Entrenamiento solo muestra u oculta este dato durante la sesión; no cambia el temporizador.',
@@ -362,10 +362,10 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'entreno.rest': {
     id: 'entreno.rest',
     section: 'entreno',
-    title: 'El descanso lo define cada ejercicio',
+    title: 'Cuánto descanso queda',
     paras: [
-      'Cada ejercicio trae su propio descanso: más largo en los movimientos pesados y más corto en los aislamientos.',
-      'Puedes cambiarlo desde el menú ⋯ del ejercicio, o dejar que lo ajuste el coach cuando prepara la sesión. Un valor 0 significa que no hay descanso; si el valor falta, se usa el descanso general.',
+      'Al marcar una serie, la cuenta empieza si queda trabajo por hacer: otra serie del ejercicio o el siguiente ejercicio. Desmarcar la serie cancela la cuenta. El tiempo restante aparece en el recuadro de descanso; al cambiar de pestaña, en la barra compacta.',
+      'La duración sale del descanso de ese ejercicio; si no está definido, se usa el descanso general. Con 0 no se programa descanso. «Descanso automático» en Ajustes permite activar o desactivar el inicio automático.',
     ],
     see: ['entreno.entryRest', 'opt.autoRest'],
   },
@@ -502,8 +502,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'coach',
     title: 'Qué puede hacer el coach',
     paras: [
-      'Es un entrenador con IA que vive en la pestaña Coach. Le hablas en lenguaje normal y puede: montarte la sesión de hoy, sugerir una rutina, revisar tu volumen y tu reparto por músculo, decirte cómo atacar un récord, ajustar el plan de la semana y proponerte ejercicios nuevos para tu biblioteca. Para usarlo necesitas una API key de Google AI Studio.',
-      'No solo contesta: lo que propone se puede llevar a la acción. «Sugerir entreno» deja una tarjeta en el chat para empezar ese entreno o guardarlo como rutina; el plan de la semana se aplica al Calendario y los ejercicios nuevos se confirman desde su tarjeta.',
+      'En Coach puedes conversar con Gemini para adaptar una sesión, revisar tu volumen o preparar la semana. También puedes pedir ideas para un récord o ejercicios nuevos. Para usar Gemini, conecta una clave de Google AI Studio.',
+      'Las propuestas incluyen acciones: puedes empezar una sesión, guardarla como rutina o aplicar un plan semanal al Calendario. Revisa cada propuesta antes de aplicarla.',
     ],
     see: ['coach.sees', 'coach.quick', 'coach.generator', 'coach.apiKey'],
   },
@@ -523,7 +523,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Cómo aprende de ti',
     paras: [
       'Gemini puede proponer que se guarden tus preferencias u objetivos en la memoria del coach. Tú decides qué recuerdos confirmar.',
-      'También aprende de lo que haces: los ejercicios que marcas ★ salen primero en buscadores y generadores, y tu historial le sirve para no repetir estímulos y para ver qué te falta. Cuanto más entrenas con Pulso, mejor te conoce.',
+      'Los ejercicios ★ aparecen primero en buscadores y generadores. El historial ayuda a contextualizar las propuestas, pero no implica que el coach aprenda automáticamente preferencias nuevas.',
     ],
     see: ['coach.memory', 'opt.exercises'],
   },
@@ -561,10 +561,10 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'coach.apiKey': {
     id: 'coach.apiKey',
     section: 'coach',
-    title: 'API key del coach',
+    title: 'Conectar Gemini',
     paras: [
-      'Para usar el chat y el plan con IA necesitas una clave gratuita de Google AI Studio. Se guarda solo en este navegador y va directa a Google: no pasa por ningún servidor nuestro.',
-      'Sin clave la app funciona entera. La semana y las rutinas las calcula tu dispositivo. Solo se quedan sin usar el chat y las propuestas con sello «IA».',
+      'Ve a Más → Ajustes → Coach e inteligencia artificial. Pega tu clave de Google AI Studio en «API key de Gemini» y pulsa «Probar conexión». La clave se guarda en este navegador y se envía directamente a Google.',
+      'Sin clave puedes usar la app y sus planes locales. El chat y las propuestas con sello «IA» requieren conexión con Gemini.',
     ],
     see: ['coach.quick', 'cal.noKey'],
   },
@@ -592,7 +592,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'prog.kpis': {
     id: 'prog.kpis',
     section: 'progreso',
-    title: 'KPIs de Progreso',
+    title: 'Tus estadísticas',
     paras: [
       'En «Ver estadísticas y récords», «Volumen total» es todo el peso que has movido (peso × repeticiones). «Esta semana» es lo mismo solo de estos días. «Tiempo total» son las horas de entreno y «Racha» muestra las semanas en que alcanzaste tu meta. La racha actual y tu mejor marca usan todo el historial, aunque cambies el periodo.',
       'La demostración de Progreso usa una vista temporal; sus sesiones no se mezclan con tus estadísticas reales.',
@@ -689,10 +689,10 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'opt.increment': {
     id: 'opt.increment',
     section: 'ajustes',
-    title: 'Incremento de progresión',
+    title: 'Tamaño del salto de peso',
     paras: [
-      'Cuánto sube la sugerencia cuando la app ve que te sobró fuerza. Con 2,5 kg, si la última vez pusiste 60, la próxima te propondrá 62,5 en vez de repetir 60.',
-      'La sugerencia nunca sube más de un escalón. Bájalo a 1 o 1,25 kg si prefieres progresar poco a poco.',
+      'Define cuánto intenta subir la carga cuando completas todas las series al máximo de repeticiones, con el mismo peso y sin esfuerzo alto. Si hay discos configurados, Pulso propone el siguiente peso que puedes montar.',
+      'Tras intentos difíciles o incompletos, Pulso puede mantener o bajar la carga y volver a intentar más adelante. Este ajuste cambia el tamaño del salto, no garantiza que suba en cada sesión.',
     ],
     see: ['glossary.increment', 'entreno.suggested'],
   },
@@ -918,7 +918,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'glossary.streak': {
     id: 'glossary.streak',
     section: 'glosario',
-    title: 'Racha semanal',
+    title: 'Racha de entrenamiento',
     paras: [
       'Toca la llama de la cabecera para ver tu constancia. Sumas una semana cuando alcanzas tu meta de días de entrenamiento entre el lunes y el domingo. Varias sesiones el mismo día cuentan como un día.',
       'Cada cuatro semanas cumplidas ganas un protector, hasta guardar tres. Si cierras una semana por debajo de tu meta, se usa uno automáticamente para mantener la racha sin aumentarla. Sin protectores, la racha vuelve a cero.',
@@ -938,8 +938,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'glossary.increment': {
     id: 'glossary.increment',
     section: 'glosario',
-    title: 'Incremento de progresión',
-    paras: ['Cuánto sube la sugerencia de peso cuando te sobra fuerza (2,5 kg por defecto).'],
+    title: 'Salto de carga',
+    paras: ['Tamaño del aumento que se intenta cuando completas todas las series al máximo de repeticiones y con esfuerzo razonable. Si hay discos configurados, se usa el siguiente peso montable.'],
     see: ['opt.increment', 'entreno.suggested'],
   },
   'glossary.equipment': {
@@ -1015,16 +1015,62 @@ export function topicsBySection(): { section: HelpSection; topics: HelpTopic[] }
 }
 
 /**
- * Búsqueda insensible a acentos, mayúsculas y signos (reutiliza `norm` de
- * `domain/text`). Todos los términos tienen que coincidir; sin nada que
- * buscar devuelve `[]` (no el catálogo entero).
+ * Búsqueda tolerante a preguntas naturales. Ignora palabras de pregunta,
+ * agrupa sinónimos frecuentes y ordena primero los temas cuyo título coincide.
+ * `guide` es un índice, no un resultado de búsqueda.
  */
+const SEARCH_STOP_WORDS = new Set([
+  'a', 'al', 'algo', 'como', 'con', 'cuanto', 'cuantos', 'cuantas', 'de', 'del', 'donde', 'el', 'en', 'es',
+  'esta', 'este', 'hay', 'la', 'las', 'lo', 'los', 'mi', 'mis', 'para', 'quedan',
+  'por', 'que', 'se', 'si', 'su', 'sus', 'un', 'una', 'unas', 'uno', 'unos',
+  'y', 'yo',
+]);
+
+const SEARCH_SYNONYMS: readonly (readonly string[])[] = [
+  ['repetir', 'repite', 'repeticion', 'volver', 'otra vez'],
+  ['ultima', 'ultimo', 'reciente', 'anterior'],
+  ['conectar', 'conecta', 'configurar', 'configura', 'conexion'],
+  ['api', 'key', 'clave', 'claves'],
+  ['subir', 'sube', 'aumentar', 'aumento', 'incremento', 'incrementar', 'salto', 'progresion'],
+  ['peso', 'carga', 'kg', 'kilos'],
+  ['racha', 'constancia'],
+  ['descanso', 'descansar', 'pausa', 'reposo', 'timer', 'temporizador'],
+  ['queda', 'quedan', 'restante', 'restan', 'falta', 'faltan'],
+  ['sesion', 'entreno', 'entrenamiento'],
+];
+
+function searchGroup(term: string): readonly string[] {
+  return SEARCH_SYNONYMS.find((group) => group.includes(term)) ?? [term];
+}
+
+function hasWords(words: readonly string[], phrase: string, allowPrefix = false): boolean {
+  const wanted = phrase.split(' ');
+  return words.some((_, index) => wanted.every((target, offset) => {
+    const candidate = words[index + offset];
+    return candidate === target || (allowPrefix && offset === wanted.length - 1 && target.length >= 3 && candidate?.startsWith(target));
+  }));
+}
+
 export function searchHelp(q: string): HelpTopic[] {
   const needle = norm(q);
   if (!needle) return [];
-  const terms = needle.split(' ').filter(Boolean);
-  return HELP_IDS.map((id) => HELP[id]).filter((t) => {
-    const hay = norm(`${t.id} ${t.title} ${t.paras.join(' ')}`);
-    return terms.every((term) => hay.includes(term));
-  });
+  const terms = [...new Set(needle.split(' ').filter((term) => term && !SEARCH_STOP_WORDS.has(term)))];
+  if (!terms.length) return [];
+  const groups = terms.map(searchGroup);
+  const phrase = norm(terms.join(' '));
+  return HELP_IDS.filter((id) => id !== 'guide')
+    .map((id) => {
+      const t = HELP[id];
+      const titleWords = norm(t.title).split(' ');
+      const bodyWords = norm(`${t.id} ${t.paras.join(' ')}`).split(' ');
+      const allWords = [...titleWords, ...bodyWords];
+      if (!groups.every((group, index) => group.some((word) => hasWords(allWords, word, word === terms[index])))) return null;
+      const exactTitleHits = terms.filter((term) => hasWords(titleWords, term)).length;
+      const titleHits = groups.filter((group, index) => group.some((word) => hasWords(titleWords, word, word === terms[index]))).length;
+      const phraseHit = hasWords(titleWords, phrase) ? 1 : 0;
+      return { topic: t, exactTitleHits, titleHits, phraseHit };
+    })
+    .filter((result): result is { topic: HelpTopic; exactTitleHits: number; titleHits: number; phraseHit: number } => result !== null)
+    .sort((a, b) => b.exactTitleHits - a.exactTitleHits || b.titleHits - a.titleHits || b.phraseHit - a.phraseHit || HELP_IDS.indexOf(a.topic.id) - HELP_IDS.indexOf(b.topic.id))
+    .map((result) => result.topic);
 }

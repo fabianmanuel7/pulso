@@ -168,6 +168,23 @@ describe('búsqueda', () => {
     expect(searchHelp('   ')).toEqual([]);
     expect(searchHelp('zzz')).toEqual([]);
   });
+
+  it('entiende preguntas naturales y prioriza los títulos', () => {
+    expect(searchHelp('¿Cómo repetir mi última sesión?')[0]?.id).toBe('flow.repeat');
+    expect(searchHelp('cómo conectar Gemini')[0]?.id).toBe('coach.apiKey');
+    expect(searchHelp('subir peso')[0]?.id).toBe('entreno.suggested');
+    expect(searchHelp('mi racha')[0]?.id).toBe('glossary.streak');
+    expect(searchHelp('cuánto descanso queda').map((t) => t.id)).toContain('entreno.rest');
+  });
+
+  it('no muestra la guía índice en los resultados', () => {
+    expect(searchHelp('guía').map((t) => t.id)).not.toContain('guide');
+  });
+
+  it('acepta prefijos al escribir', () => {
+    expect(searchHelp('descan').map((t) => t.id)).toContain('entreno.rest');
+    expect(searchHelp('gemin')[0]?.id).toBe('coach.apiKey');
+  });
 });
 
 describe('topicsBySection', () => {

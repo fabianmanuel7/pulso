@@ -83,154 +83,248 @@ div.help-row:last-child > button.list-item {
 
 /* ---------- modal ---------- */
 
+/* Los temas largos ocupan dos líneas en móvil sin quedar ocultos bajo el cierre. */
+#help-root .modal-head .ellipsis {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
 .help-sec {
-  margin-bottom: 6px;
-}
-
-.help-body p {
-  margin: 0 0 8px;
-}
-
-/* «Ver también»: título propio y, debajo, los chips. Un chip con `.see-jump`
-   salta a OTRA sección (p. ej. al glosario): se pinta con el color `--info` y
-   lleva la etiqueta del apartado de destino, así lo sabes ANTES de pulsar. */
-.help-see {
-  margin-top: 10px;
-}
-
-.help-see-head {
-  margin-bottom: 6px;
-}
-
-.help-see-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.help-see .chip.see-jump {
-  background: color-mix(in srgb, var(--info) 12%, transparent);
-  border-color: color-mix(in srgb, var(--info) 45%, var(--border));
-}
-
-.see-jump .see-tag {
-  margin-left: 1px;
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--info) 22%, transparent);
-  color: var(--info-text);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  margin-bottom: 9px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-.see-jump .see-tag::before {
-  content: '↗ ';
+.help-body p {
+  margin: 0 0 10px;
+  line-height: 1.55;
 }
 
-/* ---------- índice de la guía (solo dentro del tema `guide`) ---------- */
+.help-body p:first-child {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 560;
+}
+
+.help-see {
+  display: grid;
+  gap: 3px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border-soft);
+  padding-top: 7px;
+}
+
+.help-see-head {
+  margin-bottom: 3px;
+}
+
+.help-see-chips {
+  display: grid;
+}
+
+.help-see-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  padding: 7px 2px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.help-see-link:last-child {
+  border-bottom: 0;
+}
+
+.help-see-link svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-2);
+}
+
+/* ---------- índice de la guía ---------- */
 
 .help-index {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
-/* En Ajustes → Ayuda el índice va el PRIMERO de su tarjeta: ya no separa nada. */
 .card > .help-index:first-child {
   margin-top: 0;
 }
 
 .help-index .search {
-  margin-bottom: 8px;
+  margin-bottom: 13px;
 }
 
+.help-index .help-search {
+  font-size: 16px; /* evita zoom de Safari móvil al entrar en el campo */
+}
+
+.help-quick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--border-soft);
+  padding-bottom: 9px;
+}
+
+.help-quick-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 48px;
+  border: 0;
+  border-radius: 0;
+  padding: 5px 2px;
+  background: transparent;
+  color: var(--text);
+  text-align: center;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.help-quick-link > svg:first-child {
+  width: 16px;
+  height: 16px;
+  color: var(--accent-text);
+}
+
+.help-quick-link > span {
+  min-width: 0;
+}
+
+.help-area-list,
 .help-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-xs);
-  overflow: hidden;
 }
 
-.help-list .list-item {
-  padding-left: 11px;
-  padding-right: 11px;
+.help-area-list {
+  border-top: 1px solid var(--border-soft);
 }
 
-.help-empty {
-  padding: 11px 13px;
+.help-area-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 17px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 49px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  padding: 8px 3px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-/* Cada sección es una ficha con su banda de cabecera. La banda NO se parece a
-   un tema (mayúsculas, pequeña, en gris), así que al desplegarla se distingue de
-   un vistazo qué es título de sección y qué es una subsección. */
-.help-gloss {
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  overflow: hidden;
+.help-area-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
 }
 
-.help-gloss + .help-gloss {
-  margin-top: 7px;
+.help-area-chevron {
+  width: 17px;
+  height: 17px;
+  color: var(--muted-2);
 }
 
-.help-gloss > summary {
+.help-area-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  padding: 2px 0 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.help-area-back svg {
+  width: 15px;
+  height: 15px;
+}
+
+.help-area-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
-  padding: 10px 12px;
-  background: var(--surface-2);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  margin: 2px 0 8px;
+  font-size: 16px;
+}
+
+.help-area-title svg {
+  width: 18px;
+  height: 18px;
   color: var(--muted);
-  list-style: none;
 }
 
-.help-gloss > summary::-webkit-details-marker {
-  display: none;
+.help-index .help-list .list-item {
+  min-height: 44px;
+  padding-right: 3px;
+  padding-left: 3px;
 }
 
-/* La flecha gira al abrir: la sección abierta se reconoce sin leer el título. */
-.help-gloss > summary .gloss-caret {
-  flex: none;
-  width: 15px;
-  height: 15px;
+.help-index .help-list .list-item > svg {
+  width: 16px;
+  height: 16px;
   color: var(--muted-2);
-  transition: transform 0.15s ease;
 }
 
-.help-gloss[open] > summary .gloss-caret {
-  transform: rotate(90deg);
+.help-empty {
+  padding: 11px 3px;
 }
 
-/* Contador como pastilla, no número suelto: no se confunde con un subtítulo. */
-.gloss-count {
-  flex: none;
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-4);
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-  color: var(--muted);
+.help-area-row:focus-visible,
+.help-quick-link:focus-visible,
+.help-index .list-item:focus-visible,
+.help-see-link:focus-visible,
+.help-area-back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-/* Los temas cuelgan de la sección: sangría + raíl a la izquierda. */
-.help-gloss .help-list {
-  border: 0;
-  border-left: 2px solid var(--border-soft);
-  border-radius: 0;
-  margin-left: 13px;
-}
+@media (max-width: 360px) {
+  .help-quick {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding-bottom: 4px;
+  }
 
-.help-gloss .help-list .list-item {
-  padding-left: 12px;
-  font-size: 13px;
+  .help-quick-link {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 9px;
+    min-height: 40px;
+    border-top: 1px solid var(--border-soft);
+    padding: 7px 3px;
+    background: transparent;
+    text-align: left;
+    font-size: 13px;
+  }
 }
