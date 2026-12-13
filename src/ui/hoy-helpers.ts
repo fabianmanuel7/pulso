@@ -75,6 +75,7 @@ function routineItems(routine: Routine): PlanLine[] {
     rest: item.rest,
     weight: item.weight,
     notes: item.notes,
+    ...(item.superset ? { superset: item.superset } : {}),
   }));
 }
 

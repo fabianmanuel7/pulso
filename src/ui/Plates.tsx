@@ -2,7 +2,9 @@ import { useMemo, useState } from 'preact/hooks';
 import { fmtN, inputNum } from '@/domain/format';
 import { round } from '@/domain/num';
 import {
+  barMount,
   barType,
+  exerciseBars,
   endCapacity,
   inventory,
   PLATE_MODES,
@@ -21,6 +23,8 @@ export interface PlatesProps {
   unit: Unit;
   initialTarget?: number | string;
   initialMode?: PlateModeKey;
+  exerciseId?: string;
+  exerciseEquip?: string;
   exerciseName?: string;
   onModeChange?: (mode: PlateModeKey) => void;
   onUse?: (weight: number) => void;
@@ -50,10 +54,12 @@ function changes(now: string[], before: string[]) {
 
 export function Plates({
   plates,
-  bars,
+  bars: profileBars,
   unit,
   initialTarget = '',
   initialMode,
+  exerciseId,
+  exerciseEquip,
   exerciseName,
   onModeChange,
   onUse,
@@ -61,33 +67,54 @@ export function Plates({
 }: PlatesProps) {
   const [mode, setMode] = useState<PlateModeKey>(initialMode ?? 'db2');
   const [target, setTarget] = useState(() => inputNum(initialTarget));
-  const barKey = barType(bars, /\bez\b/i.test(exerciseName ?? ''));
+  const bars = useMemo(
+    () =>
+      exerciseBars(
+        profileBars,
+        exerciseId
+          ? { id: exerciseId, name: exerciseName ?? '', equip: exerciseEquip ?? '' }
+          : undefined,
+      ),
+    [profileBars, exerciseId, exerciseName, exerciseEquip],
+  );
+  const barKey = barType(bars);
   const pair = mode === 'db2',
     bar = mode === 'bar',
     iron = mode === 'db1' && !!bars.iron;
-  const connected = bar && (barKey === 'kit' || barKey === 'interior');
-  const split = bar && barKey === 'interior';
+
   const valid = target !== '' && Number(target) >= 0;
   const res = useMemo(
     () => solvePlates(valid ? Number(target) : 0, { plates, bars, mode, unit, barKey }),
     [valid, target, plates, bars, mode, unit, barKey],
   );
+  const previous = settings.value.lastMount;
+  const { layout, outer: outerCount } = barMount(barKey, res.discsPerHole, bars, exerciseName);
+  const connected = bar && (layout === 'kit' || layout === 'interior');
+  const split = bar && layout === 'interior';
   const value = (kg: number) => round(fromKg(kg, unit), 2);
   const amount = (kg: number) => fmtN(value(kg), 2) + ' ' + unit;
   const discs = res.perHole.flatMap((p) => Array<PlateGroup>(p.n).fill(p));
-  const cut = split ? Math.ceil(discs.length / 2) : discs.length;
+  const cut = split ? outerCount : discs.length;
   const outer = discs.slice(0, cut),
     inner = discs.slice(cut);
   const mount = {
-    key: bar ? barKey : iron ? 'iron' : mode,
+    key: bar ? layout : iron ? 'iron' : mode,
     outer: outer.map(label),
     inner: inner.map(label),
   };
-  const previous = settings.value.lastMount;
   const diff = value(res.achieveKg) - Number(target);
   const actual = value(res.achieveKg);
-  const changeBars = (update: Partial<BarWeights>) =>
-    patchSettings({ bars: { ...bars, ...update } });
+  const changeBars = (update: Pick<BarWeights, 'barType' | 'iron'>) => {
+    const byExercise = profileBars.byExercise;
+    patchSettings({
+      bars: exerciseId
+        ? {
+            ...profileBars,
+            byExercise: { ...byExercise, [exerciseId]: { ...byExercise?.[exerciseId], ...update } },
+          }
+        : { ...profileBars, ...update },
+    });
+  };
   const choose = (kg: number) => setTarget(inputNum(value(kg)));
   const step = (dir: number) => {
     const next = dir > 0 ? res.aboveKg : res.belowKg;
@@ -159,6 +186,7 @@ export function Plates({
             value={barKey}
             onChange={(e) => changeBars({ barType: e.currentTarget.value as BarType })}
           >
+            <option value="auto">Automático</option>
             <option value="interior">Interior + exterior</option>
             <option value="kit">Solo exteriores</option>
             <option value="olimpica">Olímpica</option>
@@ -225,7 +253,11 @@ export function Plates({
                 {pair
                   ? 'Ambas iguales'
                   : connected
-                    ? 'Kit en modo barra'
+                    ? barKey === 'auto'
+                      ? split
+                        ? 'Auto · Interior + exterior'
+                        : 'Auto · Solo exteriores'
+                      : 'Kit en modo barra'
                     : bar
                       ? 'Barra'
                       : iron

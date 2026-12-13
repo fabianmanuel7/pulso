@@ -356,7 +356,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     paras: [
       'Con dos mancuernas, indica lo que levantas en cada mano. El dibujo repite la carga en los cuatro extremos. Para una barra, indica el peso total.',
       'Pulso busca la combinación más cercana con tus discos de kg y lb. Usa − y + para recorrer otros pesos. Al pulsar «Usar» se aplica la carga que ves a la primera serie pendiente.',
-      'Si unes los mangos, consulta el dibujo para distinguir los discos interiores, junto al conector, de los exteriores, junto a los cierres.',
+      'En «Barra», elige «Automático» para ver dónde van los discos según el ejercicio y la carga. Los interiores van junto al conector y los exteriores junto a los cierres. Puedes fijar el reparto para ese ejercicio.',
     ],
     see: ['opt.plates', 'opt.material'],
   },
@@ -545,6 +545,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     paras: [
       'Al empezar una conversación puedes elegir «Sugerir entreno» o «Plan semanal». Para ver todas las acciones, abre «Opciones» y elige Entrenar, Planificar o Analizar.',
       '«Sugerir entreno» conserva la propuesta en el chat para empezar esa sesión exacta o guardarla como rutina; «Romper un récord» te dice cómo atacar tu mejor marca y «Revisar volumen» mira si entrenas demasiado o muy poco.',
+      'Activa «Superseries» en Ajustes → Entrenamiento para alternar dos ejercicios sin cambiar discos entre ellos. Por ejemplo, puedes hacer remo con barra y plancha. Si necesitas los mismos mangos para montar dos equipos distintos, Pulso separa los ejercicios.',
       'Si has escrito algo en la caja de la conversación antes de pulsar, ese texto viaja con la acción como contexto (para concretar más) y la caja se queda vacía. Con la caja vacía el chip manda su pregunta de siempre.',
     ],
     see: ['coach.what', 'coach.sees', 'tab.coach'],

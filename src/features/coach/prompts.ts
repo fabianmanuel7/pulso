@@ -233,6 +233,7 @@ function questionTail(opts: BuildRequestOpts): string[] {
 function supersetLine(opts: BuildRequestOpts): string[] {
   if (!opts.supersets) return [];
   return [
+    'Usa solo cargas constantes y montajes que puedan quedar preparados simultáneamente. El kit tiene dos mangos que usa la barra conectada o el par de mancuernas. El mango de hierro es independiente. No cuentes los mismos discos dos veces. Se puede reutilizar el mismo montaje sin modificarlo y combinarlo con peso corporal. Ante dudas deja los ejercicios separados.',
     'Superseries activadas: puedes emparejar como MÁXIMO 2 ejercicios CONSECUTIVOS dándoles la MISMA letra en "superset" (A, B…); en el resto déjalo vacío. El primero del par lleva un descanso de transición corto (15-30 s) y el segundo el descanso real del bloque.',
   ];
 }
@@ -335,6 +336,7 @@ export function buildRequest(task: CoachTask, opts: BuildRequestOpts = {}): Coac
      y los nuevos se piden con "isNew":true dentro del propio ejercicio) y en
      analyze no se propone nada. */
   if (opts.routine !== false && task === 'chat') system += `\n\n${ROUTINE_INSTRUCTION}`;
+  if (opts.routine !== false && task === 'chat' && opts.supersets) system += '\n' + supersetLine(opts).join('\n');
   if (opts.create !== false && task === 'chat') system += `\n\n${CREATION_INSTRUCTION}`;
   if (opts.importHistory !== false && task === 'chat')
     system += `\n\n${HISTORY_IMPORT_INSTRUCTION}`;

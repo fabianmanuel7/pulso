@@ -1090,3 +1090,36 @@ describe('sustitución durante el entrenamiento', () => {
     }
   });
 });
+
+describe('montajes de superseries al iniciar', () => {
+  const entries = [
+    { exId: 'remo-con-barra', weight: 18, sets: 2, rest: 20 },
+    { exId: 'curl-martillo', weight: 12, sets: 2, rest: 90 },
+  ];
+  it('respeta los pares manuales aunque utilicen el mismo kit', () => {
+    const live = session.startFromPlan(entries.map((item) => ({ ...item, superset: 'ss-manual' })));
+    expect(live.entries.map((e) => e.superset)).toEqual(['ss-manual', 'ss-manual']);
+    expect(live.entries[0].restSec).toBe(20);
+  });
+  it('repetir conserva las series y los descansos de un par histórico', () => {
+    const live = session.repeatSession({
+      id: 'old',
+      date: '2026-12-01',
+      startedAt: '2026-12-01T10:00:00Z',
+      endedAt: '2026-12-01T10:30:00Z',
+      unit: 'kg',
+      entries: entries.map((item) => ({
+        exId: item.exId,
+        restSec: item.rest,
+        superset: 'coach-old',
+        sets: [
+          { weight: item.weight, reps: 8, done: true },
+          { weight: item.weight - 2, reps: 9, done: true },
+        ],
+      })),
+    })!;
+    expect(live.entries.map((e) => e.superset)).toEqual(['coach-old', 'coach-old']);
+    expect(live.entries[0].sets.map((s) => s.weight)).toEqual([18, 16]);
+    expect(live.entries[0].restSec).toBe(20);
+  });
+});

@@ -171,8 +171,11 @@ pantalla completa y funciona offline).
 - **Calculadora de discos** en Hoy → Herramientas o desde un ejercicio. En «2 mancuernas»
   introduce el peso **por mano**. El dibujo repite el mismo montaje en los cuatro extremos.
   En «1 mancuerna» se usa un solo mango y en «Barra» se indica la carga total.
-  La barra conectada admite discos a ambos lados de cada empuñadura. También puedes elegir
-  el montaje con discos solo en los extremos exteriores.
+  En la barra conectada, **Automático** elige dónde colocar los discos según el ejercicio
+  y el espacio disponible. Si no caben fuera, reparte la carga entre el interior y el exterior.
+  En press, remo y ejercicios cuyo nombre incluye «agarre», deja el máximo espacio libre
+  por dentro. En los demás reparte el número de discos entre ambas zonas.
+  Desde un ejercicio puedes fijar el reparto o el mango sin cambiar los demás ejercicios.
 - Los discos en **kg y lb** comparten inventario. Cada medida conserva su unidad original.
   Pulso busca la combinación simétrica más cercana al objetivo. En caso de empate elige la
   más ligera. Los botones − y + recorren los montajes disponibles. Al aplicar una carga se
@@ -223,6 +226,12 @@ los ejercicios y las cargas antes de aplicar el resultado. Ajusta las cargas pro
 respetando los límites de progresión del historial. Omite pesos sin referencia suficiente y saltos excesivos. Los objetivos por
 serie de una sesión confirmada se conservan para compararlos con lo que se hizo.
 
+- **Superseries** en Ajustes → Entrenamiento permite al Coach agrupar dos ejercicios
+  que puedas dejar preparados de antemano. Por ejemplo, puedes alternar remo con barra
+  y plancha. Si la barra usa los dos mangos del kit, no quedan libres para un curl con
+  dos mancuernas. Una mancuerna de hierro independiente sí puede acompañar a la barra
+  si eliges ese mango para el ejercicio y quedan suficientes discos de cada medida.
+  Si Pulso no puede comprobar el montaje, conserva los ejercicios por separado.
 - **En Hoy**, Pulso busca señales en los registros del perfil. Por ejemplo, tres sesiones
   comparables sin cambios, dos bajadas seguidas de rendimiento o una pausa de dos semanas.
   Puedes ocultar el aviso durante el día o pedirle a Gemini que valore qué hacer. Los datos

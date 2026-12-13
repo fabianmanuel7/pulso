@@ -17,6 +17,7 @@
  * - **`source: 'local'`** (antes): al guardar, `apply…` lo traduce a
  *   `generador`, que es como antes etiquetaba la rutina nacida aquí.
  */
+import { proposePair } from './mounts';
 import { daysSince, groupSets, lastTrained, sessionsSince } from '@/domain/analytics';
 import { GOAL_REPS, GOAL_SETS, GROUPS, goalLabel, groupKeysInUse, groupLabel, isAvailable } from '@/domain/data';
 import { addDays, startOfWeek } from '@/domain/dates';
@@ -31,6 +32,7 @@ export type PlanDayType = 'entreno' | 'cardio' | 'movilidad' | 'descanso';
 
 /** Un ejercicio de la propuesta, con el nombre EXACTO de la biblioteca. */
 export interface SuggestExercise {
+  superset?: string;
   exId: string;
   name: string;
   sets: number;
@@ -302,7 +304,7 @@ export function localSuggest(params: LocalParams): SuggestJSON {
     notes:
       `Generado en tu dispositivo con tus datos de los últimos 7 días ` +
       `(${goalLabel(settings.goal)}, ${goalReps[0]}-${goalReps[1]} reps).`,
-    exercises: toSuggestExercises(items),
+    exercises: proposePair(toSuggestExercises(items),input),
   };
 }
 
@@ -356,7 +358,7 @@ export function localWeek(params: LocalWeekParams): PlanJSON {
       type: tpl.id === 'mobility' ? 'movilidad' : tpl.id === 'hiit' ? 'cardio' : 'entreno',
       title: tpl.name,
       focus: focusOf(items),
-      exercises: toSuggestExercises(items),
+      exercises: proposePair(toSuggestExercises(items),input),
       template: tpl.id,
     };
   });

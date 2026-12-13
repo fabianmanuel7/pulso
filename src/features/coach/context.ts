@@ -39,7 +39,7 @@ import {
 import { addDays, dow, dowLong, label as dateLabel, startOfWeek, today } from '@/domain/dates';
 import { fmtDur, fmtN, fmtVol } from '@/domain/format';
 import { int, num, sum } from '@/domain/num';
-import { maxLoadable } from '@/domain/plates';
+import { endCapacity, maxLoadable } from '@/domain/plates';
 import { supersetPosition } from '@/domain/supersets';
 import { adaptiveLoadOptions, buildAdaptiveDecision } from '@/domain/adaptive';
 import { fromKg, toKg, unitLabel } from '@/domain/units';
@@ -255,6 +255,7 @@ export function buildContext(params: BuildContextParams): string {
   const load = maxLoadable({ plates: settings.plates, bars: settings.bars, mode: 'bar' });
   out.push(
     `Con dos mancuernas iguales indica el peso por mano (máximo ${fmtN(pair.totalKg, 2)} kg por mano). Con una, máximo ${fmtN(single.totalKg, 2)} kg. Para barra indica el peso total. Todos los mangos comparten discos en kg y lb.`,
+    `Kit de dos mangos de ${fmtN(settings.bars.mancuerna, 2)} kg y conector de ${fmtN(settings.bars.conector ?? 0, 2)} kg, máximo ${endCapacity(settings.bars)} discos por extremo. Mango independiente de hierro: ${fmtN(settings.bars.hierro ?? 0, 2)} kg. Superseries ${settings.supersets ? 'activadas' : 'desactivadas'}.`,
     `Barra principal: ${fmtN(load.handleKg, 2)} kg | Máximo cargable total: ${fmtN(load.totalKg, 2)} kg`,
   );
   out.push('');
@@ -262,6 +263,14 @@ export function buildContext(params: BuildContextParams): string {
   /* ---------- ejercicios ---------- */
   out.push('=== EJERCICIOS PERMITIDOS (usa estos nombres exactos) ===');
   const usable = exercises.filter((ex) => ex.allowed && isAvailable(ex, equipment));
+  const mounts = usable.flatMap((ex) => {
+    const override = settings.bars.byExercise?.[ex.id];
+    const mode = settings.plateModes[ex.id];
+    if (!mode && !override) return [];
+    const handle = override?.iron === undefined ? '' : override.iron ? 'hierro' : 'kit';
+    return [`${ex.name} (${[mode, override?.barType, handle].filter(Boolean).join(', ')})`];
+  });
+  if (mounts.length) out.push(`Montajes guardados (db1 = una, db2 = dos, kit = exteriores, interior = ambas zonas): ${mounts.join(' · ')}`);
   /* los ★ primero dentro de cada grupo (estables: el resto sigue el orden del
      catálogo) y marcados con «★ », que es como los pide la petición */
   const byFav = (a: Exercise, b: Exercise): number =>

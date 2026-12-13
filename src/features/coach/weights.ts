@@ -9,6 +9,7 @@
  *
  * Función pura: no modifica el payload ni consulta estado global.
  */
+import { checkedPairs, type MountItem, type MountContext } from './mounts';
 import { norm } from '@/domain/text';
 import { adaptiveLoadOptions } from '@/domain/adaptive';
 import { fmtN } from '@/domain/format';
@@ -19,7 +20,7 @@ import type { EquipmentMap } from '@/domain/data';
 import type { Exercise, Session, Settings, Unit } from '@/domain/types';
 
 export interface CoachWeightSnapshot {
-  settings: Pick<Settings, 'units' | 'plates' | 'bars' | 'plateModes' | 'increment'>;
+  settings: MountContext['settings'] & Pick<Settings, 'increment'>;
   sessions: readonly Session[];
   equipment: EquipmentMap;
   exercises: readonly Exercise[];
@@ -220,8 +221,46 @@ export function validateCoachPayloadWeights(
     return copy;
   };
 
-  const cleanList = (value: unknown): unknown =>
-    Array.isArray(value) ? value.map(cleanExercise) : value;
+  const cleanList = (value: unknown[]): unknown => {
+    const cleaned = value.map(cleanExercise);
+    const mounts = cleaned.map((row): MountItem => {
+      const item = record(row);
+      if (!item || typeof item.superset !== 'string' || !item.superset.trim()) return {};
+      const ex = resolvedExercise(item, snap.exercises);
+      const rec = record(item.recommendation);
+      const sets = Array.isArray(rec?.sets)
+        ? rec.sets.map((set: unknown) => ({ weight: record(set)?.weight }))
+        : undefined;
+      return {
+        exId: ex?.id,
+        superset: item.superset.trim(),
+        rest: typeof item.rest === 'number' ? item.rest : undefined,
+        sets: typeof item.sets === 'number' ? item.sets : undefined,
+        weight: typeof item.weight === 'number' ? item.weight : null,
+        ...(rec
+          ? {
+              recommendation: {
+                sets: (sets ?? []).map((set) => ({
+                  weight: typeof set.weight === 'number' ? set.weight : null,
+                })),
+              },
+            }
+          : {}),
+      };
+    });
+    const safe = checkedPairs(mounts, snap, () =>
+      warnings.push(
+        'Se separó una superserie porque no se confirmó un montaje compatible o las superseries están desactivadas.',
+      ),
+    );
+    return cleaned.map((row, i) => {
+      const item = record(row);
+      if (!item || !mounts[i].superset || safe[i].superset) return row;
+      delete item.superset;
+      if (safe[i].rest !== undefined) item.rest = safe[i].rest;
+      return item;
+    });
+  };
 
   const cleanNode = (value: unknown): unknown => {
     const item = record(value);

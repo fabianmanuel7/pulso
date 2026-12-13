@@ -17,9 +17,10 @@ export interface PlateStock {
 }
 
 /** Peso de cada mango/barra sin discos. */
-export type BarType = 'kit' | 'interior' | 'olimpica' | 'ez';
+export type BarType = 'auto' | 'kit' | 'interior' | 'olimpica' | 'ez';
 export interface BarWeights {
   barType?: BarType;
+  byExercise?: Record<string, { barType?: BarType; iron?: boolean }>;
   iron?: boolean;
   hierro?: number;
   conector?: number;

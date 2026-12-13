@@ -46,7 +46,7 @@ const EXERCISE: ResponseSchema = {
     superset: {
       type: 'STRING',
       description:
-        'Solo en superseries: la MISMA letra en dos ejercicios consecutivos ("A"); vacío si va suelto',
+        'Solo si ambos montajes pueden prepararse antes, sin cambiar discos ni mangos: la MISMA letra en dos ejercicios consecutivos ("A"); vacío si va suelto',
     },
     notes: { type: 'STRING', description: 'Tip breve; vacío si no hay' },
     isNew: { type: 'BOOLEAN', description: 'true solo si el ejercicio no estaba en la lista' },

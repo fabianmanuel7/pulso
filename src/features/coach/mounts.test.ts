@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS } from '@/domain/defaults';
+import { seedExercises } from '@/domain/seed';
+import { barMount, barType, exerciseBars } from '@/domain/plates';
+import { localSuggest, localWeek } from './local';
+import {
+  canPreassemble,
+  checkedPairs,
+  proposePair,
+  type MountContext,
+  type MountItem,
+} from './mounts';
+import { validateCoachPayloadWeights } from './weights';
+
+const exercises = seedExercises();
+const ex = (name: string) => exercises.find((e) => e.name === name)!;
+function context(): MountContext {
+  return {
+    settings: structuredClone(DEFAULT_SETTINGS),
+    equipment: { barra_olimpica: true, mancuernas_ajustables: true, banco_dominadas: true },
+    exercises,
+  };
+}
+const row = { exId: ex('Remo con Barra').id, weight: 18 };
+const press = { exId: ex('Press Militar').id, weight: 18 };
+const curl = { exId: ex('Curl Martillo').id, weight: 12 };
+const one = { exId: ex('Curl de Muñeca con Mancuerna Unilateral').id, weight: 6 };
+const plank = { exId: ex('Plancha').id, weight: 0 };
+const push = { exId: ex('Flexiones Diamante').id, weight: 0 };
+const group = (a: MountItem, b: MountItem) => [
+  { ...a, superset: 'A', rest: 20 },
+  { ...b, superset: 'A', rest: 90 },
+];
+
+describe('barra automática', () => {
+  it('prioriza exteriores y minimiza interiores para press y remo', () => {
+    const bars = context().settings.bars;
+    expect(barType(bars)).toBe('auto');
+    expect(barMount('auto', 4, bars, 'Remo')).toEqual({ layout: 'kit', outer: 4 });
+    expect(barMount('auto', 5, bars, 'Remo')).toEqual({ layout: 'interior', outer: 4 });
+    expect(barMount('auto', 5, bars, 'Press Militar').outer).toBe(4);
+    expect(barMount('auto', 5, bars, 'Curl con barra').outer).toBe(3);
+    expect(barMount('interior', 4, bars, 'Remo').outer).toBe(2);
+    expect(barMount('auto', 3, { ...bars, capacity: 2 }, 'Remo').outer).toBe(2);
+  });
+  it('aísla el ajuste por ejercicio y conserva barras de gimnasio', () => {
+    const bars = {
+      ...DEFAULT_SETTINGS.bars,
+      olimpica: 20,
+      byExercise: { [row.exId]: { barType: 'kit' as const } },
+    };
+    expect(exerciseBars(bars, ex('Remo con Barra')).barType).toBe('kit');
+    expect(exerciseBars(bars, ex('Press Militar')).barType).toBe('olimpica');
+    expect(exerciseBars(bars, { id: 'ez', name: 'Curl', equip: 'barra_ez' }).barType).toBe('ez');
+  });
+});
+
+describe('superseries con todo preparado', () => {
+  it('permite peso corporal, series de distinta longitud e idéntico montaje reutilizable', () => {
+    const ctx = context();
+    expect(canPreassemble({ ...row, sets: 4 }, { ...plank, sets: 3 }, ctx)).toBe(true);
+    expect(canPreassemble(row, press, ctx)).toBe(true);
+    expect(canPreassemble(plank, push, ctx)).toBe(true);
+    expect(canPreassemble(curl, { ...one, weight: 12 }, ctx)).toBe(true);
+    expect(canPreassemble(curl, one, ctx)).toBe(false);
+    expect(canPreassemble(row, curl, ctx)).toBe(false);
+    expect(canPreassemble(row, one, ctx)).toBe(false);
+    expect(canPreassemble(row, { ...press, weight: 12 }, ctx)).toBe(false);
+  });
+  it('compara zonas de cada lado, incluso con la misma carga y mezcla de automático y manual', () => {
+    const ctx = context();
+    ctx.settings.bars.byExercise = { [press.exId]: { barType: 'interior' } };
+    expect(canPreassemble(row, press, ctx)).toBe(false);
+    expect(canPreassemble({ ...row, weight: 29 }, { ...press, weight: 29 }, ctx)).toBe(false);
+    expect(canPreassemble({ ...row, weight: 39 }, { ...press, weight: 39 }, ctx)).toBe(true);
+  });
+  it('reserva discos de la barra y del mango independiente sin duplicarlos', () => {
+    const ctx = context();
+    ctx.settings.bars.byExercise = { [one.exId]: { iron: true } };
+    expect(canPreassemble(row, one, ctx)).toBe(true);
+    expect(canPreassemble({ ...row, weight: 24 }, one, ctx)).toBe(false);
+    expect(canPreassemble({ ...row, weight: 24 }, { ...one, weight: 5 }, ctx)).toBe(true);
+    ctx.settings.units = 'lb';
+    expect(canPreassemble({ ...row, weight: 20 }, { ...one, weight: 10 }, ctx)).toBe(false);
+    expect(canPreassemble({ ...row, weight: 20 }, { ...one, weight: 5 }, ctx)).toBe(true);
+  });
+  it('separa cargas desconocidas o variables, tríos, grupos sueltos y pares desactivados', () => {
+    const ctx = context();
+    expect(canPreassemble({ ...row, weight: null }, plank, ctx)).toBe(false);
+    expect(
+      canPreassemble(
+        { ...row, recommendation: { sets: [{ weight: 18 }, { weight: 12 }] } },
+        plank,
+        ctx,
+      ),
+    ).toBe(false);
+    const list = group(row, plank);
+    expect(checkedPairs([...list, { ...push, superset: 'A' }], ctx).every((i) => !i.superset)).toBe(
+      true,
+    );
+    expect(checkedPairs([list[0]], ctx)[0].rest).toBe(180);
+    ctx.settings.supersets = false;
+    expect(checkedPairs(list, ctx)).toEqual([
+      { ...row, rest: 180 },
+      { ...plank, rest: 90 },
+    ]);
+    expect(list[0].rest).toBe(20);
+    expect(proposePair([row, plank], ctx)).toEqual([row, plank]);
+  });
+  it('aplica el control a chat y calendario tras validar cargas', () => {
+    const ctx = context();
+    const input = {
+      routine: { items: group(row, curl) },
+      days: [{ exercises: group(push, plank) }],
+    };
+    const result = validateCoachPayloadWeights(input, {
+      ...ctx,
+      settings: { ...ctx.settings, increment: 2.5 },
+      sessions: [],
+    });
+    expect(result.payload).toMatchObject({
+      routine: {
+        items: [
+          { exId: row.exId, rest: 180 },
+          { exId: curl.exId, rest: 90 },
+        ],
+      },
+      days: input.days,
+    });
+    expect(result.warnings.join(' ')).toContain('superserie');
+    expect(input.routine.items[0].superset).toBe('A');
+  });
+  it('el generador local propone pares compatibles y respeta el interruptor', () => {
+    const ctx = context();
+    expect(proposePair([row, curl, plank], ctx)).toEqual([
+      row,
+      { ...curl, superset: 'A', rest: 20 },
+      { ...plank, superset: 'A' },
+    ]);
+    const opts = {
+      todayIso: '2026-12-13',
+      settings: structuredClone(DEFAULT_SETTINGS),
+      exercises: exercises.map((e) => ({ ...e, bw: true, equip: '' })),
+      equipment: {},
+      sessions: [],
+    };
+    const weekly = localWeek(opts);
+    expect(weekly.days.some((day) => day.exercises.some((e) => e.superset))).toBe(true);
+    expect(localSuggest(opts).exercises.some((e) => e.superset)).toBe(true);
+    opts.settings.supersets = false;
+    expect(
+      localWeek(opts)
+        .days.flatMap((day) => day.exercises)
+        .some((e) => e.superset),
+    ).toBe(false);
+    expect(localSuggest(opts).exercises.some((e) => e.superset)).toBe(false);
+  });
+});

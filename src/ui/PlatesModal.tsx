@@ -31,6 +31,8 @@ export function PlatesModal({ entry, unit, onClose, onUse }: PlatesModalProps) {
         initialTarget={plateInitialWeight(entry) || ''}
         initialMode={mode}
         series={plateTarget(entry) + 1}
+        exerciseId={entry.exId}
+        exerciseEquip={ex?.equip}
         exerciseName={entry.name}
         onModeChange={(mode) => rememberPlateMode(entry.exId, mode)}
         onUse={onUse}

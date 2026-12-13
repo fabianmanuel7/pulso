@@ -929,15 +929,35 @@ describe('applySuggestionAsRoutine', () => {
       title: 'Par',
       source: 'ia',
       exercises: [
-        { name: NOMBRE, sets: 3, superset: 'A' },
-        { name: 'Remo con Barra', sets: 3, superset: 'A' },
+        { name: 'Plancha', sets: 3, weight: 0, superset: 'A' },
+        { name: 'Remo con Barra', sets: 3, weight: 18, superset: 'A' },
       ],
     });
     /* el par tiene que sobrevivir al guardado: era lo que se perdía */
     const ids = routine?.items.map((item) => item.superset) ?? [];
+    expect(ids[0]).toBeTruthy();
     expect(ids[0]).toBe(ids[1]);
     /* la letra del modelo NO puede ser el id: dos rutinas con «A» se fusionaban */
     expect(ids[0]).not.toBe('A');
+  });
+
+  it('vuelve a comprobar el material y el descanso al iniciar una rutina guardada de Coach', () => {
+    const { routine } = coach.applySuggestionAsRoutine({
+      title: 'Par guardado',
+      source: 'ia',
+      exercises: [
+        { name: 'Remo con Barra', weight: 18, superset: 'A', rest: 20 },
+        { name: 'Plancha', weight: 0, superset: 'A', rest: 90 },
+      ],
+    });
+    expect(routine?.items[0].superset).toBeTruthy();
+    store.setEquipment('barra_olimpica', false);
+    const live = sessionState.startFromRoutine(routine!.id)!;
+    expect(live.entries).toHaveLength(2);
+    expect(live.entries.every((e) => !e.superset)).toBe(true);
+    expect(live.entries[0].restSec).toBe(180);
+    expect(live.plan?.every((item) => !item.superset)).toBe(true);
+    expect(store.findRoutine(routine!.id)?.items[0].superset).toBeTruthy();
   });
 
   it('crea la rutina con source ia, reporta lo que no resuelve y persiste', () => {

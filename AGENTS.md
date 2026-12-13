@@ -195,7 +195,10 @@ series marcadas, se calcula el RPE medio y el día queda `done` en el calendario
   y deja las series sin marcar, RPE y nota personal vacíos. El snapshot del plan de sesión conserva
   estos datos aunque después cambie la rutina original.
 - Supersets: ejercicios consecutivos con el mismo `superset`. La insignia «SS A · 1/2» y el descanso corto del
-  primero marcan la transición.
+  primero marcan la transición. En propuestas del Coach, comprueba con `src/features/coach/mounts.ts`
+  que ambas cargas se puedan dejar montadas al mismo tiempo. La barra del kit ocupa los dos
+  mangos ajustables. El mango de hierro es independiente y comparte el inventario de discos.
+  Al separar un par, restaura el descanso normal. Respeta las rutinas manuales y la repetición exacta.
 - **Modo súper simple** (`settings.simpleWorkoutMode`, apagado de fábrica): Ajustes → Entrenamiento lo
   guarda por perfil. `App.tsx` aplica la vista focal cuando hay sesión activa en Hoy y `SessionCard.tsx`
   reutiliza la tabla, el progreso y las acciones de sesión. La cabecera **Pulso** abre Ajustes → Entrenamiento
@@ -247,6 +250,7 @@ con la pestaña en segundo plano o el móvil bloqueado. Se espeja en `pulso.rest
 - `db2` repite el reparto en cuatro extremos y registra el peso **por mano**. `db1` usa un solo
   mango, de plástico o de hierro. `bar` registra la suma de ambos lados y la barra vacía. En la
   barra conectada, refleja la distribución interior y exterior sin contar los discos dos veces.
+  Resuelve los ajustes por ejercicio con `exerciseBars` y el reparto automático con `barMount`.
   `none` deja intacta la carga manual. Respeta el modo recordado por ejercicio.
 - Calculadora, sugerencias del Coach y progresión deben usar los mismos límites y unidades.
   Ajustar una propuesta nunca debe reescribir el historial, una serie marcada o una repetición exacta.

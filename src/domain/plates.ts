@@ -23,7 +23,7 @@
 import { UNILATERAL_RX } from './match';
 import { int, num, round, sum } from './num';
 import { toKg } from './units';
-import type { BarType, BarWeights, PlateModeKey, PlateStock, Unit } from './types';
+import type { Exercise, BarType, BarWeights, PlateModeKey, PlateStock, Unit } from './types';
 
 /* ---------- normalización del formato (entrada única) ---------- */
 
@@ -238,7 +238,37 @@ export interface SolveOpts {
 }
 
 export function barType(bars?: BarWeights | null, ez = false): BarType {
-  return bars?.barType ?? (ez ? 'ez' : bars?.olimpica ? 'olimpica' : 'interior');
+  return ez ? 'ez' : (bars?.barType ?? (bars?.olimpica ? 'olimpica' : 'auto'));
+}
+
+/** Las preferencias de una entrada no cambian el resto de ejercicios. */
+export function exerciseBars(
+  bars: BarWeights,
+  exercise?: Pick<Exercise, 'id' | 'name' | 'equip'>,
+): BarWeights {
+  if (!exercise) return bars;
+  const override = bars.byExercise?.[exercise.id];
+  const ez = /barra_ez|\bez\b/i.test(exercise.equip + ' ' + exercise.name);
+  return {
+    ...bars,
+    barType: override?.barType ?? barType(bars, ez),
+    iron: override?.iron ?? bars.iron,
+  };
+}
+
+/** No depende del último montaje: dos ejercicios de una superserie deben dar
+ * la misma distribución al abrirlos en cualquier orden. */
+export function barMount(key: BarType, discs: number, bars: BarWeights, name = '') {
+  const limit = endCapacity(bars);
+  const layout = key === 'auto' ? (discs > limit ? 'interior' : 'kit') : key;
+  // En press, remo y agarres mantenemos libre todo el interior posible.
+  const outer =
+    layout !== 'interior'
+      ? discs
+      : key === 'auto' && /press|remo|agarre/i.test(name)
+        ? limit
+        : Math.ceil(discs / 2);
+  return { layout, outer };
 }
 
 export function endCapacity(bars?: BarWeights | null): number {
@@ -249,7 +279,9 @@ function discLimit(spec: PlateModeSpec, opts: SolveOpts): number {
   if (!opts.bars && !opts.barKey) return Infinity;
   const key = opts.barKey ?? barType(opts.bars);
   if (spec.key === 'bar' && (key === 'olimpica' || key === 'ez')) return Infinity;
-  return endCapacity(opts.bars) * (spec.key === 'bar' && key === 'interior' ? 2 : 1);
+  return (
+    endCapacity(opts.bars) * (spec.key === 'bar' && (key === 'interior' || key === 'auto') ? 2 : 1)
+  );
 }
 
 export function handleKgFor(spec: PlateModeSpec, opts: SolveOpts = {}): number {
@@ -258,7 +290,8 @@ export function handleKgFor(spec: PlateModeSpec, opts: SolveOpts = {}): number {
   const bars = opts.bars ?? undefined;
   if (spec.key === 'bar') {
     const key = opts.barKey ?? barType(bars);
-    if (key === 'kit' || key === 'interior') return 2 * num(bars?.mancuerna) + num(bars?.conector);
+    if (key === 'kit' || key === 'interior' || key === 'auto')
+      return 2 * num(bars?.mancuerna) + num(bars?.conector);
     return num(bars?.[key]);
   }
   if (spec.key === 'db1' && bars?.iron) return num(bars.hierro);

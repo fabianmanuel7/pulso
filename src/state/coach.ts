@@ -52,6 +52,7 @@ import { MATCH_THRESHOLD } from '@/domain/match';
 import type { UnresolvedName } from '@/domain/match';
 import { clamp, int, num, uid } from '@/domain/num';
 import { WEIGHT_MAX } from '@/domain/prescription';
+import { checkedPairs, COACH_PAIR_PREFIX } from '@/features/coach/mounts';
 import { freshSupersetIds } from '@/domain/supersets';
 import { norm, trunc } from '@/domain/text';
 import type { Exercise, RoutineItem, Session, SessionEntry, SetLog, Settings } from '@/domain/types';
@@ -450,7 +451,12 @@ export function resolveCoachItems(
     }
     items.push(item);
   }
-  return { items: uniqueSupersetIds(items), unresolved };
+  const safe = checkedPairs(items, {
+    settings: settings.value,
+    exercises: exercises.value,
+    equipment: equipment.value,
+  });
+  return { items: uniqueSupersetIds(safe), unresolved };
 }
 
 /**
@@ -462,7 +468,9 @@ export function resolveCoachItems(
  */
 function uniqueSupersetIds<T extends RoutineItem>(items: T[]): T[] {
   const used = items.map((item) => item.superset ?? '').filter(Boolean);
-  return freshSupersetIds(items, used);
+  return freshSupersetIds(items, used).map((item) =>
+    item.superset ? { ...item, superset: COACH_PAIR_PREFIX + item.superset } : item,
+  );
 }
 
 /**
@@ -1185,7 +1193,8 @@ export function applyWeek(
       restorePlan: undefined,
     };
     /* Un routineId nunca salta la comprobación actual de vetos/material. */
-    if (linkedRoutine && linkedSafe && type !== 'descanso') {
+    // Si la rutina contiene pares, conserva la copia validada sin tocar la rutina manual.
+    if (linkedRoutine && linkedSafe && !linkedRoutine.items.some((item) => item.superset) && type !== 'descanso') {
       patch.routineId = linkedRoutine.id;
       out.routines++;
     } else if (items.length) {

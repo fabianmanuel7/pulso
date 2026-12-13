@@ -6,7 +6,7 @@
 import { sessionDate, suggestWeight } from './analytics';
 import { fmtN } from './format';
 import { int, num, round } from './num';
-import { barType, handleKgFor, modeSpec, inventory, solvePlates, suggestPlateMode } from './plates';
+import { exerciseBars, barType, handleKgFor, modeSpec, inventory, solvePlates, suggestPlateMode } from './plates';
 import type { EquipmentMap } from './data';
 import type { Suggestion } from './analytics';
 import type { BarWeights, Exercise, PlateModeKey, PlateStock, RoutineItem, Session, Settings, Unit } from './types';
@@ -58,10 +58,14 @@ export function adaptiveLoadOptions(
   });
   if (mode === 'none') return { mode };
   if (!inventory(settings.plates).length) return {};
-  const equip = `${exercise?.equip ?? ''} ${exercise?.name ?? ''}`.toLowerCase();
-  const barKey = barType(settings.bars, /barra_ez|\bez\b/.test(equip));
-  const handleKg = handleKgFor(modeSpec(mode), { bars: settings.bars, barKey });
-  return { mode, handleKg, ...(mode === 'bar' && barKey !== barType(settings.bars) ? { barKey } : {}) };
+  const bars = exerciseBars(settings.bars, exercise ?? undefined);
+  const barKey = barType(bars);
+  const handleKg = handleKgFor(modeSpec(mode), { bars, barKey });
+  return {
+    mode,
+    handleKg,
+    ...(mode === 'bar' && barKey !== barType(settings.bars) ? { barKey } : {}),
+  };
 }
 
 export interface AdaptiveDecision extends Suggestion {

@@ -72,9 +72,10 @@ import {
   startSession,
   toggleSet,
 } from '@/domain/session';
+import { checkedPairs, COACH_PAIR_PREFIX } from '@/features/coach/mounts';
 import { freshSupersetIds, groupOf } from '@/domain/supersets';
 import { fromKg, toKg } from '@/domain/units';
-import type { ActiveEntry, ActiveSession, PlanItem, RestState, Session, Unit } from '@/domain/types';
+import type { ActiveEntry, ActiveSession, PlanItem, RoutineItem, RestState, Session, Unit } from '@/domain/types';
 import { parseLiveAdvice, type LiveAdvice, type LiveOpportunity } from '@/features/coach/live';
 import { activeProfileId } from '@/state/profiles';
 import { beep, ensureAudio, vibrate } from '@/platform/audio';
@@ -230,6 +231,36 @@ export function startFreeSession(opts: { exIds?: string[]; name?: string } = {})
   return created;
 }
 
+/** Se validan las cargas finales tras adaptar series, convertir unidades o cambiar el equipo.
+ * Los pares del editor manual y las repeticiones exactas quedan fuera. */
+function recheckCoachPairs(entries: ActiveEntry[], unit: Unit, plan?: RoutineItem[]) {
+  if (!entries.some((entry) => entry.superset?.startsWith(COACH_PAIR_PREFIX))) return;
+  const mounts = entries.map((entry) => ({
+    exId: entry.exId,
+    superset: entry.superset?.startsWith(COACH_PAIR_PREFIX) ? entry.superset : undefined,
+    rest: entry.restSec ?? undefined,
+    recommendation: {
+      sets: entry.sets.map((set) => ({ weight: set.weight === '' ? null : set.weight })),
+    },
+  }));
+  const checked = checkedPairs(mounts, {
+    settings: { ...settings.value, units: unit },
+    equipment: equipment.value,
+    exercises: exercises.value,
+  });
+  checked.forEach((item, i) => {
+    if (!mounts[i].superset || item.superset) return;
+    const current = entries[i];
+    delete current.superset;
+    current.restSec = item.rest;
+    const snapshot = plan?.[i];
+    if (snapshot?.exId === current.exId) {
+      delete snapshot.superset;
+      snapshot.rest = item.rest;
+    }
+  });
+}
+
 /**
  * Arranca una sesión desde una rutina guardada. Devuelve `null` si la rutina no
  * existe (quien llama avisa); si ya hay una sesión en curso devuelve ESA, igual que
@@ -254,6 +285,7 @@ export function startFromRoutine(routineId: string): ActiveSession | null {
     unit: settings.value.units,
     dayIso: today(),
   });
+  recheckCoachPairs(created.entries, created.unit, created.plan);
   setActive(created);
   startSessionEffects();
   return created;
@@ -298,6 +330,9 @@ export function startFromPlan(
     unit: settings.value.units,
     ...(opts.onUnresolved ? { onUnresolved: opts.onUnresolved } : {}),
   });
+  if (!items.some((item) => item.repeatSets)) {
+    recheckCoachPairs(created.entries, created.unit, created.plan);
+  }
   setActive(created);
   startSessionEffects();
   return created;
@@ -451,7 +486,9 @@ export function addRoutineToSession(routineId: string): number | null {
   const items = sourceUnit === current.unit ? routine.items : routine.items.map((item) =>
     item.weight == null ? item : { ...item, weight: round(fromKg(toKg(item.weight, sourceUnit), current.unit), 2) },
   );
-  return addEntries(entriesFromRoutine({ items }, suggestForSession(current.unit), exercises.value));
+  const entries = entriesFromRoutine({ items }, suggestForSession(current.unit), exercises.value);
+  recheckCoachPairs(entries, current.unit);
+  return addEntries(entries);
 }
 
 /** Aplica únicamente a la primera pendiente, sin arrastre. */
