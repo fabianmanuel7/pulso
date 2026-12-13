@@ -8,13 +8,12 @@ import { fmtN, fmtVol } from '@/domain/format';
 import { norm } from '@/domain/text';
 import type { ActiveSession, Session, Unit } from '@/domain/types';
 import { fromKg, toKg, unitLabel } from '@/domain/units';
-import { active, demoMode, demoSessions, exercises, sessions, settings } from '@/state/store';
+import { active, exercises, sessions, settings } from '@/state/store';
 import { pickExercise, pickedExercise } from '@/state/progress';
 
 import { LineChart, ProgressCharts } from './charts';
 import { Icon } from './Icon';
 import { LastStimulus } from './LastStimulus';
-import { DemoDataPanel } from './DemoDataPanel';
 import { PrTableButton } from './PrTableModal';
 import { SessionHistory } from './SessionHistory';
 import { RecoveryMap } from './RecoveryMap';
@@ -70,10 +69,9 @@ function EmptyAction({ workoutActive = false }: { workoutActive?: boolean }) {
   );
 }
 
-function WeekMuscleMap({ sourceSessions = sessions.value, currentWorkout = active.value }: {
-  sourceSessions?: readonly Session[];
-  currentWorkout?: ActiveSession | null;
-} = {}) {
+function WeekMuscleMap() {
+  const sourceSessions = sessions.value;
+  const currentWorkout = active.value;
   const weekStart = startOfWeek(today());
   const [mode, setMode] = useState('series');
   const recovery = mode === 'recovery';
@@ -440,7 +438,6 @@ export function ProgressView() {
   const root = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const title = <h1 class="h1">Progreso</h1>;
-  if (demoMode.value) return <div class="pg2-view">{title}<DemoDataPanel /><WeekMuscleMap sourceSessions={demoSessions.value} currentWorkout={null} /></div>;
 
   const selectRecord = (id: string): void => {
     pickExercise(id);
@@ -450,9 +447,7 @@ export function ProgressView() {
 
   if (!sessions.value.length) return <div class="pg2-view">
     {title}
-    <DemoDataPanel />
-    {active.value ? <ActiveWorkoutStatus workout={active.value} /> : null}
-    <WeekMuscleMap />
+    {active.value ? <><ActiveWorkoutStatus workout={active.value} /><WeekMuscleMap /></> : null}
     <EmptyAction workoutActive={!!active.value} />
   </div>;
 
@@ -511,7 +506,6 @@ export function ProgressView() {
                     <ProgressCharts groupExtra={<LastStimulus />} prExtra={<PrTableButton onPick={selectRecord} />} />
                   </div>
                 </details>
-                <DemoDataPanel />
               </>}
         </div>
       ))}

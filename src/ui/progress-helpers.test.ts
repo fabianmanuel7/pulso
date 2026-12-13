@@ -124,16 +124,14 @@ describe('sessionSummary', () => {
       sets: 1,
       minutes: 45,
       groups: ['Pecho'],
-      demo: false,
       partial: false,
     });
   });
 
-  it('convierte a kg el volumen de una sesión en lb y marca el badge demo', () => {
-    const s = sesion('2026-09-20', [entrada('press', [serie(100, 5)])], { unit: 'lb', demo: true });
+  it('convierte a kg el volumen de una sesión en lb', () => {
+    const s = sesion('2026-09-20', [entrada('press', [serie(100, 5)])], { unit: 'lb' });
     const out = sessionSummary(s, BIBLIO);
     expect(out.volume).toBeCloseTo(100 * 5 * 0.45359237, 6);
-    expect(out.demo).toBe(true);
   });
 
   it('sin biblioteca usa el grupo de respaldo de la entrada y no repite etiquetas', () => {
@@ -500,13 +498,11 @@ describe('muscleWeekMap', () => {
     ]);
   });
 
-  it('incluye sesiones demo cuando se pasan al mapa y excluye semanas ajenas', () => {
+  it('excluye las demos antiguas y las semanas ajenas', () => {
     const library = [ejercicio('press', 'pecho')];
     const demo = sesion('2026-09-22', [entrada('press', [serie(20, 8)])], { demo: true });
     const other = sesion('2026-09-14', [entrada('press', [serie(20, 8)])]);
-    expect(muscleWeekMap([demo, other], library, '2026-09-21', '2026-09-27')).toMatchObject([
-      { key: 'pecho', sets: 1, reps: 8 },
-    ]);
+    expect(muscleWeekMap([demo, other], library, '2026-09-21', '2026-09-27')).toEqual([]);
     expect(muscleWeekMap([], library, '2026-09-21', '2026-09-27')).toEqual([]);
   });
 

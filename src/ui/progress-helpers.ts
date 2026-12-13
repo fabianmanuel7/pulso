@@ -50,7 +50,6 @@ export interface SessionSummary {
   minutes: number;
   /** etiquetas de grupo, sin repetir y en el orden de la sesión */
   groups: string[];
-  demo: boolean;
   /** hora local de fin (`HH:MM`), vacía si la sesión no la trae */
   time: string;
   /** se guardó un ejercicio suelto, no la rutina entera */
@@ -79,7 +78,6 @@ export function sessionSummary(session: Session, exercises: readonly Exercise[])
     sets: setsOf(session),
     minutes: Math.round(durationOf(session) / 60_000),
     groups,
-    demo: session.demo === true,
     time: fmtTime(session.endedAt),
     partial: session.partial === true,
   };
@@ -397,6 +395,7 @@ export function muscleWeekMap(
     }
   };
   for (const session of sessions) {
+    if (session.demo || session.source === 'demo') continue;
     const date = sessionDate(session);
     if (date >= from && date <= to) addEntries(session.entries);
   }

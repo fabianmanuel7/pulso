@@ -798,7 +798,7 @@ export function stripForSync(state: AppState): AppState {
     } as AppState['settings'],
   };
   copy.sessions = (Array.isArray(copy.sessions) ? copy.sessions : []).filter(
-    (session): session is Session => isObj(session) && session.demo !== true,
+    (session): session is Session => isObj(session) && session.demo !== true && session.source !== 'demo',
   );
   delete copy.demoSessions;
   delete copy.chat;

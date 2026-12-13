@@ -25,7 +25,6 @@ import {
   LEVELS,
   THEMES,
   THINKING_LEVELS,
-  equipCats,
   equipPreset,
   equipPresetList,
   goalLabel,
@@ -38,7 +37,7 @@ import { draftFrom, toExercise } from '@/domain/exercise-draft';
 import type { ExerciseDraft } from '@/domain/exercise-draft';
 import { fmtN, inputNum } from '@/domain/format';
 import { maxLoadable, endCapacity } from '@/domain/plates';
-import type { EquipmentItem, Exercise, ModelOption, PlateStock, Theme, Unit } from '@/domain/types';
+import type { Exercise, ModelOption, PlateStock, Theme, Unit } from '@/domain/types';
 import { fromKg } from '@/domain/units';
 import { go } from '@/app/router';
 import { testConnection } from '@/features/coach/client';
@@ -55,13 +54,9 @@ import {
   applyEquipment,
   bulkSetAllowed,
   bulkSetExerciseFlag,
-  clearDemo,
   changeProfile,
   createAndSwitchProfile,
   deleteProfile,
-  demoData,
-  demoMode,
-  demoSessions,
   equipment,
   exercises,
   exportAllProfiles,
@@ -77,11 +72,11 @@ import {
   resetAll,
   saveExercise,
   sessions,
+  setEquipment,
   setSettingsPath,
   settings,
   storageAvailable,
   storageBytes,
-  togglePlate,
   updatePlate,
 } from '@/state/store';
 import { MAX_PROFILES, activeProfile, activeProfileId, profileInitial, profiles } from '@/state/profiles';
@@ -96,7 +91,6 @@ import {
   Kpi,
   ListButton,
   NumRow,
-  SectionHead,
   SegToggle,
   SelectRow,
   SwitchRow,
@@ -105,11 +99,12 @@ import {
 import { backupPreviewText, individualBackupPreview, profilesBackupPreview } from './backup-preview';
 import { toast } from '@/ui/toast';
 
+import { materialGroups, plateDraft } from './material-helpers';
 import '@/styles/settings.css';
 
 const categories = [
   { key: 'entreno', label: 'Entrenamiento', hint: 'Meta semanal, nivel y descansos', icon: 'dumbbell', view: SecEntreno },
-  { key: 'equipo', label: 'Material y equipamiento', hint: 'Pesas, discos y máquinas', icon: 'plate', view: SecEquipo },
+  { key: 'equipo', label: 'Material y equipamiento', hint: 'Discos, equipo y ejercicios', icon: 'plate', view: SecEquipo },
   { key: 'coach', label: 'Coach e inteligencia artificial', hint: 'Gemini, memoria y permisos', icon: 'sparkles', view: SecCoach },
   { key: 'apariencia', label: 'Apariencia y notificaciones', hint: 'Tema, sonidos y avisos', icon: 'moon', view: SecApariencia },
   { key: 'datos', label: 'Datos y sincronización', hint: 'Dispositivos, copias y exportación', icon: 'database', view: SecDatos },
@@ -482,6 +477,7 @@ function SecApariencia() {
             }
           }}
         />
+        <LockedPhoneTest />
         <SwitchRow
           label="Mantener la sesión despierta"
           hint="Pantalla encendida durante el entreno"
@@ -556,55 +552,48 @@ function SecEntreno() {
         Cada ejercicio trae un descanso sugerido; puedes ajustarlo a mano en la sesión, en el editor
         de rutinas o en tus ejercicios.
       </InfoCard>
-      <details class="card mt settings-advanced">
-        <summary>Avanzado</summary>
-        <p class="sub">Diagnóstico de las notificaciones de descanso con el móvil bloqueado.</p>
-        <LockedPhoneTest />
-      </details>
     </>
   );
 }
 
 function LockedPhoneTest() {
   return (
-    <div class="card flush mt">
-      <ListButton
-        icon="timer"
-        title="Probar aviso con el móvil bloqueado"
-        sub={`Programa un aviso de prueba en ${TEST_NOTICE_SEC} segundos para comprobar que te llega`}
-        onClick={() => {
-          const result = testRestNotice(TEST_NOTICE_SEC);
-          if (result === 'rest-running') {
-            toast('Hay un descanso en curso: primero termínalo o sáltalo', {
-              kind: 'warn',
-              ms: 5000,
-            });
-            return;
-          }
-          if (result === 'notify-off') {
-            toast('Activa «Notificaciones del sistema» para probar el aviso', {
-              kind: 'warn',
-              ms: 5000,
-            });
-            return;
-          }
-          if (result === 'no-sw') {
-            toast(
-              'El aviso con el móvil bloqueado necesita la app instalada (o servida en producción)',
-              {
-                kind: 'warn',
-                ms: 6000,
-              },
-            );
-            return;
-          }
-          toast(`Bloquea el móvil: el aviso llega en ${TEST_NOTICE_SEC} s`, {
-            kind: 'ok',
-            ms: 4000,
+    <ListButton
+      icon="timer"
+      title="Probar aviso con el móvil bloqueado"
+      sub={`Programa un aviso de prueba en ${TEST_NOTICE_SEC} segundos para comprobar que te llega`}
+      onClick={() => {
+        const result = testRestNotice(TEST_NOTICE_SEC);
+        if (result === 'rest-running') {
+          toast('Hay un descanso en curso: primero termínalo o sáltalo', {
+            kind: 'warn',
+            ms: 5000,
           });
-        }}
-      />
-    </div>
+          return;
+        }
+        if (result === 'notify-off') {
+          toast('Activa «Notificaciones del sistema» para probar el aviso', {
+            kind: 'warn',
+            ms: 5000,
+          });
+          return;
+        }
+        if (result === 'no-sw') {
+          toast(
+            'El aviso con el móvil bloqueado necesita la app instalada (o servida en producción)',
+            {
+              kind: 'warn',
+              ms: 6000,
+            },
+          );
+          return;
+        }
+        toast(`Bloquea el móvil: el aviso llega en ${TEST_NOTICE_SEC} s`, {
+          kind: 'ok',
+          ms: 4000,
+        });
+      }}
+    />
   );
 }
 
@@ -612,187 +601,335 @@ function LockedPhoneTest() {
 
 function SecEquipo() {
   const eq = equipment.value;
-  const active = Object.keys(eq).filter((k) => eq[k]).length;
+  const [query, setQuery] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const active = EQUIPMENT.filter((item) => eq[item.key]);
+  const groups = materialGroups(query, eq);
+  const searching = !!query.trim();
   return (
-    <>
-      <SettingsLinks items={material} />
-      <div class="card tight">
-        <div class="between mb-s">
-          <div class="h3 help-h3">
-            Tu material ({active}/{Object.keys(eq).length})
+    <div class="mat-view">
+      <div class="mat-summary">
+        <section class="card">
+          <div class="mat-head">
+            <h3>
+              Tu material <span>{active.length}</span>
+            </h3>
             <HelpBtn id="opt.material" title="Tu material" />
           </div>
-          <span class="tiny muted">filtra qué ejercicios se pueden sugerir</span>
-        </div>
-        <div class="hr-scroll">
-          {equipPresetList().map((preset) => (
-            <button
-              key={preset.key}
-              type="button"
-              class="chip"
-              title={preset.fullLabel}
-              onClick={() => applyEquipment(equipPreset(preset.key))}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+          <div class="mat-tags">
+            {(expanded ? active : active.slice(0, 6)).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                aria-label={'Desactivar ' + item.label}
+                onClick={() => setEquipment(item.key, false)}
+              >
+                {item.label.split(' / ')[0]}
+                <Icon name="x" />
+              </button>
+            ))}
+            {active.length > 6 && (
+              <button
+                type="button"
+                class="mat-more"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? 'Ver menos' : `Ver ${active.length - 6} más`}
+              </button>
+            )}
+            {!active.length && <span class="sub">Solo peso corporal</span>}
+          </div>
+          <details class="mat-presets">
+            <summary>
+              Conjuntos rápidos <Icon name="chev-d" />
+            </summary>
+            <p class="sub">Elige uno para sustituir tu selección actual.</p>
+            <div class="mat-presets-list">
+              {equipPresetList().map((preset) => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  title={preset.fullLabel}
+                  onClick={() => applyEquipment(equipPreset(preset.key))}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </details>
+        </section>
+        <SettingsLinks items={material} />
       </div>
-      <div class="col" style="gap:14px">
-        {equipCats().map((cat) => {
-          const items = EQUIPMENT_BY_CAT(cat);
-          return (
-            <section key={cat}>
-              <SectionHead
-                title={cat}
-                right={`${items.filter((i) => eq[i.key]).length}/${items.length}`}
-              />
-              <div class="row wrap" style="gap:7px">
-                {items.map((item) => (
+      <div class="mat-catalog">
+        <label class="mat-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="Buscar material"
+            placeholder="Buscar material"
+            value={query}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+          />
+        </label>
+        <div class="card mat-categories">
+          {groups.length ? (
+            groups.map(({ cat, matches, active: count, count: total }) => (
+              <details key={cat + String(searching)} open={searching}>
+                <summary>
+                  <b>{cat}</b>
+                  <span class={count ? 'accent' : 'muted'}>
+                    {count} de {total}
+                  </span>
+                  <Icon name="chev-d" />
+                </summary>
+                {matches.map((item) => (
                   <button
-                    key={item.key}
                     type="button"
-                    title={item.hint}
-                    class={`toggle-pill ${eq[item.key] ? 'on' : 'off'}`}
-                    aria-pressed={eq[item.key] === true}
-                    onClick={() => applyEquipment({ ...eq, [item.key]: !eq[item.key] })}
+                    key={item.key}
+                    aria-label={item.label}
+                    class="mat-item"
+                    aria-pressed={!!eq[item.key]}
+                    onClick={() => setEquipment(item.key, !eq[item.key])}
                   >
-                    <Icon name={eq[item.key] ? 'check' : 'plus'} />
-                    {item.label}
+                    <span>
+                      {item.label}
+                      {item.hint && <small>{item.hint}</small>}
+                    </span>
+                    <Icon name={eq[item.key] ? 'check-circle' : 'plus'} />
                   </button>
                 ))}
-              </div>
-            </section>
-          );
-        })}
+              </details>
+            ))
+          ) : (
+            <div class="empty" role="status">
+              No hay coincidencias. Prueba con otro nombre.
+            </div>
+          )}
+        </div>
+        <p class="sub">El Coach y las plantillas usan el material que tienes activo.</p>
       </div>
-      <InfoCard ghost>
-        Los ejercicios que necesiten material desactivado se excluyen de las sugerencias, las
-        plantillas y los planes del coach. Marca <b>Discos / inventario de peso</b> si cargas peso
-        con barras o mancuernas cargables.
-      </InfoCard>
-    </>
+    </div>
   );
 }
 
 /* ---------- discos ---------- */
 
-function PlateRow({ plate, index }: { plate: PlateStock; index: number }) {
-  const kg = plate.unit === 'lb' ? plate.w * 0.45359237 : plate.w;
-  const discs = plate.discs || 0;
-  /* el reparto es simétrico: con un número impar sobra un disco por hueco */
-  const perSide = Math.floor(discs / 2);
+function PlateEditor({
+  plate,
+  index,
+  onClose,
+}: {
+  plate?: PlateStock;
+  index: number;
+  onClose: () => void;
+}) {
+  const [weight, setWeight] = useState(inputNum(plate?.w));
+  const [quantity, setQuantity] = useState(inputNum(plate?.discs ?? 2));
+  const [unit, setUnit] = useState<Unit>(plate?.unit ?? 'kg');
+  const [on, setOn] = useState(plate?.on !== false);
+  const [deleting, setDeleting] = useState(false);
+  const draft = plateDraft(weight, quantity, unit, on);
+  const save = () => {
+    if (!draft) return;
+    if (plate) updatePlate(index, draft);
+    else addPlate(draft);
+    onClose();
+  };
+  if (deleting && plate)
+    return (
+      <Modal
+        title="¿Quitar esta medida?"
+        onClose={onClose}
+        foot={
+          <>
+            <button type="button" class="btn ghost" onClick={() => setDeleting(false)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              class="btn danger"
+              onClick={() => {
+                removePlate(index);
+                onClose();
+              }}
+            >
+              Quitar
+            </button>
+          </>
+        }
+      >
+        Se quitarán del inventario los discos de {fmtN(plate.w, 3)} {plate.unit} de esta fila. El
+        historial se conserva.
+      </Modal>
+    );
   return (
-    <div class="list-item">
-      <input
-        class="input num"
-        style="width:76px"
-        type="number"
-        step={0.25}
-        min={0}
-        value={String(plate.w)}
-        aria-label="medida del disco"
-        onChange={(e) => updatePlate(index, { w: Number(e.currentTarget.value) })}
-      />
-      <SegToggle
-        small
-        label="unidad del disco"
-        value={plate.unit}
-        options={[
-          { value: 'kg', label: 'kg' },
-          { value: 'lb', label: 'lb' },
-        ]}
-        onChange={(unit) => updatePlate(index, { unit: unit as Unit })}
-      />
-      <span class="tiny muted">x</span>
-      <input
-        class="input num"
-        style="width:60px"
-        type="number"
-        step={1}
-        min={0}
-        value={String(plate.discs)}
-        aria-label="discos disponibles"
-        onChange={(e) => updatePlate(index, { discs: Number(e.currentTarget.value) })}
-      />
-      <span class="tiny muted grow num">
-        = {fmtN(kg, 2)} kg{plate.unit === 'lb' ? ` · ${fmtN(plate.w)} lb` : ''} · {discs}{' '}
-        {discs === 1 ? 'disco' : 'discos'} · {fmtN(kg * perSide, 2)} kg por lado
-        {discs % 2 ? ' · sobra 1 disco' : ''}
-      </span>
-      <button
-        type="button"
-        class={`toggle-pill ${plate.on !== false ? 'on' : 'off'}`}
-        aria-pressed={plate.on !== false}
-        aria-label={plate.on !== false ? 'Desactivar este disco' : 'Activar este disco'}
-        onClick={() => togglePlate(index)}
-      >
-        <Icon name={plate.on !== false ? 'check' : 'x'} />
+    <Modal
+      title={plate ? 'Editar medida' : 'Añadir medida'}
+      onClose={onClose}
+      foot={
+        <>
+          <button type="button" class="btn ghost" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" class="btn primary" disabled={!draft} onClick={save}>
+            {plate ? 'Guardar' : 'Añadir'}
+          </button>
+        </>
+      }
+    >
+      <div class="stock-editor">
+        <label>
+          Peso por disco
+          <input
+            class="input"
+            type="number"
+            inputmode="decimal"
+            step="any"
+            min="0"
+            value={weight}
+            onInput={(e) => setWeight(e.currentTarget.value)}
+          />
+        </label>
+        <SegToggle
+          label="Unidad del disco"
+          value={unit}
+          options={[
+            { value: 'kg', label: 'kg' },
+            { value: 'lb', label: 'lb' },
+          ]}
+          onChange={(v) => setUnit(v as Unit)}
+        />
+        <label>
+          Cantidad de discos
+          <input
+            class="input"
+            type="number"
+            inputmode="numeric"
+            step={1}
+            min={0}
+            value={quantity}
+            onInput={(e) => setQuantity(e.currentTarget.value)}
+          />
+        </label>
+        {!draft && (
+          <p class="sub">Introduce un peso positivo y una cantidad entera de cero o más.</p>
+        )}
+        <SwitchRow
+          label="Disponible para montar"
+          hint="Incluye esta medida en la calculadora y el Coach"
+          value={on}
+          onChange={setOn}
+        />
+        {plate && (
+          <button type="button" class="btn quiet danger" onClick={() => setDeleting(true)}>
+            <Icon name="trash" />
+            Quitar medida
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function PlateRow({ plate, index, edit }: { plate: PlateStock; index: number; edit: () => void }) {
+  const label = fmtN(plate.w, 3) + ' ' + plate.unit;
+  return (
+    <div class="stock-row">
+      <button type="button" class="stock-edit" aria-label={'Editar ' + label} onClick={edit}>
+        <span class="stock-disc">
+          <Icon name="plate" />
+        </span>
+        <span>
+          {label}
+          {!plate.on && <small>Desactivado</small>}
+        </span>
+        <Icon name="chev-r" />
       </button>
-      <button
-        type="button"
-        class="icon-btn"
-        aria-label="Eliminar este disco"
-        onClick={() => removePlate(index)}
-      >
-        <Icon name="x" />
-      </button>
+      <div class="stock-count">
+        <button
+          type="button"
+          aria-label={'Restar un disco de ' + label}
+          disabled={!plate.discs}
+          onClick={() => updatePlate(index, { discs: plate.discs - 1 })}
+        >
+          −
+        </button>
+        <output aria-label={'Cantidad de ' + label}>{plate.discs}</output>
+        <button
+          type="button"
+          aria-label={'Sumar un disco de ' + label}
+          onClick={() => updatePlate(index, { discs: plate.discs + 1 })}
+        >
+          +
+        </button>
+      </div>
     </div>
   );
 }
 
 function SecDiscos() {
   const st = settings.value;
+  const [editing, setEditing] = useState<number | null>(null);
   const plates = st.plates ?? [];
   const bars = st.bars;
-  /* El peso de cada barra solo tiene sentido si ese material está activo: una
-     barra EZ desmarcada en Equipo no debe seguir pidiendo su peso aquí. */
   const eq = equipment.value;
-  const bar = maxLoadable({ plates, bars, mode: 'bar' });
-  const dbs = maxLoadable({ plates, bars, mode: 'db2' });
-  const barHint = (kg: number) =>
-    `Peso sin discos · 0 kg si es de plástico · ${fmtN(fromKg(kg, 'lb'), 1)} lb`;
+  const total = plates.reduce((n, p) => n + (p.on ? p.discs : 0), 0);
+  const capacity = (mode: 'db2' | 'bar') =>
+    fmtN(fromKg(maxLoadable({ plates, bars, mode }).totalKg, st.units), 2);
   return (
-    <>
-      <div class="grid c2">
-        <Kpi
-          label="Máximo en barra"
-          help="opt.plates"
-          value={fmtN(bar.totalKg, 1)}
-          unit="kg"
-          delta={`= ${fmtN(fromKg(bar.totalKg, st.units), 1)} ${st.units} · ${fmtN(bar.sideKg, 1)} kg por lado`}
-        />
-        <Kpi
-          label="Máximo por mancuerna"
-          value={fmtN(dbs.totalKg, 1)}
-          unit="kg"
-          delta="cargando 2 mancuernas a la vez"
-        />
-      </div>
-      <InfoCard>
-        Cuenta los discos individuales de cada medida. Las dos mancuernas se montan iguales, con el
-        mismo reparto en los cuatro extremos.
-      </InfoCard>
-      <div class="card flush mt">
-        <div class="list">
-          {plates.length ? (
-            plates.map((p, i) => <PlateRow key={`plate-${i}`} plate={p} index={i} />)
-          ) : (
-            <div class="empty">Sin discos configurados</div>
-          )}
+    <div class="stock-view">
+      <div class="card stock-limits">
+        <div>
+          <small>Máximo por mano</small>
+          <strong>
+            {capacity('db2')} <span>{st.units}</span>
+          </strong>
+        </div>
+        <div>
+          <small>Máximo en barra</small>
+          <strong>
+            {capacity('bar')} <span>{st.units}</span>
+          </strong>
         </div>
       </div>
-      <button type="button" class="btn block mt-s" onClick={() => addPlate()}>
-        <Icon name="plus" />
-        Añadir medida de disco
-      </button>
+      <section class="card stock-list">
+        <div class="mat-head">
+          <h3>
+            Inventario{' '}
+            <span>
+              {total} {total === 1 ? 'disco' : 'discos'}
+            </span>
+          </h3>
+          <HelpBtn id="opt.plates" title="Discos disponibles" />
+        </div>
+        {plates.length ? (
+          plates.map((plate, index) => (
+            <PlateRow key={index} plate={plate} index={index} edit={() => setEditing(index)} />
+          ))
+        ) : (
+          <p class="sub">Añade las medidas de tus discos para calcular las cargas.</p>
+        )}
+        <button class="btn block stock-add" type="button" onClick={() => setEditing(-1)}>
+          <Icon name="plus" />
+          Añadir medida
+        </button>
+      </section>
+      {editing !== null && (
+        <PlateEditor index={editing} plate={plates[editing]} onClose={() => setEditing(null)} />
+      )}
       {eq.barra_olimpica || eq.barra_ez || eq.mancuernas_ajustables ? (
-        <div class="card flush mt">
+        <details class="card stock-mount">
+          <summary>
+            <span>
+              Montajes<small>Pesos sin discos y límite por extremo</small>
+            </span>
+            <Icon name="chev-d" />
+          </summary>
           <div class="list">
             {eq.barra_olimpica ? (
               <NumRow
-                label="Peso de la barra"
-                hint={barHint(bars.olimpica)}
+                label="Barra olímpica (kg)"
                 help="opt.bars"
                 value={bars.olimpica}
                 step={0.5}
@@ -803,8 +940,7 @@ function SecDiscos() {
             ) : null}
             {eq.barra_ez ? (
               <NumRow
-                label="Peso de la barra EZ"
-                hint={barHint(bars.ez)}
+                label="Barra EZ (kg)"
                 /* el ⓘ de las barras va en la primera fila visible */
                 help={eq.barra_olimpica ? undefined : 'opt.bars'}
                 value={bars.ez}
@@ -815,8 +951,8 @@ function SecDiscos() {
               />
             ) : null}
             <NumRow
-              label="Peso del mango del kit"
-              hint={barHint(bars.mancuerna)}
+              label="Mango del kit (kg)"
+              hint="Cuenta 0 kg si el mango es de plástico"
               help={!eq.barra_olimpica && !eq.barra_ez ? 'opt.bars' : undefined}
               value={bars.mancuerna}
               step={0.5}
@@ -852,13 +988,9 @@ function SecDiscos() {
               onChange={(v) => setSettingsPath('bars.capacity', Math.trunc(v))}
             />
           </div>
-        </div>
+        </details>
       ) : null}
-      <InfoCard>
-        Los discos en kg y lb se comparten entre todos los mangos. Durante la sesión, abre «discos»
-        para ver el montaje más cercano al peso de la primera serie pendiente.
-      </InfoCard>
-    </>
+    </div>
   );
 }
 
@@ -1728,15 +1860,14 @@ function SecDatos() {
   const disponible = installable.value;
   const instalada = installed();
   const sess = sessions.value.length;
-  const demo = demoSessions.value.length;
   const kb = Math.round(storageBytes() / 1024);
   return (
     <>
       <div class="grid c2">
         <Kpi
-          label="Sesiones reales"
+          label="Sesiones"
           value={sess}
-          delta={demo ? `${demo} en la demo temporal` : 'guardadas'}
+          delta="guardadas"
         />
         <Kpi
           label="Almacenamiento"
@@ -1872,30 +2003,6 @@ function SecDatos() {
           }}
         />
         <ListButton
-          icon="zap"
-          title={demoMode.value ? 'Abrir demostración en Progreso' : 'Ver demostración en Progreso'}
-          help="opt.demo"
-          sub={
-            demo
-              ? `${demo} sesiones temporales; no se mezclan con tu historial`
-              : 'Vista temporal con sesiones ficticias, separada de tus entrenamientos'
-          }
-          onClick={() => {
-            const n = demoMode.value ? demo : demoData(8);
-            if (n) go('progreso');
-            else setMsg('No se pudo generar el ejemplo.');
-          }}
-        />
-        <ListButton
-          icon="trash"
-          title="Salir de la demostración"
-          sub="Cierra la vista temporal y borra sus datos de ejemplo"
-          onClick={() => {
-            const n = clearDemo();
-            setMsg(n ? `Cerrada la demostración (${n} sesiones temporales).` : 'No había una demostración abierta.');
-          }}
-        />
-        <ListButton
           icon="alert"
           title="Borrar todo"
           danger
@@ -1995,11 +2102,6 @@ function SettingsIndex() {
         </button>
       </div>
       <SettingsLinks items={categories} />
-      <details class="settings-extra">
-        <summary>Opciones avanzadas <Icon name="chev-d" /></summary>
-        <SettingsLinks items={material} />
-        <LockedPhoneTest />
-      </details>
     </>
   );
 }
@@ -2024,7 +2126,3 @@ export function SettingsView({ sub }: { sub: string | null }) {
     </>
   );
 }
-
-/* El catálogo se filtra una vez por render; el agrupado se calcula aquí para no
-   recorrer las 49 piezas cuatro veces (una por categoría). */
-const EQUIPMENT_BY_CAT = (cat: string): EquipmentItem[] => EQUIPMENT.filter((e) => e.cat === cat);

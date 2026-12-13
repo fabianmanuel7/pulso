@@ -297,10 +297,6 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   a Gemini ni intervienen en la planificación.
 - El resumen final compara volumen con una sesión anterior de la misma rutina o con los mismos
   ejercicios. La meta semanal cuenta días distintos de entrenamiento.
-
-- Puedes abrir una **demostración temporal** con sesiones de ejemplo desde Progreso o Ajustes → Datos y sincronización. Las sesiones
-  de demostración no se mezclan con tu historial guardado ni se sincronizan; salir de la demostración vuelve a tus
-  datos reales. También puedes generar otra muestra desde el panel.
 - KPIs: volumen total y semanal (con % vs semana previa), sesiones, series, tiempo, racha actual y mejor racha.
 - **Ejercicios** abre la comparación de las dos últimas sesiones, con fechas, repeticiones por
   serie y la curva de 1RM estimado. Solo se muestra una diferencia de reps cuando coinciden las series
@@ -333,14 +329,16 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   tu nombre, nivel, objetivo, días por semana y unidades (kg o lb).
 - **Apariencia y notificaciones** permite elegir el tema **AMOLED (negro puro #000)**, oscuro o claro
   y uno de diez colores de acento. También puedes ajustar el sonido, el volumen, la vibración y los avisos
-  o mantener la pantalla encendida durante la sesión.
+  o mantener la pantalla encendida durante la sesión. Aquí puedes probar el aviso con el móvil bloqueado.
 - **Entrenamiento** reúne objetivo, nivel, meta semanal, descanso automático, incremento de progresión, RPE, visibilidad del consejo y del
   descanso por ejercicio, y modo súper simple.
-- **Material y equipamiento** incluye accesos a **Discos** y **Ejercicios**, además de 49 piezas (barras, mancuernas, estructuras, máquinas, bancos, accesorios,
-  cardio) con presets: casa básica, gimnasio completo, todo, solo peso corporal.
-- **Discos**: inventario editable (medida × **discos** × disponible; se cuenta en unidades sueltas y se
-  reparten entre los huecos, así que **con un número impar sobra uno**), peso de barra/barra EZ/mango
-  (**0 kg si es de plástico**), máximo cargable en barra y por mancuerna, y gráfico del inventario.
+- **Material y equipamiento** muestra tu selección. Abre una categoría o usa la búsqueda
+  para cambiar el equipo disponible. **Conjuntos rápidos** reemplaza la selección completa.
+  Desde aquí también accedes a **Discos** y **Ejercicios**.
+- En **Discos**, ajusta la cantidad de cada medida con − y +. Cuenta discos individuales.
+  Toca una medida para editar el peso y la unidad o desactivarla sin borrarla. El máximo en barra
+  indica el peso total y el de dos mancuernas indica el peso por mano. Los dos cálculos
+  usan el mismo inventario y respetan la capacidad por extremo que definas en **Montajes**.
 - **Ejercicios**: biblioteca por defecto de **24 ejercicios** con buscador y cuatro segmentos
   (★ Favoritos, Catálogo, Propios, Ocultos), además de acordeones por grupo muscular. Permite
   **permitir/prohibir** y marcar como favorito u oculto, individualmente o en bloque, y crear/editar/borrar
@@ -349,9 +347,8 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   referenciados; se conservan los usados, los editados por el usuario y los propios. El historial sigue
   mostrando el nombre de los ejercicios retirados.
 - **Coach e inteligencia artificial** permite configurar Gemini, memoria y permisos.
-- **Opciones avanzadas** incluye «Probar aviso con el móvil bloqueado» y accesos a Discos y Ejercicios.
-- **Datos y sincronización** permite vincular dispositivos, exportar o importar una copia JSON, cargar 8 semanas de ejemplo para ver las gráficas,
-  quitarlas, borrar todo y ver el espacio usado.
+- **Datos y sincronización** permite vincular dispositivos, exportar o importar una copia JSON,
+  ver el espacio usado y borrar los datos.
 
 ---
 
@@ -457,8 +454,6 @@ fuera de sí mismo, así que se prueba sin navegador.
   GitHub Actions despliega Pages con los pushes a `main`.
 - **Tests**: viven en `src/**/*.test.ts` (Vitest), sin navegador; los flujos de modal y timer
   que no se pueden probar así se verifican con Playwright.
-- **Modo demo**: `?demo=1` carga 8 semanas de sesiones de ejemplo con datos para probar gráficos y
-  calendario. Se quitan desde _Ajustes → Datos y sincronización_.
 - **Datos base e iconos**: `src/domain/catalog.ts` contiene grupos, material y opciones del coach;
   los ejercicios iniciales están en `src/domain/seed.ts`. Ambos ficheros y `src/ui/icons.ts` se editan
   a mano con cuidado; las comprobaciones de dominio están en `src/domain/data.test.ts`.

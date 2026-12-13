@@ -483,7 +483,7 @@ describe('stripForSync', () => {
 
   it('elimina las sesiones de ejemplo del payload sincronizado', () => {
     const state = baseState({
-      sessions: [session('real', '2026-09-10'), { ...session('demo', '2026-09-11'), demo: true }],
+      sessions: [session('real', '2026-09-10'), { ...session('demo', '2026-09-11'), demo: true }, { ...session('legacy', '2026-09-11'), source: 'demo' }],
       demoSessions: [{ id: 'ephemeral' }],
     });
     const out = stripForSync(state);

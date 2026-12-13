@@ -223,7 +223,7 @@ export function seedExercises(): Exercise[] {
  * El resto de recetas se ajustan a lo que hay: `pecho` pasa de 3 a 2 en
  * `push`, `femoral`/`gluteos` (que ya no existen) se cubren con `cuadriceps` y
  * `full_b` deja de pedir femoral. El reparto semanal (`WEEK_ROTATION`) apunta a
- * estas mismas 7, que es lo que hace `demo.ts` con `RECIPES`.
+ * estas mismas 7.
  */
 export const TEMPLATES: readonly RoutineTemplate[] = [
   {

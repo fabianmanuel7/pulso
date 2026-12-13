@@ -1,6 +1,6 @@
 # AGENTS.md · Pulso
 
-Guía de trabajo para `fabianmanuel7/pulso` · revisada el 12 de diciembre de 2026.
+Guía de trabajo para `fabianmanuel7/pulso` · revisada el 13 de diciembre de 2026.
 Lee primero las secciones 1 y 2. Consulta el área que vayas a modificar y contrasta estas notas con el código.
 Mantén aquí las decisiones vigentes. El historial se consulta con `git log` y las instrucciones de uso viven en `README.md`.
 
@@ -79,7 +79,7 @@ npm run verify     # typecheck + lint + test + build
 ```
 index.html            · entrada de Vite (CSP en meta) → src/main.tsx
 src/main.tsx          · tema antes del primer pintado, install prompt, errores globales,
-                        ?demo=1, monta <App /> y registra el SW
+                        monta <App /> y registra el SW
 src/app/              · shell (App.tsx: appbar, navegación v2-tabs, rutas) y router por hash
 src/domain/           · núcleo PURO (sin DOM ni signals): discos, analítica, sesión, descanso,
                         supersets, planner, fechas, formatos, catálogo y semilla
@@ -162,7 +162,7 @@ router (`src/app/router.ts`) guarda `{tab, sub}` en un signal y escucha `hashcha
 - Progreso abre Resumen, seguido de Ejercicios e Historial. El mapa muestra series y recuperación.
   La recuperación es una estimación visual local. No envíes sus indicadores a Gemini ni los uses al planificar.
 - Ajustes abre un índice de categorías. Conserva `#/ajustes/<sub>` para perfil, entreno, equipo, discos,
-  ejercicios, coach, apariencia y datos. Los discos y ejercicios también se abren desde Material y equipamiento.
+  ejercicios, coach, apariencia y datos. Discos y Ejercicios se abren desde Material y equipamiento.
 - `HelpModal.tsx` comparte la guía general y las respuestas contextuales de `HelpBtn`. Al cambiar una acción,
   revisa también los textos y rutas en `help-content.ts`, la bienvenida y el README. Verifica búsqueda,
   navegación y anclajes con `help-content.test.ts`, `help.test.ts` y `settings-help.test.ts`.
@@ -321,9 +321,8 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
 - **Editar ejercicios desde Calendario** manda un borrador aislado al editor: no modifica el estado al
   abrirlo ni al cancelar; «Guardar plan del día» escribe los ejercicios en ese día, sin crear rutina
   ni cambiar una rutina usada en otras fechas. No se puede abrir mientras el día está en descanso.
-- **Demostración de Progreso** usa señales en memoria para las sesiones de ejemplo. No se añaden al
-  historial persistido ni se sincronizan; salir vuelve a los datos reales. `?demo=1` inicia una muestra
-  temporal, y los datos demo persistidos de versiones anteriores se limpian durante la carga.
+- El historial de Progreso solo usa sesiones reales. Conserva el filtrado de sesiones de ejemplo
+  de versiones antiguas durante la carga y la sincronización.
 - **Comparación por ejercicio**: al seleccionar un ejercicio se comparan las reps de cada serie entre
   las dos sesiones más recientes con series completadas. Si coinciden número de series y cargas
   (normalizadas a kg), se muestra el delta por serie y total; si cambia alguno, se muestran ambas
@@ -346,7 +345,7 @@ cache-first congelaría versiones). Mismo SW para las notificaciones de descanso
 
 ## 6. Trampas conocidas
 
-- `?demo=1` usa una muestra temporal. Para probar el historial real usa datos de prueba aislados.
+- Para probar el historial usa datos ficticios en un perfil aislado.
 - Los tests de red (`smoke`/`edge`/`quality`) gastan cuota real: no los metas en `npm test`.
 - `src/ui/icons.ts` y `src/domain/catalog.ts` son ficheros base sensibles: el catálogo lo vigila
   `src/domain/data.test.ts` (nombres, grupos, material). Tócalos a mano y con cuidado.

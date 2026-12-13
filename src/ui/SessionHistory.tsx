@@ -3,7 +3,7 @@
  * `views-stats.js:158-169`): las 40 primeras en la tarjeta y el 100 % en el
  * modal de «Ver todo» con su subtítulo «N registradas».
  *
- * Cada fila enseña fecha, nombre (con su badge `demo`), volumen, series,
+ * Cada fila enseña fecha, nombre, volumen, series,
  * duración y grupos; el ojo abre el detalle (`SessionDetailModal`) y la papelera
  * confirma y borra (`confirmRemoveSession`, patrón de `SettingsView`).
  *
@@ -45,7 +45,6 @@ function HistoryRow({
         <div class="li-title">
           {s.name}
           {s.partial ? <span class="badge">suelto</span> : null}
-          {s.demo ? <span class="badge">demo</span> : null}
         </div>
         <div class="li-sub">
           {dateLabel(s.date, 'medium')}

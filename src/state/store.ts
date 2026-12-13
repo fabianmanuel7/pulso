@@ -8,14 +8,13 @@
  * escribir (`normalizePlates`), así que ninguna ruta puede dejar el inventario a
  * medias.
  */
-import { batch, computed, signal } from '@preact/signals';
+import { batch, signal } from '@preact/signals';
 
-import { AI_MODELS, TEMPLATES } from '@/domain/data';
+import { AI_MODELS } from '@/domain/data';
 import { defaultEquipment, seedExercises, type EquipmentMap } from '@/domain/data';
 import { changeWeeklyGoal } from '@/domain/consistency';
 import { today } from '@/domain/dates';
 import { DEFAULT_SETTINGS } from '@/domain/defaults';
-import { demoSessions as buildDemoSessions } from '@/domain/demo';
 import { idFor } from '@/domain/exercise-draft';
 import { mergeSeed, pruneLegacyStock } from '@/domain/library';
 import { int, num, uid } from '@/domain/num';
@@ -180,7 +179,7 @@ export function readProfileState(profileId: string): AppState {
     const settings = sharedKey
       ? { ...settingsClean, ai: { ...settingsClean.ai, apiKey: sharedKey } }
       : settingsClean;
-    const state = pruneLegacyStock({
+    const state: AppState = pruneLegacyStock({
       ...(parsed as AppState),
       version: Math.max(version, STATE_VERSION),
       createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : new Date().toISOString(),
@@ -192,7 +191,8 @@ export function readProfileState(profileId: string): AppState {
       equipment: isPlainObject(parsed.equipment) ? { ...parsed.equipment } : defaultEquipment(),
     });
     /* Demos guardadas por versiones anteriores se retiran del historial real. */
-    state.sessions = asSessions(state.sessions).filter((session) => session.demo !== true);
+    delete state.demoSessions;
+    state.sessions = asSessions(state.sessions);
     return state;
   } catch (err) {
     console.warn('[pulso] estado ilegible, se usan los valores por defecto', err);
@@ -256,10 +256,11 @@ function previousState(key: string, raw: string | null): AppState | null {
 }
 
 function prepareState(key: string, state: AppState, oldRaw: string | null, stamp: boolean) {
-  const clean = pruneLegacyStock({
+  const clean: AppState = pruneLegacyStock({
     ...state,
-    sessions: asSessions(state.sessions).filter((session) => session.demo !== true),
+    sessions: asSessions(state.sessions),
   });
+  delete clean.demoSessions;
   const previous = stamp ? previousState(key, oldRaw) : null;
   const next = stamp ? stampChanges(previous && pruneLegacyStock(previous), clean) : clean;
   return { raw: JSON.stringify(forStorage(next)), state: next };
@@ -1561,7 +1562,6 @@ export function refresh(): void {
   equipment.value = (next.equipment as EquipmentMap | undefined) ?? defaultEquipment();
   exercises.value = mergeSeed(SEED, next.exercises);
   sessions.value = asSessions(next.sessions);
-  demoSessions.value = [];
   routines.value = asRoutines(next.routines);
   meta.value = withDefaults(next.meta, DEFAULT_META);
   schedule.value = isPlainObject(next.schedule)
@@ -1581,15 +1581,11 @@ export function refresh(): void {
 function asSessions(value: unknown): Session[] {
   if (!Array.isArray(value)) return [];
   return value.filter(
-    (s): s is Session => isPlainObject(s) && typeof s.date === 'string' && Array.isArray(s.entries),
+    (s): s is Session => isPlainObject(s) && s.demo !== true && s.source !== 'demo' && typeof s.date === 'string' && Array.isArray(s.entries),
   );
 }
 
 export const sessions = signal<Session[]>(asSessions(initial.sessions));
-
-/** Datos temporales de demostración: solo visibles en la vista demo de Progreso. */
-export const demoSessions = signal<Session[]>([]);
-export const demoMode = computed(() => demoSessions.value.length > 0);
 
 /**
  * La sesión en curso (`pulso.state.active`), reactiva: **una sola fuente de verdad**
@@ -1735,7 +1731,7 @@ export function commitWorkout(
   )) return 'already-saved';
   if (editLiveId !== undefined && staleWorkout(state, editLiveId)) return 'stale';
 
-  const all = [session, ...previous].filter((item) => item.demo !== true).sort(byStartedAtDesc);
+  const all = asSessions([session, ...previous]).sort(byStartedAtDesc);
   state.sessions = all;
   const plan: Record<string, ScheduleDay> = isPlainObject(state.schedule)
     ? { ...(state.schedule as Record<string, ScheduleDay>) }
@@ -1799,7 +1795,7 @@ export function removeSession(id: string): void {
   sessions.value = next;
 }
 
-/* ---------- datos de ejemplo ---------- */
+/* ---------- importación de sesiones ---------- */
 
 /**
  * Apila sesiones ya terminadas SIN tocar el calendario (a diferencia de
@@ -1808,45 +1804,14 @@ export function removeSession(id: string): void {
  */
 export function appendSessions(list: readonly Session[]): Session[] {
   const state = readState();
-  const current = asSessions(state.sessions).filter((session) => session.demo !== true);
-  const additions = list.filter((session) => session.demo !== true);
+  const current = asSessions(state.sessions);
+  const additions = asSessions(list);
   if (!additions.length) return current;
   const all = [...additions, ...current].sort(byStartedAtDesc);
   state.sessions = all;
   writeState(state);
   sessions.value = all;
   return all;
-}
-
-/**
- * Crea `weeks` semanas de sesiones de ejemplo (8, como antes) para ver las
- * gráficas con contenido. Son efímeras y viven en su propia signal: no escriben
- * estado, historial, calendario ni sincronización. Devuelve cuántas se generaron.
- */
-export function demoData(weeks = 8): number {
-  const state = readState();
-  const list = buildDemoSessions({
-    weeks,
-    unit: state.settings.units,
-    exercises: SEED,
-    equipment: defaultEquipment(),
-    sessions: [],
-    todayIso: today(),
-    templates: TEMPLATES,
-  });
-  if (!list.length) return 0;
-  demoSessions.value = list;
-  return list.length;
-}
-
-/**
- * Cierra la vista temporal y descarta los ejemplos en memoria. Devuelve cuántos
- * datos de ejemplo había abiertos.
- */
-export function clearDemo(): number {
-  const removed = demoSessions.value.length;
-  demoSessions.value = [];
-  return removed;
 }
 
 /* ---------- chat del coach ---------- */

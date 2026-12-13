@@ -27,7 +27,7 @@ export function individualBackupPreview(value: unknown): ImportPreview | null {
 
   return {
     sessions: Array.isArray(sessions)
-      ? sessions.filter((row) => record(row) && typeof row.date === 'string' && Array.isArray(row.entries) && row.demo !== true).length
+      ? sessions.filter((row) => record(row) && typeof row.date === 'string' && Array.isArray(row.entries) && row.demo !== true && row.source !== 'demo').length
       : 0,
     routines: Array.isArray(routines)
       ? routines.filter((row) => record(row) && typeof row.id === 'string' && Array.isArray(row.items)).length

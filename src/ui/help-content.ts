@@ -134,7 +134,6 @@ export const HELP_IDS = [
   'opt.maxTokens',
   'opt.includeThoughts',
   'opt.systemPrompt',
-  'opt.demo',
   'opt.export',
   'opt.wipe',
 
@@ -279,8 +278,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'tabs',
     title: 'Ajustes',
     paras: [
-      'Abre Ajustes desde Más. Los enlaces directos y las subsecciones siguen disponibles.',
-      'Toca tu nombre para gestionar perfiles. En Material y equipamiento encontrarás los discos y la biblioteca de ejercicios. Opciones avanzadas incluye la prueba de avisos con el móvil bloqueado.',
+      'Abre Más → Ajustes para cambiar las preferencias del perfil activo.',
+      'Toca tu nombre para gestionar perfiles. En Material y equipamiento encontrarás los discos y la biblioteca de ejercicios.',
     ],
     see: ['opt.goal', 'guide'],
   },
@@ -597,9 +596,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Tus estadísticas',
     paras: [
       'En «Ver estadísticas y récords», «Volumen total» es todo el peso que has movido (peso × repeticiones). «Esta semana» es lo mismo solo de estos días. «Tiempo total» son las horas de entreno y «Racha» muestra las semanas en que alcanzaste tu meta. La racha actual y tu mejor marca usan todo el historial, aunque cambies el periodo.',
-      'La demostración de Progreso usa una vista temporal; sus sesiones no se mezclan con tus estadísticas reales.',
     ],
-    see: ['glossary.volume', 'opt.demo'],
+    see: ['glossary.volume', 'prog.subtitle'],
   },
   'prog.e1rm': {
     id: 'prog.e1rm',
@@ -723,7 +721,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Notificaciones del sistema',
     paras: [
       'Para que te avise con el móvil bloqueado hace falta dar permiso de notificaciones. Sin permiso, la cuenta atrás no puede sonar con la pantalla apagada.',
-      'Para comprobar cómo llega, abre Ajustes → Opciones avanzadas y pulsa «Probar aviso con el móvil bloqueado».',
+      'Para comprobar cómo llega, abre Ajustes → Apariencia y notificaciones y pulsa «Probar aviso con el móvil bloqueado».',
     ],
     see: ['opt.keepAwake', 'entreno.rest'],
   },
@@ -741,7 +739,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'ajustes',
     title: 'Tu material',
     paras: [
-      'Marca solo lo que tengas. Con esta lista la app descarta los ejercicios que no puedes hacer y calcula qué discos necesitas.',
+      'Busca el material por nombre o abre una categoría para cambiar tu selección. El Coach usa esa lista para elegir ejercicios que puedas hacer.',
       'Si usas barra o mancuernas ajustables, marca también los discos. Si solo haces máquinas o peso corporal, no hace falta.',
     ],
     see: ['opt.plates', 'glossary.equipment'],
@@ -751,10 +749,10 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'ajustes',
     title: 'Inventario y capacidad de los mangos',
     paras: [
-      'Cuenta cada disco una sola vez y conserva su unidad. Las mancuernas y la barra comparten los discos activos, incluidos los que están en libras.',
-      'Indica cuántos discos caben en un extremo dejando sitio para el cierre. El grosor varía según el disco. Comprueba el montaje y respeta el límite de carga del equipo.',
+      'Usa − y + para contar discos sueltos. Toca una medida para editar el peso, cambiar la unidad o desactivarla. La barra y las mancuernas comparten el inventario.',
+      'En «Montajes», indica cuántos discos caben en cada extremo dejando sitio para el cierre. El grosor varía según el disco. Comprueba el montaje y respeta el límite de carga del equipo.',
     ],
-    see: ['opt.material', 'entreno.platesBtn'],
+    see: ['opt.bars', 'entreno.platesBtn'],
   },
   'opt.bars': {
     id: 'opt.bars',
@@ -832,16 +830,6 @@ export const HELP: Record<HelpId, HelpTopic> = {
       'Si lo dejas vacío, vuelve el de Pulso en la siguiente pregunta.',
     ],
     see: ['coach.memory', 'opt.model'],
-  },
-  'opt.demo': {
-    id: 'opt.demo',
-    section: 'ajustes',
-    title: 'Datos de ejemplo',
-    paras: [
-      '«Ver demostración en Progreso» abre una vista separada con sesiones inventadas para explorar los gráficos.',
-      'Los datos son temporales y no cuentan en tu historial, Coach ni sugerencias de peso. Puedes salir desde Progreso o Ajustes → Datos y sincronización.',
-    ],
-    see: ['prog.kpis', 'tab.progreso'],
   },
   'opt.export': {
     id: 'opt.export',
