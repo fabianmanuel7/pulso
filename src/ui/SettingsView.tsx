@@ -37,7 +37,7 @@ import { timeAgo, today } from '@/domain/dates';
 import { draftFrom, toExercise } from '@/domain/exercise-draft';
 import type { ExerciseDraft } from '@/domain/exercise-draft';
 import { fmtN, inputNum } from '@/domain/format';
-import { maxLoadable, solvePlates } from '@/domain/plates';
+import { maxLoadable, endCapacity } from '@/domain/plates';
 import type { EquipmentItem, Exercise, ModelOption, PlateStock, Theme, Unit } from '@/domain/types';
 import { fromKg } from '@/domain/units';
 import { go } from '@/app/router';
@@ -770,13 +770,8 @@ function SecDiscos() {
         />
       </div>
       <InfoCard>
-        El inventario se cuenta en <b>discos</b> individuales: es cuántos discos de cada medida
-        tienes. Como la carga es simétrica, la barra reparte lo mismo en los dos lados y la
-        mancuerna en sus dos extremos, así que <b>con un número impar sobra un disco</b>. Con los
-        discos actuales la barra admite <b>{fmtN(bar.sideKg, 1)} kg por lado</b>, una mancuerna
-        suelta <b>{fmtN(bar.sideKg, 1)} kg por extremo</b> y, cargando dos mancuernas a la vez,{' '}
-        <b>{fmtN(dbs.sideKg, 1)} kg por extremo en cada una</b>. Se pueden mezclar discos en kg y en
-        lb (todo se calcula en kilogramos).
+        Cuenta los discos individuales de cada medida. Las dos mancuernas se montan iguales, con el
+        mismo reparto en los cuatro extremos.
       </InfoCard>
       <div class="card flush mt">
         <div class="list">
@@ -819,28 +814,49 @@ function SecDiscos() {
                 onChange={(v) => setSettingsPath('bars.ez', v)}
               />
             ) : null}
-            {eq.mancuernas_ajustables ? (
-              <NumRow
-                label="Peso del mango de mancuerna"
-                hint={barHint(bars.mancuerna)}
-                help={!eq.barra_olimpica && !eq.barra_ez ? 'opt.bars' : undefined}
-                value={bars.mancuerna}
-                step={0.5}
-                min={0}
-                max={50}
-                onChange={(v) => setSettingsPath('bars.mancuerna', v)}
-              />
-            ) : null}
+            <NumRow
+              label="Peso del mango del kit"
+              hint={barHint(bars.mancuerna)}
+              help={!eq.barra_olimpica && !eq.barra_ez ? 'opt.bars' : undefined}
+              value={bars.mancuerna}
+              step={0.5}
+              min={0}
+              max={50}
+              onChange={(v) => setSettingsPath('bars.mancuerna', v)}
+            />
+            <NumRow
+              label="Mango de hierro (kg)"
+              hint="Solo para una mancuerna"
+              value={bars.hierro ?? 0}
+              step={0.25}
+              min={0}
+              max={50}
+              onChange={(v) => setSettingsPath('bars.hierro', v)}
+            />
+            <NumRow
+              label="Conector del kit (kg)"
+              hint="Se suma al peso de los dos mangos"
+              value={bars.conector ?? 0}
+              step={0.25}
+              min={0}
+              max={50}
+              onChange={(v) => setSettingsPath('bars.conector', v)}
+            />
+            <NumRow
+              label="Discos por extremo"
+              hint="Límite para cada extremo de mancuerna y cada zona de la barra conectada"
+              value={endCapacity(bars)}
+              step={1}
+              min={1}
+              max={20}
+              onChange={(v) => setSettingsPath('bars.capacity', Math.trunc(v))}
+            />
           </div>
         </div>
       ) : null}
       <InfoCard>
-        Con el inventario actual, 60 kg en barra se montan como{' '}
-        {solvePlates(60, { plates, bars, mode: 'bar' })
-          .perHole.map((p) => `${p.n}×${fmtN(p.kg, 2)} kg`)
-          .join(' + ') || '—'}{' '}
-        por lado. Durante la sesión, el botón «discos» de cada ejercicio abre esta calculadora con
-        su peso.
+        Los discos en kg y lb se comparten entre todos los mangos. Durante la sesión, abre «discos»
+        para ver el montaje más cercano al peso de la primera serie pendiente.
       </InfoCard>
     </>
   );

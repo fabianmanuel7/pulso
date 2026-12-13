@@ -454,11 +454,7 @@ export function addRoutineToSession(routineId: string): number | null {
   return addEntries(entriesFromRoutine({ items }, suggestForSession(current.unit), exercises.value));
 }
 
-/**
- * "Usar X kg" del modal de discos: escribe la serie que eligió `plateTarget`
- * (la primera pendiente sin peso, si no la última). Sin arrastre — igual que la
- * antes (`views-train.js:485`) — porque el valor ya viene calculado para esa serie.
- */
+/** Aplica únicamente a la primera pendiente, sin arrastre. */
 export function applyPlateWeight(entryIndex: number, weight: number): void {
   update((session) => {
     const entry = session.entries[entryIndex];

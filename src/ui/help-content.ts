@@ -352,10 +352,11 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'entreno.platesBtn': {
     id: 'entreno.platesBtn',
     section: 'entreno',
-    title: 'Qué discos cargan este peso',
+    title: 'Cómo montar los discos',
     paras: [
-      'El botón «discos» abre la calculadora con el peso de ese ejercicio ya puesto. Te dice qué discos poner en cada lado, con el material que tienes.',
-      'Si un peso no se puede montar, es que te faltan discos: añádelos en Ajustes → Material y equipamiento → Discos.',
+      'Con dos mancuernas, indica lo que levantas en cada mano. El dibujo repite la carga en los cuatro extremos. Para una barra, indica el peso total.',
+      'Pulso busca la combinación más cercana con tus discos de kg y lb. Usa − y + para recorrer otros pesos. Al pulsar «Usar» se aplica la carga que ves a la primera serie pendiente.',
+      'Si unes los mangos, consulta el dibujo para distinguir los discos interiores, junto al conector, de los exteriores, junto a los cierres.',
     ],
     see: ['opt.plates', 'opt.material'],
   },
@@ -747,20 +748,20 @@ export const HELP: Record<HelpId, HelpTopic> = {
   'opt.plates': {
     id: 'opt.plates',
     section: 'ajustes',
-    title: 'Discos disponibles',
+    title: 'Inventario y capacidad de los mangos',
     paras: [
-      'Los discos que tienes y de cuánto son. Con esto la calculadora sabe el máximo que puedes cargar en la barra y en cada mancuerna.',
-      'Si un peso no se puede montar, o te faltan discos o ese material está apagado.',
+      'Cuenta cada disco una sola vez y conserva su unidad. Las mancuernas y la barra comparten los discos activos, incluidos los que están en libras.',
+      'Indica cuántos discos caben en un extremo dejando sitio para el cierre. El grosor varía según el disco. Comprueba el montaje y respeta el límite de carga del equipo.',
     ],
     see: ['opt.material', 'entreno.platesBtn'],
   },
   'opt.bars': {
     id: 'opt.bars',
     section: 'ajustes',
-    title: 'Peso de la barra y del mango',
+    title: 'Peso del equipo vacío',
     paras: [
-      'Cuánto pesa el material vacío, sin discos. La app lo suma a lo que cargas: si tu barra olímpica pesa 20 kg, ponlo aquí o el cálculo saldrá bajo.',
-      'Si es una barra de plástico o un mango de 0 kg, déjalo como está.',
+      'Introduce el peso de cada mango sin discos. Si usas dos mancuernas, el peso que registras por mano ya incluye un mango.',
+      'La barra conectada suma dos mangos y el conector. Puedes dejarlos en 0 kg si no cuentas su peso. Para la mancuerna de hierro, indica el peso de su propio mango.',
     ],
     see: ['opt.plates'],
   },

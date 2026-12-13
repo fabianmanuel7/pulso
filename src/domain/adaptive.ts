@@ -6,7 +6,7 @@
 import { sessionDate, suggestWeight } from './analytics';
 import { fmtN } from './format';
 import { int, num, round } from './num';
-import { inventory, solvePlates, suggestPlateMode } from './plates';
+import { barType, handleKgFor, modeSpec, inventory, solvePlates, suggestPlateMode } from './plates';
 import type { EquipmentMap } from './data';
 import type { Suggestion } from './analytics';
 import type { BarWeights, Exercise, PlateModeKey, PlateStock, RoutineItem, Session, Settings, Unit } from './types';
@@ -31,6 +31,7 @@ export interface AdaptiveDecisionOptions {
   /** Solo se usa si el usuario conoce/guardó un modo para el ejercicio. */
   mode?: PlateModeKey;
   handleKg?: number;
+  barKey?: BarWeights['barType'];
 }
 
 export interface AdaptiveRecommendation {
@@ -49,7 +50,7 @@ export function adaptiveLoadOptions(
   exercise: Exercise | null | undefined,
   settings: Pick<Settings, 'plates' | 'bars' | 'plateModes'>,
   equipment: EquipmentMap = {},
-): Pick<AdaptiveDecisionOptions, 'mode' | 'handleKg'> {
+): Pick<AdaptiveDecisionOptions, 'mode' | 'handleKg' | 'barKey'> {
   const mode = suggestPlateMode(exercise ?? {}, {
     saved: exercise ? settings.plateModes[exercise.id] : undefined,
     hasAdjustableDumbbells: equipment.mancuernas_ajustables === true,
@@ -58,9 +59,9 @@ export function adaptiveLoadOptions(
   if (mode === 'none') return { mode };
   if (!inventory(settings.plates).length) return {};
   const equip = `${exercise?.equip ?? ''} ${exercise?.name ?? ''}`.toLowerCase();
-  const barKey = /barra_ez|barra ez|ez/.test(equip) ? 'ez' : 'olimpica';
-  const handleKg = mode === 'bar' ? settings.bars[barKey] : settings.bars.mancuerna;
-  return { mode, handleKg };
+  const barKey = barType(settings.bars, /barra_ez|\bez\b/.test(equip));
+  const handleKg = handleKgFor(modeSpec(mode), { bars: settings.bars, barKey });
+  return { mode, handleKg, ...(mode === 'bar' && barKey !== barType(settings.bars) ? { barKey } : {}) };
 }
 
 export interface AdaptiveDecision extends Suggestion {
@@ -128,12 +129,12 @@ function nextLoadKg(currentKg: number, opts: AdaptiveDecisionOptions, incrementK
   if (!opts.mode || opts.mode === 'none') return currentKg + incrementKg;
   const solution = solvePlates(fromKg(currentKg + 0.001, opts.unit), {
     plates: opts.plates,
-    bars: opts.bars,
+    bars: opts.bars, barKey: opts.barKey,
     mode: opts.mode,
     unit: opts.unit,
     ...(opts.handleKg !== undefined ? { handleKg: opts.handleKg } : {}),
   });
-  const next = solution.achieveKg > currentKg + 0.001 ? solution.achieveKg : solution.aboveKg;
+  const next = round(fromKg(solution.achieveKg, opts.unit), 2) > round(fromKg(currentKg, opts.unit), 2) ? solution.achieveKg : solution.aboveKg;
   return next !== null && next !== undefined && next > currentKg ? next : null;
 }
 
@@ -280,10 +281,10 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
       let lower = currentKg - incrementKg;
       if (opts.mode && opts.mode !== 'none') {
         const solution = solvePlates(fromKg(currentKg - 0.001, opts.unit), {
-          plates: opts.plates, bars: opts.bars, mode: opts.mode, unit: opts.unit,
+          plates: opts.plates, bars: opts.bars, barKey: opts.barKey, mode: opts.mode, unit: opts.unit,
           ...(opts.handleKg !== undefined ? { handleKg: opts.handleKg } : {}),
         });
-        lower = solution.achieveKg < currentKg - 0.001 ? solution.achieveKg : (solution.belowKg ?? currentKg);
+        lower = round(fromKg(solution.achieveKg, opts.unit), 2) < round(fromKg(currentKg, opts.unit), 2) ? solution.achieveKg : (solution.belowKg ?? currentKg);
       }
       weight = Math.max(0, round(fromKg(lower, opts.unit), 2));
       const reason = latest.entry.adaptation?.feedback === 'difficulty'

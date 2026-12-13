@@ -1,24 +1,19 @@
-/**
- * Calculadora de discos. Portada del modal  (`ui.plates` en
- * ) a un componente: el cálculo ya no se hace a mano en el
- * evento `input` — se recalcula solo cuando cambia lo que importa y el DOM lo
- * actualiza Preact, así que desaparecen los `innerHTML` y los `U.$('#pc-out')`.
- */
 import { useMemo, useState } from 'preact/hooks';
-
 import { fmtN, inputNum } from '@/domain/format';
+import { round } from '@/domain/num';
 import {
-  maxLoadable,
-  modeSpec,
-  PLATE_MODE_KEYS,
+  barType,
+  endCapacity,
+  inventory,
   PLATE_MODES,
   solvePlates,
-  type PlateSolution,
+  type PlateGroup,
 } from '@/domain/plates';
-import type { BarWeights, PlateModeKey, PlateStock, Unit } from '@/domain/types';
-import { fromKg, unitIncrement, unitLabel } from '@/domain/units';
-import { Icon } from '@/ui/Icon';
-import { LoadView, dual } from '@/ui/LoadView';
+import type { BarType, BarWeights, PlateModeKey, PlateStock, Unit } from '@/domain/types';
+import { fromKg, unitIncrement } from '@/domain/units';
+import { patchSettings, settings } from '@/state/store';
+import { LoadView } from './LoadView';
+import '@/styles/plates.css';
 
 export interface PlatesProps {
   plates: readonly PlateStock[];
@@ -28,27 +23,28 @@ export interface PlatesProps {
   initialMode?: PlateModeKey;
   exerciseName?: string;
   onModeChange?: (mode: PlateModeKey) => void;
-  /** Peso en la unidad del control (`unit`), no necesariamente kg. */
   onUse?: (weight: number) => void;
+  series?: number;
 }
 
-/** "3 discos de 3 kg + 1 disco de 1,25 kg" (en palabras se entiende mejor que "3 kg ×3"). */
-function perHoleWords(res: PlateSolution): string {
-  return res.perHole
-    .map((p) => {
-      const label = p.srcUnit === 'lb' ? `${fmtN(p.srcW)} lb` : `${fmtN(p.kg, 2)} kg`;
-      return `${fmtN(p.n, 0)} ${p.n > 1 ? 'discos' : 'disco'} de ${label}`;
-    })
-    .join(' + ');
+function label(p: Pick<PlateGroup, 'srcW' | 'srcUnit'>) {
+  return fmtN(p.srcW, 2) + ' ' + p.srcUnit;
 }
 
-function usageWords(res: PlateSolution): string {
-  return res.usage
-    .map((u) => {
-      const label = u.srcUnit === 'lb' ? `${fmtN(u.srcW)} lb` : `${fmtN(u.kg, 2)} kg`;
-      const left = u.have - u.used;
-      return `${fmtN(u.used, 0)} de tus ${fmtN(u.have, 0)} discos de ${label}${left > 0 ? ` · te quedan ${fmtN(left, 0)}` : ''}`;
+function describe(list: string[]) {
+  return (
+    [...new Set(list)].map((w) => list.filter((x) => x === w).length + ' × ' + w).join(' + ') ||
+    'Sin discos'
+  );
+}
+
+function changes(now: string[], before: string[]) {
+  return [...new Set([...before, ...now])]
+    .map((w) => {
+      const delta = now.filter((x) => x === w).length - before.filter((x) => x === w).length;
+      return delta ? (delta > 0 ? 'Añade ' : 'Quita ') + Math.abs(delta) + ' × ' + w : '';
     })
+    .filter(Boolean)
     .join(' · ');
 }
 
@@ -61,214 +57,277 @@ export function Plates({
   exerciseName,
   onModeChange,
   onUse,
+  series,
 }: PlatesProps) {
-  const [mode, setMode] = useState<PlateModeKey>(initialMode ?? 'bar');
-  const [barKey, setBarKey] = useState<'olimpica' | 'ez'>('olimpica');
+  const [mode, setMode] = useState<PlateModeKey>(initialMode ?? 'db2');
   const [target, setTarget] = useState(() => inputNum(initialTarget));
-
-  const spec = modeSpec(mode);
-  const step = unitIncrement(unit);
-  const label = unitLabel(unit);
-  const hasTarget = target.trim() !== '';
-
+  const barKey = barType(bars, /\bez\b/i.test(exerciseName ?? ''));
+  const pair = mode === 'db2',
+    bar = mode === 'bar',
+    iron = mode === 'db1' && !!bars.iron;
+  const connected = bar && (barKey === 'kit' || barKey === 'interior');
+  const split = bar && barKey === 'interior';
+  const valid = target !== '' && Number(target) >= 0;
   const res = useMemo(
-    () => (hasTarget ? solvePlates(Number(target), { plates, bars, mode, unit, barKey }) : null),
-    [hasTarget, target, plates, bars, mode, unit, barKey],
+    () => solvePlates(valid ? Number(target) : 0, { plates, bars, mode, unit, barKey }),
+    [valid, target, plates, bars, mode, unit, barKey],
   );
-  const max = useMemo(
-    () => maxLoadable({ plates, bars, mode, barKey }),
-    [plates, bars, mode, barKey],
-  );
-  const usable = res ? Math.round(fromKg(res.achieveKg, unit) * 100) / 100 : null;
-
-  function pickMode(next: PlateModeKey) {
-    setMode(next);
-    onModeChange?.(next);
-  }
-
-  function nudge(delta: number) {
-    const current = Number(target) || 0;
-    setTarget(inputNum(Math.max(0, Math.round((current + delta) * 100) / 100)));
-  }
-
-  return (
-    <div class="col" style="gap:11px">
-      {exerciseName ? (
-        <div class="tiny muted">
-          Ejercicio: <b>{exerciseName}</b>
-        </div>
-      ) : null}
-
-      <div>
-        <div class="label" style="margin-bottom:6px">
-          Cómo se carga
-        </div>
-        <div class="mode-grid">
-          {PLATE_MODE_KEYS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              class={`mode-tile ${key === mode ? 'on' : ''}`}
-              title={PLATE_MODES[key].hint}
-              aria-pressed={key === mode}
-              onClick={() => pickMode(key)}
-            >
-              <Icon name={PLATE_MODES[key].icon} />
-              <span>{PLATE_MODES[key].label}</span>
-            </button>
-          ))}
-        </div>
+  const value = (kg: number) => round(fromKg(kg, unit), 2);
+  const amount = (kg: number) => fmtN(value(kg), 2) + ' ' + unit;
+  const discs = res.perHole.flatMap((p) => Array<PlateGroup>(p.n).fill(p));
+  const cut = split ? Math.ceil(discs.length / 2) : discs.length;
+  const outer = discs.slice(0, cut),
+    inner = discs.slice(cut);
+  const mount = {
+    key: bar ? barKey : iron ? 'iron' : mode,
+    outer: outer.map(label),
+    inner: inner.map(label),
+  };
+  const previous = settings.value.lastMount;
+  const diff = value(res.achieveKg) - Number(target);
+  const actual = value(res.achieveKg);
+  const changeBars = (update: Partial<BarWeights>) =>
+    patchSettings({ bars: { ...bars, ...update } });
+  const choose = (kg: number) => setTarget(inputNum(value(kg)));
+  const step = (dir: number) => {
+    const next = dir > 0 ? res.aboveKg : res.belowKg;
+    if (res.noPlates)
+      setTarget(inputNum(Math.max(0, round(Number(target) + dir * unitIncrement(unit), 2))));
+    else if (next !== null) choose(next);
+  };
+  const canUse = valid && (actual > 0 || res.noPlates) && series !== 0;
+  function zone(name: string, key: 'inner' | 'outer') {
+    const change =
+      previous?.key === mount.key && Array.isArray(previous[key])
+        ? changes(mount[key], previous[key])
+        : '';
+    return (
+      <div class="pc-zone">
+        <small>{name}</small>
+        <strong>{describe(mount[key])}</strong>
+        {change && <div class="accent">{change}</div>}
       </div>
-
-      <div class="grid c2">
-        <label class="field">
-          <span class="label">Peso objetivo ({label})</span>
+    );
+  }
+  return (
+    <div class="pc">
+      <div class="pc-tabs">
+        {(['db2', 'db1', 'bar', 'none'] as const).map((key) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={key === mode}
+            onClick={() => {
+              setMode(key);
+              onModeChange?.(key);
+            }}
+          >
+            {PLATE_MODES[key].label}
+          </button>
+        ))}
+      </div>
+      <div class="pc-row">
+        <label>
+          Objetivo · {unit}
           <input
-            class="input num"
+            aria-label={`Peso objetivo (${unit})`}
+            class="input"
             type="number"
             inputmode="decimal"
-            step={step}
+            step="any"
             min="0"
+            placeholder="—"
             value={target}
-            placeholder={unit === 'lb' ? '225' : '100'}
             onInput={(e) => setTarget(e.currentTarget.value)}
           />
         </label>
-        <div class="field">
-          <span class="label">{mode === 'bar' ? 'Barra' : 'Mango'}</span>
-          {mode === 'bar' ? (
-            <select
-              class="select"
-              aria-label={mode === 'bar' ? 'Barra' : 'Mango'}
-              value={barKey}
-              onChange={(e) => setBarKey(e.currentTarget.value as 'olimpica' | 'ez')}
-            >
-              {(['olimpica', 'ez'] as const).map((key) => (
-                <option key={key} value={key}>
-                  Barra {key === 'ez' ? 'EZ' : ''} · {fmtN(bars[key], 1)} kg
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div class="tiny muted">
-              {spec.handle
-                ? `${fmtN(bars.mancuerna, 1)} kg por mango`
-                : 'este ejercicio no lleva discos'}
-            </div>
-          )}
+        {mode === 'db1' && (
+          <select
+            class="select"
+            aria-label="Mango"
+            value={iron ? 'iron' : 'kit'}
+            onChange={(e) => changeBars({ iron: e.currentTarget.value === 'iron' })}
+          >
+            <option value="kit">Kit ajustable</option>
+            <option value="iron">Hierro</option>
+          </select>
+        )}
+        {bar && (
+          <select
+            class="select"
+            aria-label="Barra"
+            value={barKey}
+            onChange={(e) => changeBars({ barType: e.currentTarget.value as BarType })}
+          >
+            <option value="interior">Interior + exterior</option>
+            <option value="kit">Solo exteriores</option>
+            <option value="olimpica">Olímpica</option>
+            <option value="ez">Barra EZ</option>
+          </select>
+        )}
+        {!bar && mode !== 'db1' && target && (
+          <button
+            class="pc-clear"
+            type="button"
+            onClick={() => setTarget('')}
+            aria-label="Limpiar objetivo"
+          >
+            ×
+          </button>
+        )}
+      </div>
+      <div class="pc-center">
+        {pair
+          ? 'Peso por mano'
+          : bar
+            ? 'Peso total de la barra'
+            : res.noPlates
+              ? 'Peso a registrar'
+              : 'Peso de la mancuerna'}
+        <div class="pc-step">
+          <button
+            type="button"
+            aria-label="Peso anterior"
+            disabled={res.noPlates ? !(Number(target) > 0) : res.belowKg === null}
+            onClick={() => step(-1)}
+          >
+            −
+          </button>
+          <strong aria-live="polite">
+            {valid ? fmtN(actual, 2) : '—'} <span>{unit}</span>
+          </strong>
+          <button
+            type="button"
+            aria-label="Peso siguiente"
+            disabled={!res.noPlates && res.aboveKg === null}
+            onClick={() => step(1)}
+          >
+            +
+          </button>
         </div>
+        <small>
+          {!valid
+            ? 'Escribe un objetivo o elige un peso'
+            : pair
+              ? amount(2 * res.achieveKg) + ' entre ambas · Se anota ' + amount(res.achieveKg)
+              : connected
+                ? 'Dos mangos unidos · Conector de ' + amount(bars.conector ?? 0)
+                : res.noPlates
+                  ? 'Máquina o peso fijo'
+                  : (bar ? 'Barra' : 'Mango') + ' de ' + amount(res.handleKg)}
+        </small>
       </div>
-
-      <div class="row" style="gap:6px">
-        <button type="button" class="btn sm ghost" onClick={() => nudge(-step)}>
-          -{fmtN(step)}
-        </button>
-        <button type="button" class="btn sm ghost" onClick={() => nudge(step)}>
-          +{fmtN(step)}
-        </button>
-        <button type="button" class="btn sm quiet" onClick={() => setTarget('')}>
-          Limpiar
-        </button>
-      </div>
-
-      {res ? (
+      {!res.noPlates && (
         <>
-          <div class="card tight plates-result">
-            <div class="plates-result-main">
-              <span class="plates-result-label">
-                {res.noPlates
-                  ? 'Sin discos'
-                  : res.mode === 'bar'
-                    ? 'Por lado'
-                    : res.mode === 'db2'
-                      ? 'Por extremo · cada mancuerna'
-                      : 'Por extremo'}
-              </span>
-              <strong>
-                {res.noPlates
-                  ? `usa ${dual(res.achieveKg, unit)}`
-                  : perHoleWords(res) || 'sin discos'}
-              </strong>
+          <div class="pc-card">
+            <div class="pc-row">
+              <b>
+                {pair
+                  ? 'Ambas iguales'
+                  : connected
+                    ? 'Kit en modo barra'
+                    : bar
+                      ? 'Barra'
+                      : iron
+                        ? 'Mancuerna de hierro'
+                        : 'Kit ajustable'}
+              </b>
+              <small class="accent">
+                {!valid
+                  ? 'Sin objetivo'
+                  : res.exact
+                    ? 'Objetivo exacto'
+                    : Math.abs(diff) < 0.005
+                      ? 'Aproximado'
+                      : (diff > 0 ? '+' : '−') +
+                        fmtN(Math.abs(diff), 2) +
+                        ' ' +
+                        unit +
+                        ' del objetivo'}
+              </small>
             </div>
-            <div class="kv">
-              <span class="k">
-                {res.mode === 'bar'
-                  ? 'Total en la barra'
-                  : res.mode === 'db2'
-                    ? 'Peso de cada mancuerna'
-                    : res.mode === 'db1'
-                      ? 'Peso de la mancuerna'
-                      : 'Peso a usar'}
-              </span>
-              <span class="v">
-                {dual(res.achieveKg, unit)}{' '}
-                {res.noPlates ? null : res.exact ? (
-                  <span class="ok">exacto</span>
-                ) : (
-                  <span class="warn">
-                    {res.diffKg > 0 ? 'te quedas ' : 'te pasas '}
-                    {fmtN(Math.abs(res.diffKg), 2)} kg
-                  </span>
-                )}
-              </span>
-            </div>
-            {res.noPlates ? null : (
-              <>
-                <div class="tiny muted plates-result-meta">
-                  {fmtN(res.discsTotal, 0)} discos en total
-                  {res.mode === 'db2'
-                    ? ` · ${fmtN(res.discsPerHole * 2, 0)} por mancuerna`
-                    : ''}
-                  {` · ${res.mode === 'bar' ? 'barra' : 'mango'} ${dual(res.handleKg, unit)}`}
-                  {` · máximo ${dual(max.totalKg, unit)}`}
-                </div>
-              </>
+            <LoadView {...{ pair, bar, connected, iron, inner, outer }} />
+            {zone(
+              split
+                ? 'Exterior de cada lado'
+                : bar
+                  ? 'En cada lado de la barra'
+                  : 'En cada extremo',
+              'outer',
             )}
+            {split && zone('Interior de cada lado', 'inner')}
+            <small>
+              {res.discsTotal} discos en total · {amount(res.sideKg)} por {bar ? 'lado' : 'extremo'}{' '}
+              · Máx. {amount(res.maxKg)}
+              {pair ? ' por mano' : ''}
+            </small>
           </div>
-
-          <LoadView res={res} unit={unit} />
-
-          {res.usage.length ? (
-            <div class="tiny muted">De tu inventario: {usageWords(res)}</div>
-          ) : null}
-
-          {res.noPlates || res.exact ? null : (
-            <>
-              <div class="tiny muted">También puedes cargar:</div>
-              <div class="hr-scroll">
-                {[res.belowKg, res.aboveKg]
-                  .filter((v): v is number => v !== null)
-                  .map((kg) => (
-                    <button
-                      key={kg}
-                      type="button"
-                      class="chip"
-                      onClick={() => setTarget(inputNum(Math.round(fromKg(kg, unit) * 100) / 100))}
-                    >
-                      {fmtN(Math.round(fromKg(kg, unit) * 100) / 100, 2)} {label} ·{' '}
-                      {kg < res.achieveKg ? 'más ligero' : 'más pesado'}
-                    </button>
-                  ))}
-              </div>
-            </>
-          )}
-
-          {onUse && usable !== null ? (
-            <button type="button" class="btn primary" onClick={() => onUse(usable)}>
-              Usar {fmtN(usable, 2)} {label}
-            </button>
-          ) : null}
+          <div class="pc-row">
+            <b>Pesos disponibles</b>
+            <small>
+              {unit} {pair ? 'por mano' : 'en total'}
+            </small>
+          </div>
+          <div class="pc-choices">
+            {res.nearbyKg
+              .filter((kg) => kg > 0)
+              .map((kg) => (
+                <button
+                  key={kg}
+                  type="button"
+                  aria-pressed={valid && value(kg) === actual}
+                  onClick={() => choose(kg)}
+                >
+                  {fmtN(value(kg), 2)}
+                </button>
+              ))}
+          </div>
+          {res.maxKg === 0 && <small>Revisa el inventario en Ajustes → Discos.</small>}
         </>
-      ) : (
-        <div class="tiny muted">
-          Escribe un peso y te digo qué discos poner (los mismos discos en{' '}
-          {mode === 'db2'
-            ? 'cada extremo de las dos mancuernas'
-            : mode === 'bar'
-              ? 'cada lado de la barra'
-              : 'cada extremo'}
-          , sin inventarte ninguno).
-        </div>
+      )}
+      {onUse && (
+        <button
+          type="button"
+          disabled={!canUse}
+          class="btn primary"
+          onClick={() => {
+            if (!canUse) return;
+            if (!res.noPlates) patchSettings({ lastMount: mount });
+            onUse(actual);
+          }}
+        >
+          {series === 0
+            ? 'Sin series pendientes'
+            : (series ? 'Usar ' : 'Tomar como referencia ') +
+              (valid ? amount(res.achieveKg) : '') +
+              (pair ? ' por mano' : '') +
+              (series ? ' · Serie ' + series : '')}
+        </button>
+      )}
+      {!res.noPlates && (
+        <details>
+          <summary>Inventario y ajustes del montaje</summary>
+          {inventory(plates).map((item) => (
+            <div key={label(item)} class="pc-row">
+              <b>{label(item)}</b>
+              <span>
+                {res.usage.find((p) => p.srcUnit === item.srcUnit && p.srcW === item.srcW)?.used ??
+                  0}{' '}
+                de {item.discs} usados
+              </span>
+            </div>
+          ))}
+          <p>
+            Discos compartidos en kg y lb. Comprueba el espacio físico antes de cerrar los seguros.
+          </p>
+          {(!bar || connected) && (
+            <small>
+              Máximo de {endCapacity(bars)} discos por extremo · Mango de{' '}
+              {amount(iron ? (bars.hierro ?? 0) : bars.mancuerna)}. Configurable en Ajustes →
+              Discos.
+            </small>
+          )}
+        </details>
       )}
     </div>
   );

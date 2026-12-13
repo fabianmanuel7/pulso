@@ -1,15 +1,7 @@
-/**
- * Modal de discos de un ejercicio: el `Plates` ya portado dentro del primitivo
- * `Modal`, en vez de en línea (el dibujo es ancho y en móvil empujaría las series).
- *
- * El peso inicial es el último peso ≠ 0 de la entrada (antes `views-train.js:477`) y
- * "Usar X" lo escribe donde decida `plateTarget` — la primera serie pendiente sin
- * peso, si no la última (`views-train.js:485`). El modo de carga se recuerda POR
- * EJERCICIO, como, así que al reabrirlo sale el que usarías.
- */
-import { plateInitialWeight } from '@/domain/session';
+import { suggestPlateMode } from '@/domain/plates';
+import { plateInitialWeight, plateTarget } from '@/domain/session';
 import type { ActiveEntry, Unit } from '@/domain/types';
-import { rememberPlateMode, settings } from '@/state/store';
+import { equipment, exercises, rememberPlateMode, settings } from '@/state/store';
 import { Modal } from './Modal';
 import { Plates } from './Plates';
 
@@ -24,22 +16,21 @@ export interface PlatesModalProps {
 
 export function PlatesModal({ entry, unit, onClose, onUse }: PlatesModalProps) {
   const s = settings.value;
+  const ex = exercises.value.find((item) => item.id === entry.exId);
+  const mode = suggestPlateMode(ex ?? { name: entry.name }, {
+    saved: s.plateModes[entry.exId],
+    hasAdjustableDumbbells: equipment.value.mancuernas_ajustables === true,
+    hasBarbell: equipment.value.barra_olimpica === true,
+  });
   return (
-    <Modal
-      title={`Discos · ${entry.name}`}
-      onClose={onClose}
-      foot={
-        <button type="button" class="btn ghost" onClick={onClose}>
-          Cerrar
-        </button>
-      }
-    >
+    <Modal title={`Discos · ${entry.name}`} onClose={onClose}>
       <Plates
         plates={s.plates}
         bars={s.bars}
         unit={unit}
         initialTarget={plateInitialWeight(entry) || ''}
-        initialMode={s.plateModes[entry.exId] ?? 'bar'}
+        initialMode={mode}
+        series={plateTarget(entry) + 1}
         exerciseName={entry.name}
         onModeChange={(mode) => rememberPlateMode(entry.exId, mode)}
         onUse={onUse}

@@ -3,7 +3,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { PLATES_DEFAULT } from './defaults';
+import { seedExercises } from './seed';
+import { BARS_DEFAULT, PLATES_DEFAULT } from './defaults';
 import { KG_PER_LB, toKg } from './units';
 import {
   capsFor,
@@ -157,7 +158,7 @@ describe('solvePlates', () => {
     /* 103 kg se resuelve con 8×3 + 2×2,5 + 4×5 lb + 3×2,5 lb por lado */
     const res = solvePlates(103, { plates, handleKg: 20 });
     expect(Math.abs(res.diffKg)).toBeLessThanOrEqual(0.1);
-    expect(res.exact).toBe(true);
+    expect(res.exact).toBe(false);
   });
 
   it('avisa de la diferencia cuando el peso no es alcanzable', () => {
@@ -310,5 +311,39 @@ describe('suggestPlateMode', () => {
     );
     expect(suggestPlateMode({ name: 'Máquina rara' }, { hasBarbell: true })).toBe('bar');
     expect(suggestPlateMode({ name: 'Máquina rara' })).toBe('none');
+  });
+});
+
+describe('kit ajustable compartido', () => {
+  const opts = { plates: PLATES_DEFAULT, bars: BARS_DEFAULT };
+  it('mezcla unidades por mano, sin superar el stock, con las cuatro caras iguales', () => {
+    const curl = seedExercises().find((ex) => ex.name === 'Curl Martillo')!;
+    const mode = suggestPlateMode(curl, { hasAdjustableDumbbells: true });
+    expect(mode).toBe('db2');
+    const result = solvePlates(10, { ...opts, mode });
+    expect(result.achieveKg).toBeCloseTo(9.768, 3);
+    expect(result.exact).toBe(false);
+    expect(result.discsTotal).toBe(12);
+    expect(result.usage.map((p) => p.used)).toEqual([4, 4, 4]);
+    expect(result.perHole.map((p) => p.srcUnit)).toContain('lb');
+  });
+  it('respeta los límites por zona, el conector y ambos mangos', () => {
+    const bars = { ...BARS_DEFAULT, conector: 1, mancuerna: 0.5 };
+    const full = solvePlates(41, { ...opts, bars, mode: 'bar' });
+    expect(full.exact).toBe(true);
+    expect(full.discsPerHole).toBe(8);
+    expect(maxLoadable({ ...opts, bars, mode: 'bar', barKey: 'kit' }).totalKg).toBe(26);
+    expect(
+      solvePlates(41, { ...opts, bars: { ...bars, capacity: 2 }, mode: 'bar' }).achieveKg,
+    ).toBe(26);
+  });
+  it('el mango de hierro solo afecta a la mancuerna individual', () => {
+    const bars = { ...BARS_DEFAULT, iron: true, hierro: 1 };
+    expect(solvePlates(11, { ...opts, bars, mode: 'db1' }).perHole[0]).toMatchObject({
+      srcW: 2.5,
+      srcUnit: 'kg',
+      n: 2,
+    });
+    expect(solvePlates(11, { ...opts, bars, mode: 'db2' }).handleKg).toBe(0);
   });
 });

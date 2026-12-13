@@ -250,8 +250,11 @@ export function buildContext(params: BuildContextParams): string {
   out.push(
     `Inventario de discos (unidades = discos sueltos; en kg, con original entre paréntesis si es lb): ${plates || 'sin discos'}`,
   );
+  const pair = maxLoadable({ plates: settings.plates, bars: settings.bars, mode: 'db2' });
+  const single = maxLoadable({ plates: settings.plates, bars: settings.bars, mode: 'db1' });
   const load = maxLoadable({ plates: settings.plates, bars: settings.bars, mode: 'bar' });
   out.push(
+    `Con dos mancuernas iguales indica el peso por mano (máximo ${fmtN(pair.totalKg, 2)} kg por mano). Con una, máximo ${fmtN(single.totalKg, 2)} kg. Para barra indica el peso total. Todos los mangos comparten discos en kg y lb.`,
     `Barra principal: ${fmtN(load.handleKg, 2)} kg | Máximo cargable total: ${fmtN(load.totalKg, 2)} kg`,
   );
   out.push('');

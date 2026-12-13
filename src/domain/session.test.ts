@@ -1043,9 +1043,9 @@ describe('normalizeActiveSession', () => {
 /* ---------- discos ---------- */
 
 describe('plateInitialWeight', () => {
-  it('coge el último peso distinto de cero, no el de la última serie', () => {
-    expect(plateInitialWeight(entrada([40, 45, '', '']))).toBe(45);
-    expect(plateInitialWeight(entrada([40, 0, 42.5]))).toBe(42.5);
+  it('previsualiza la primera pendiente aunque la última tenga otro peso', () => {
+    expect(plateInitialWeight(entrada([40, 45, '', ''], [true,false,false,false]))).toBe(45);
+    expect(plateInitialWeight(entrada([40, 0, 42.5]))).toBe(40);
     expect(plateInitialWeight(entrada([40]))).toBe(40);
   });
 
@@ -1056,19 +1056,19 @@ describe('plateInitialWeight', () => {
 });
 
 describe('plateTarget', () => {
-  it('escribe en la primera serie sin marcar y con el peso vacío', () => {
+  it('escribe en la primera serie sin marcar', () => {
     expect(plateTarget(entrada(['', '', '']))).toBe(0);
-    expect(plateTarget(entrada([50, '', '', '']))).toBe(1);
-    expect(plateTarget(entrada([50, 55, '', '']))).toBe(2);
+    expect(plateTarget(entrada([50, '', '', '']))).toBe(0);
+    expect(plateTarget(entrada([50, 55, '', '']))).toBe(0);
   });
 
   it('una serie marcada no es destino aunque venga sin peso', () => {
     expect(plateTarget(entrada(['', ''], [true, false]))).toBe(1);
-    expect(plateTarget(entrada(['', ''], [true, true]))).toBe(1);
+    expect(plateTarget(entrada(['', ''], [true, true]))).toBe(-1);
   });
 
-  it('si todas tienen peso, la última (el botón siempre hace algo)', () => {
-    expect(plateTarget(entrada([50, 55, 60, 65]))).toBe(3);
+  it('si todas tienen peso, la primera pendiente', () => {
+    expect(plateTarget(entrada([50, 55, 60, 65]))).toBe(0);
   });
 
   it('una entrada sin series devuelve -1', () => {

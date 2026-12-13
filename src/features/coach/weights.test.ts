@@ -1,3 +1,4 @@
+import { BARS_DEFAULT, PLATES_DEFAULT } from '@/domain/defaults';
 import { describe, expect, it } from 'vitest';
 
 import type { Exercise, PlateStock, Session } from '@/domain/types';
@@ -62,7 +63,7 @@ describe('validateCoachPayloadWeights', () => {
     expect(out.warnings[0]).toContain('referencia fiable');
   });
 
-  it('permite el siguiente peso montable real y rechaza saltos o pesos imposibles', () => {
+  it('permite el siguiente peso montable real y ajusta pesos intermedios y rechaza saltos', () => {
     const out = validateCoachPayloadWeights({ exercises: [
       { exId: 'press', name: 'Press de banca', weight: 25 },
       { exId: 'press', name: 'Press de banca', weight: 30 },
@@ -71,7 +72,7 @@ describe('validateCoachPayloadWeights', () => {
     expect(out.payload).toEqual({ exercises: [
       { exId: 'press', name: 'Press de banca', weight: 25 },
       { exId: 'press', name: 'Press de banca' },
-      { exId: 'press', name: 'Press de banca' },
+      { exId: 'press', name: 'Press de banca', weight:20 },
     ] });
     expect(out.warnings).toHaveLength(2);
   });
@@ -119,5 +120,49 @@ describe('validateCoachPayloadWeights', () => {
     ] }));
     expect(out.payload).toEqual({ exercises: [{ exId: 'jalon' }] });
     expect(out.warnings[0]).toContain('siguiente escalón');
+  });
+});
+
+it('ajusta las series y la carga principal con el mismo límite y no modifica el original', () => {
+  const input = {
+    items: [
+      { exId: 'press', weight: 24, recommendation: { sets: [{ weight: 24 }, { weight: 30 }] } },
+    ],
+  };
+  const result = validateCoachPayloadWeights(input, snapshot());
+  expect(result.payload).toEqual({
+    items: [
+      { exId: 'press', weight: 25, recommendation: { sets: [{ weight: 25 }, { weight: null }] } },
+    ],
+  });
+  expect(input.items[0].weight).toBe(24);
+  expect(result.warnings).toHaveLength(2);
+});
+
+it('respeta el modo sin discos aunque no haya inventario', () => {
+  const input = { items: [{ exId: 'press', weight: 21 }] };
+  const snap = snapshot();
+  snap.settings.plateModes.press = 'none';
+  snap.settings.plates = [];
+  expect(validateCoachPayloadWeights(input, snap).payload).toEqual(input);
+});
+
+it('comprueba el escalón tras ajustar a discos y rechaza exceder el inventario', () => {
+  const snap = snapshot({ sessions: [session('press', 9.54)] });
+  snap.settings.bars = BARS_DEFAULT;
+  snap.settings.plates = [...PLATES_DEFAULT];
+  snap.settings.plateModes.press = 'db2';
+  const result = validateCoachPayloadWeights(
+    {
+      items: [
+        { exId: 'press', weight: 10 },
+        { exId: 'press', weight: 10.54 },
+        { exId: 'press', weight: 100 },
+      ],
+    },
+    snap,
+  );
+  expect(result.payload).toEqual({
+    items: [{ exId: 'press', weight: 9.77 }, { exId: 'press' }, { exId: 'press' }],
   });
 });

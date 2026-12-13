@@ -208,20 +208,6 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.5}
 .empty .ico{width:28px;height:28px;margin:0 auto 8px;color:var(--muted-2)}
 .hr-scroll{display:flex;gap:9px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
 .hr-scroll::-webkit-scrollbar{display:none}
-/* Cómo se carga (calculadora de discos): una tarjeta por modo, con su icono. */
-.mode-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-.mode-tile{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
-  min-height:66px;padding:8px 4px 7px;border-radius:var(--radius-sm);
-  border:1px solid var(--border);background:var(--surface-2);color:var(--muted);
-  font-size:11px;font-weight:650;line-height:1.15;text-align:center;
-  transition:background .16s,border-color .16s,color .16s,transform .12s;
-}
-.mode-tile .ico{width:24px;height:24px;stroke-width:1.7}
-.mode-tile.on{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 45%,var(--border));color:var(--accent-text)}
-.mode-tile:active{transform:scale(.97)}
-@media (max-width:390px){.mode-grid{grid-template-columns:repeat(2,1fr)}}
-@media (prefers-reduced-motion:reduce){.mode-tile{transition:none}}
 
 /* ---------- sesión / sets ---------- */
 .ex-card{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);overflow:hidden}
@@ -312,32 +298,6 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.5}
 .rest-ring .bg{stroke:var(--surface-4)}
 .rest-ring .fg{stroke:var(--accent);transition:stroke-dashoffset .25s linear}
 
-/* ---------- calculadora de discos ---------- */
-.plate{display:inline-flex;align-items:center;justify-content:center;min-width:42px;height:30px;padding:0 8px;border-radius:var(--radius-xs);font-family:var(--mono);font-size:12.5px;font-weight:650;border:1px solid var(--border);background:var(--surface-2)}
-.plates-result{display:grid;gap:8px}
-.plates-result-main{display:grid;gap:3px}
-.plates-result-label{font-size:10px;text-transform:uppercase;letter-spacing:.45px;color:var(--muted);font-weight:750}
-.plates-result-main strong{font-size:20px;line-height:1.2;letter-spacing:-.3px}
-.plates-result-meta{line-height:1.35}
-.plate.p25,.lv-chip.p25{background:#f87171;color:#2b0505;border-color:#f87171}
-.plate.p20,.lv-chip.p20{background:#60a5fa;color:#04162e;border-color:#60a5fa}
-.plate.p15,.lv-chip.p15{background:#fbbf24;color:#2b1a02;border-color:#fbbf24}
-.plate.p10,.lv-chip.p10{background:#34d399;color:#03251a;border-color:#34d399}
-.plate.p5,.lv-chip.p5{background:#e5e7eb;color:#20242c;border-color:#e5e7eb}
-.plate.p2,.lv-chip.p2{background:#c084fc;color:#210a33;border-color:#c084fc}
-.plate.p1,.lv-chip.p1{background:#94a3b8;color:#111820;border-color:#94a3b8}
-/* dibujo de la carga: los discos donde van de verdad (barra o mancuerna) */
-.load-vis{display:flex;flex-direction:column;gap:9px;padding:14px 10px 10px;background:var(--surface-2);border-radius:var(--radius-sm);margin:10px 0 0;overflow-x:auto}
-.lv-row{display:flex;align-items:center;justify-content:center;gap:6px;min-width:max-content}
-.lv-tag{flex:none;width:14px;text-align:center;font-family:var(--mono);font-size:11px;color:var(--muted)}
-.lv-side{display:flex;align-items:center;gap:3px}
-.lv-chip{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:30px;height:38px;border-radius:6px;border:1px solid var(--border);background:var(--surface-3);font-family:var(--mono);line-height:1;flex:none}
-.lv-chip.lv-back{width:30px;margin-right:-28px;opacity:.62}  /* pila: solo asoma una franja */
-.lv-chip b{font-size:11.5px;font-weight:700}
-.lv-chip i{margin-top:2px;font-size:8.5px;font-style:normal;opacity:.72}
-.lv-grip{flex:none;width:54px;height:11px;border-radius:5px;background:linear-gradient(180deg,var(--surface-4),var(--muted-2))}
-.lv-bar{flex:none;width:100px;height:7px;border-radius:4px;background:linear-gradient(180deg,var(--surface-4),var(--muted-2))}
-.lv-cap{font-size:11.5px;color:var(--muted);text-align:center}
 
 /* ---------- gráficos ---------- */
 .chart-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:9px;font-size:11.5px;color:var(--muted)}

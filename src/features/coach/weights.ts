@@ -4,17 +4,19 @@
  * Las cifras solo se conservan si el historial contiene una serie terminada
  * de ese mismo ejercicio. Con historial se admiten cargas ya demostradas y,
  * como máximo, el siguiente escalón: con discos se calcula en el inventario
- * actual; en máquinas y material fijo se usa el incremento del perfil. Una
- * carga que requiere discos también debe ser montable de forma exacta.
+ * actual; en máquinas y material fijo se usa el incremento del perfil. Las cargas con discos se ajustan al montaje más cercano dentro del límite.
  * `0` para peso corporal y `null`/ausencia (sin prescripción) se conservan.
  *
  * Función pura: no modifica el payload ni consulta estado global.
  */
 import { norm } from '@/domain/text';
-import { inventory, solvePlates, suggestPlateMode } from '@/domain/plates';
+import { adaptiveLoadOptions } from '@/domain/adaptive';
+import { fmtN } from '@/domain/format';
+import { round } from '@/domain/num';
+import { inventory, solvePlates } from '@/domain/plates';
 import { fromKg, toKg } from '@/domain/units';
 import type { EquipmentMap } from '@/domain/data';
-import type { Exercise, PlateStock, Session, Settings, Unit } from '@/domain/types';
+import type { Exercise, Session, Settings, Unit } from '@/domain/types';
 
 export interface CoachWeightSnapshot {
   settings: Pick<Settings, 'units' | 'plates' | 'bars' | 'plateModes' | 'increment'>;
@@ -42,7 +44,10 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function resolvedExercise(item: Record<string, unknown>, exercises: readonly Exercise[]): Exercise | undefined {
+function resolvedExercise(
+  item: Record<string, unknown>,
+  exercises: readonly Exercise[],
+): Exercise | undefined {
   const id = typeof item.exId === 'string' ? item.exId : '';
   if (id) {
     const byId = exercises.find((exercise) => exercise.id === id);
@@ -62,17 +67,27 @@ function histories(sessions: readonly Session[], unit: Unit): Map<string, Exerci
     for (const entry of session.entries ?? []) {
       if (!entry || typeof entry.exId !== 'string' || !entry.exId) continue;
       const valid = (entry.sets ?? []).filter(
-        (set) => set.done === true && typeof set.weight === 'number' && Number.isFinite(set.weight) && set.weight > 0,
+        (set) =>
+          set.done === true &&
+          typeof set.weight === 'number' &&
+          Number.isFinite(set.weight) &&
+          set.weight > 0,
       );
       if (!valid.length) continue;
       const previous = out.get(entry.exId);
       if (previous && previous.at > at) continue;
       const max = Math.max(...valid.map((set) => fromKg(toKg(set.weight, session.unit), unit)));
-      const failed = entry.adaptation?.feedback === 'difficulty' || valid.some(
-        (set) => typeof set.rpe === 'number' && Number.isFinite(set.rpe) && set.rpe >= 8.5,
-      );
+      const failed =
+        entry.adaptation?.feedback === 'difficulty' ||
+        valid.some(
+          (set) => typeof set.rpe === 'number' && Number.isFinite(set.rpe) && set.rpe >= 8.5,
+        );
       if (previous?.at === at) {
-        out.set(entry.exId, { max: Math.max(previous.max, max), failed: previous.failed || failed, at });
+        out.set(entry.exId, {
+          max: Math.max(previous.max, max),
+          failed: previous.failed || failed,
+          at,
+        });
       } else {
         out.set(entry.exId, { max, failed, at });
       }
@@ -87,32 +102,6 @@ function needsDiscs(exercise: Exercise): boolean {
   return /(^|[&|])\s*(barra_olimpica|barra_ez|mancuernas_ajustables)\s*($|[&|])/.test(
     String(exercise.equip ?? '').toLowerCase(),
   );
-}
-
-function loadOptions(exercise: Exercise, snap: CoachWeightSnapshot) {
-  const mode = suggestPlateMode(exercise, {
-    saved: snap.settings.plateModes?.[exercise.id],
-    hasAdjustableDumbbells: snap.equipment.mancuernas_ajustables === true,
-    hasBarbell: snap.equipment.barra_olimpica === true,
-  });
-  const equip = `${exercise.equip} ${exercise.name}`.toLowerCase();
-  const barKey = /barra_ez|barra ez|ez/.test(equip) ? 'ez' : 'olimpica';
-  const handleKg = mode === 'bar' ? snap.settings.bars?.[barKey] : snap.settings.bars?.mancuerna;
-  return { mode, handleKg };
-}
-
-function nextDiscsWeight(previous: number, snap: CoachWeightSnapshot, exercise: Exercise): number | null {
-  const opts = loadOptions(exercise, snap);
-  const solverOpts = {
-    plates: snap.settings.plates as readonly PlateStock[],
-    bars: snap.settings.bars,
-    mode: opts.mode,
-    unit: snap.settings.units,
-    handleKg: opts.handleKg,
-  };
-  const solved = solvePlates(previous, solverOpts);
-  if (solved.aboveKg === null) return null;
-  return fromKg(solved.aboveKg, snap.settings.units);
 }
 
 function validateWeight(
@@ -136,21 +125,32 @@ function validateWeight(
   if (!evidence) return { keep: false, reason: 'sin historial fiable' };
 
   let maxAllowed = evidence.max + (evidence.failed ? 0 : Math.max(0, snap.settings.increment || 0));
-  if (needsDiscs(exercise)) {
-    if (!inventory(snap.settings.plates).length) return { keep: false, reason: 'inventario de discos desconocido o vacío' };
-    const next = evidence.failed ? null : nextDiscsWeight(evidence.max, snap, exercise);
-    maxAllowed = next ?? evidence.max;
-    const solved = solvePlates(raw, {
+  if (!exercise.bw && needsDiscs(exercise) && snap.settings.plateModes[exercise.id] !== 'none') {
+    if (!inventory(snap.settings.plates).length)
+      return { keep: false, reason: 'inventario de discos desconocido o vacío' };
+    const unit = snap.settings.units;
+    const opts = {
       plates: snap.settings.plates,
       bars: snap.settings.bars,
-      ...loadOptions(exercise, snap),
-      unit: snap.settings.units,
-    });
-    if (!solved.exact || Math.abs(fromKg(solved.achieveKg, snap.settings.units) - raw) > 0.1) {
-      return { keep: false, reason: 'carga no montable con el inventario actual' };
-    }
+      unit,
+      ...adaptiveLoadOptions(exercise, snap.settings, snap.equipment),
+    };
+    const display = (kg: number) => round(fromKg(kg, unit), 2);
+    const previous = solvePlates(evidence.max, opts);
+    const next =
+      display(previous.achieveKg) > round(evidence.max, 2) ? previous.achieveKg : previous.aboveKg;
+    maxAllowed = !evidence.failed && next !== null ? display(next) : round(evidence.max, 2);
+    if (raw > display(previous.maxKg) + 1e-8)
+      return { keep: false, reason: 'supera el siguiente escalón respaldado por historial' };
+    const solved = solvePlates(raw, opts);
+    const weight = display(solved.achieveKg);
+    if (weight > maxAllowed)
+      return { keep: false, reason: 'supera el siguiente escalón respaldado por historial' };
+    if (weight <= 0) return { keep: false, reason: 'carga no montable dentro del límite' };
+    return { keep: true, weight };
   }
-  if (raw > maxAllowed + 0.1) return { keep: false, reason: 'supera el siguiente escalón respaldado por historial' };
+  if (raw > maxAllowed + 0.1)
+    return { keep: false, reason: 'supera el siguiente escalón respaldado por historial' };
   return { keep: true, weight: raw };
 }
 
@@ -176,6 +176,17 @@ export function validateCoachPayloadWeights(
     }
   };
 
+  const adjusted = (item: Record<string, unknown>, raw: unknown, weight?: number) => {
+    if (typeof raw !== 'number' || weight === undefined || raw === weight) return;
+    const name = typeof item.name === 'string' ? item.name : 'Ejercicio';
+    const message = `${name}: carga ajustada de ${fmtN(raw, 2)} a ${fmtN(weight, 2)} ${snap.settings.units} según tus discos.`;
+    if (!warned.has(message)) {
+      warned.add(message);
+      warnings.push(message);
+    }
+    delete item.basis;
+  };
+
   const cleanExercise = (value: unknown): unknown => {
     const item = record(value);
     if (!item) return value;
@@ -183,6 +194,7 @@ export function validateCoachPayloadWeights(
     const copy: Record<string, unknown> = { ...item };
     const main = validateWeight(item.weight, exercise, history, snap);
     if (main.keep) {
+      adjusted(copy, item.weight, main.weight);
       if (item.weight !== undefined && item.weight !== null) copy.weight = main.weight;
     } else {
       delete copy.weight;
@@ -196,7 +208,10 @@ export function validateCoachPayloadWeights(
         const set = record(value);
         if (!set || set.weight === undefined || set.weight === null) return value;
         const checked = validateWeight(set.weight, exercise, history, snap);
-        if (checked.keep) return { ...set, weight: checked.weight };
+        if (checked.keep) {
+          adjusted(copy, set.weight, checked.weight);
+          return { ...set, weight: checked.weight };
+        }
         warn(item, checked.reason ?? 'recomendación no validada');
         return { ...set, weight: null };
       });

@@ -168,14 +168,18 @@ pantalla completa y funciona offline).
   queda **vacío**; si la carga varió, usa una referencia realmente levantada.
 - **RPE por serie opcional** (_Ajustes → Entrenamiento_). Añade una columna en la vista habitual para
   apuntar el esfuerzo de cada serie (1-10). Se guarda con la sesión y aparece en el detalle.
-- **Calculadora de discos** integrada (y como herramienta suelta) con **modo de carga**: barra, **1
-  mancuerna** (unilateral) o **2 mancuernas** cargables. El mismo inventario no rinde igual en cada caso
-  (dos mancuernas necesitan el doble de discos para el mismo peso), así que calcula discos **por lado o
-  por extremo**, busca el **peso más cercano** al pedido (nunca uno imposible de montar), propone las dos
-  alternativas de al lado y aplica el peso real al ejercicio. El modo se recuerda por ejercicio.
-- **Inventario en kg o lb (mezclables)**: cada disco guarda su medida y su unidad; el cálculo se hace
-  **siempre en kilogramos** y el resultado se muestra en ambas unidades (p. ej. un disco de 45 lb aparece
-  como «20,41 kg · 45 lb»), también el máximo cargable y la equivalencia del objetivo.
+- **Calculadora de discos** en Hoy → Herramientas o desde un ejercicio. En «2 mancuernas»
+  introduce el peso **por mano**. El dibujo repite el mismo montaje en los cuatro extremos.
+  En «1 mancuerna» se usa un solo mango y en «Barra» se indica la carga total.
+  La barra conectada admite discos a ambos lados de cada empuñadura. También puedes elegir
+  el montaje con discos solo en los extremos exteriores.
+- Los discos en **kg y lb** comparten inventario. Cada medida conserva su unidad original.
+  Pulso busca la combinación simétrica más cercana al objetivo. En caso de empate elige la
+  más ligera. Los botones − y + recorren los montajes disponibles. Al aplicar una carga se
+  actualiza la primera serie pendiente sin cambiar las series terminadas.
+- Configura en **Ajustes → Material y equipamiento → Discos** el peso de cada mango vacío y
+  la capacidad por extremo. El número de discos es una estimación del espacio disponible.
+  Comprueba el grosor, el espacio para los cierres y el límite de carga del fabricante.
 - **Repetir cualquier sesión anterior** recupera serie por serie los pesos y repeticiones registrados,
   además del descanso y las indicaciones del ejercicio. Las series nuevas quedan sin marcar, sin RPE ni nota
   personal; la nota original se conserva solo en el historial. También puedes entrenar libre o iniciar el plan del día.
@@ -215,8 +219,8 @@ pantalla completa y funciona offline).
 ### Coach AI (Gemini)
 
 Con una clave configurada, Gemini diseña la sesión y la semana a partir del contexto. Pulso valida
-los ejercicios y las cargas antes de aplicar el resultado. Omite pesos sin referencia suficiente,
-saltos excesivos o cargas que no se pueden montar con los discos disponibles. Los objetivos por
+los ejercicios y las cargas antes de aplicar el resultado. Ajusta las cargas propuestas al montaje disponible más cercano,
+respetando los límites de progresión del historial. Omite pesos sin referencia suficiente y saltos excesivos. Los objetivos por
 serie de una sesión confirmada se conservan para compararlos con lo que se hizo.
 
 - **En Hoy**, Pulso busca señales en los registros del perfil. Por ejemplo, tres sesiones

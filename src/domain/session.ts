@@ -888,30 +888,13 @@ export function entriesFromRoutine(
 
 /* ---------- discos ---------- */
 
-/**
- * Peso con el que se abre el modal de discos de un ejercicio: el ÚLTIMO peso
- * distinto de cero de la entrada y, si no hay ninguno, el de la primera serie
- * (antes `views-train.js:477`). `0` = la entrada todavía no tiene peso.
- */
+/** La vista previa y la aplicación apuntan siempre a la misma serie pendiente. */
 export function plateInitialWeight(entry: ActiveEntry): number {
-  let last = 0;
-  for (const set of entry.sets) {
-    const w = num(set.weight);
-    if (w) last = w;
-  }
-  return last || num(entry.sets[0]?.weight);
+  return num(entry.sets[plateTarget(entry)]?.weight);
 }
 
-/**
- * Qué serie escribe "Usar X kg" del modal de discos (`views-train.js:485`): la
- * primera serie SIN MARCAR y con el peso vacío — la que de verdad falta por
- * cargar — y si no queda ninguna, la ÚLTIMA (así el botón siempre hace algo).
- * Devuelve `-1` solo con una entrada sin series, que no llega a darse.
- */
 export function plateTarget(entry: ActiveEntry): number {
-  const pending = entry.sets.findIndex((set) => !set.done && !num(set.weight));
-  if (pending >= 0) return pending;
-  return entry.sets.length ? entry.sets.length - 1 : -1;
+  return entry.sets.findIndex((set) => !set.done);
 }
 
 /* ---------- progreso y cierre ---------- */

@@ -32,7 +32,7 @@ function lowerLoad(weight: number, unit: Unit, id: string, material?: LiveMateri
   const { settings, equipment, exercises } = material;
   const ex = exercises.find((item) => item.id === id);
   if (!ex || !ex.allowed || ex.bw || !isAvailable(ex, equipment)) return null;
-  const { mode, handleKg } = adaptiveLoadOptions(ex, settings, equipment);
+  const { mode, handleKg, barKey } = adaptiveLoadOptions(ex, settings, equipment);
   let lower: number;
   if (
     /barra_olimpica|barra_ez|mancuernas_ajustables/.test(ex.equip ?? '') ||
@@ -42,11 +42,12 @@ function lowerLoad(weight: number, unit: Unit, id: string, material?: LiveMateri
     const solved = solvePlates(weight, {
       mode,
       handleKg,
+      barKey,
       unit,
       plates: settings.plates,
       bars: settings.bars,
     });
-    const kg = !solved.exact && solved.diffKg > 0 ? solved.achieveKg : solved.belowKg;
+    const kg = round(fromKg(solved.achieveKg, unit), 2) < weight ? solved.achieveKg : solved.belowKg;
     if (kg === null) return null;
     lower = round(fromKg(kg, unit), 2);
   } else {

@@ -242,9 +242,15 @@ con la pestaña en segundo plano o el móvil bloqueado. Se espeja en `pulso.rest
 
 ### Calculadora de discos
 
-Modos de carga: `bar` (2 huecos), `db1` (1 mancuerna), `db2` (2 mancuernas, 4 huecos) y `none`
-(máquina). Reparto **simétrico** y búsqueda del peso **más cercano** por enumeración de sumas
-(`src/domain/plates.ts`), no greedy. El modo se sugiere por ejercicio y se recuerda por id.
+- `src/domain/plates.ts` resuelve el reparto simétrico con inventario compartido en kg y lb.
+  Cada disco conserva su unidad. Usa el peso más cercano y, en empate, el menor.
+- `db2` repite el reparto en cuatro extremos y registra el peso **por mano**. `db1` usa un solo
+  mango, de plástico o de hierro. `bar` registra la suma de ambos lados y la barra vacía. En la
+  barra conectada, refleja la distribución interior y exterior sin contar los discos dos veces.
+  `none` deja intacta la carga manual. Respeta el modo recordado por ejercicio.
+- Calculadora, sugerencias del Coach y progresión deben usar los mismos límites y unidades.
+  Ajustar una propuesta nunca debe reescribir el historial, una serie marcada o una repetición exacta.
+  Prueba inventario mixto, topes, modo sin discos, selección de mango y dibujo en móvil.
 
 ### Coach (Gemini)
 

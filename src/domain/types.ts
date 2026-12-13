@@ -17,7 +17,13 @@ export interface PlateStock {
 }
 
 /** Peso de cada mango/barra sin discos. */
+export type BarType = 'kit' | 'interior' | 'olimpica' | 'ez';
 export interface BarWeights {
+  barType?: BarType;
+  iron?: boolean;
+  hierro?: number;
+  conector?: number;
+  capacity?: number;
   olimpica: number;
   ez: number;
   mancuerna: number;
@@ -172,6 +178,7 @@ export interface Settings {
   bars: BarWeights;
   /** modo de carga recordado por ejercicio (clave `__tool__` para la calculadora suelta) */
   plateModes: Record<string, PlateModeKey>;
+  lastMount?: { key: string; outer: string[]; inner: string[] };
   ai: AiSettings;
 }
 

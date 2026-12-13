@@ -8,6 +8,7 @@
  */
 import { useState } from 'preact/hooks';
 
+import { fmtN } from '@/domain/format';
 import type { PlateModeKey } from '@/domain/types';
 import { HelpBtn } from '@/ui/HelpModal';
 import { Plates } from '@/ui/Plates';
@@ -16,7 +17,7 @@ import { rememberPlateMode, settings, TOOL_MODE_KEY } from '@/state/store';
 export function PlatesCard() {
   const s = settings.value;
   const [applied, setApplied] = useState<string | null>(null);
-  const mode = s.plateModes[TOOL_MODE_KEY] ?? 'bar';
+  const mode = s.plateModes[TOOL_MODE_KEY] ?? 'db2';
   return (
     <section class="card">
       <div class="row between mb-s">
@@ -32,11 +33,11 @@ export function PlatesCard() {
         unit={s.units}
         initialMode={mode}
         onModeChange={(m: PlateModeKey) => rememberPlateMode(TOOL_MODE_KEY, m)}
-        onUse={(kg) => setApplied(`${kg} ${s.units}`)}
+        onUse={(kg) => setApplied(`${fmtN(kg, 2)} ${s.units}`)}
       />
       {applied ? (
         <div class="tiny ok mt-s">
-          Se aplicarían {applied} a la serie (aquí no hay sesión activa todavía).
+          Última referencia · {applied}
         </div>
       ) : null}
     </section>

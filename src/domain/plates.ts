@@ -23,7 +23,7 @@
 import { UNILATERAL_RX } from './match';
 import { int, num, round, sum } from './num';
 import { toKg } from './units';
-import type { BarWeights, PlateModeKey, PlateStock, Unit } from './types';
+import type { BarType, BarWeights, PlateModeKey, PlateStock, Unit } from './types';
 
 /* ---------- normalización del formato (entrada única) ---------- */
 
@@ -186,6 +186,7 @@ export interface PlateSolution {
   diffKg: number;
   exact: boolean;
   maxKg: number;
+  nearbyKg: number[];
   belowKg: number | null;
   aboveKg: number | null;
   usage: PlateUsage[];
@@ -233,7 +234,22 @@ export interface SolveOpts {
   /** peso del mango/barra a mano (manda sobre `bars`) */
   handleKg?: number;
   /** barra elegida en el desplegable */
-  barKey?: 'olimpica' | 'ez';
+  barKey?: BarType;
+}
+
+export function barType(bars?: BarWeights | null, ez = false): BarType {
+  return bars?.barType ?? (ez ? 'ez' : bars?.olimpica ? 'olimpica' : 'interior');
+}
+
+export function endCapacity(bars?: BarWeights | null): number {
+  return Math.min(20, Math.max(1, int(bars?.capacity, 4)));
+}
+
+function discLimit(spec: PlateModeSpec, opts: SolveOpts): number {
+  if (!opts.bars && !opts.barKey) return Infinity;
+  const key = opts.barKey ?? barType(opts.bars);
+  if (spec.key === 'bar' && (key === 'olimpica' || key === 'ez')) return Infinity;
+  return endCapacity(opts.bars) * (spec.key === 'bar' && key === 'interior' ? 2 : 1);
 }
 
 export function handleKgFor(spec: PlateModeSpec, opts: SolveOpts = {}): number {
@@ -241,28 +257,31 @@ export function handleKgFor(spec: PlateModeSpec, opts: SolveOpts = {}): number {
   if (opts.handleKg !== undefined) return num(opts.handleKg, 0);
   const bars = opts.bars ?? undefined;
   if (spec.key === 'bar') {
-    return num(bars?.[opts.barKey === 'ez' ? 'ez' : 'olimpica'], 0);
+    const key = opts.barKey ?? barType(bars);
+    if (key === 'kit' || key === 'interior') return 2 * num(bars?.mancuerna) + num(bars?.conector);
+    return num(bars?.[key]);
   }
+  if (spec.key === 'db1' && bars?.iron) return num(bars.hierro);
   return num(bars?.mancuerna, 0);
 }
 
 /**
  * Todas las sumas alcanzables en un hueco y con qué discos se consiguen.
- * Las claves van en gramos (enteros) para no arrastrar errores de coma flotante
+ * Las claves van en microgramos (enteros) para no arrastrar errores de coma flotante
  * al mezclar discos de kg y lb. Si una suma se logra con menos discos, se queda
  * con ese reparto.
  */
-function enumerateSums(caps: readonly PlateCap[], limitKg: number): Map<number, number[]> {
+function enumerateSums(caps: readonly PlateCap[], limit: number): Map<number, number[]> {
   let maps = new Map<number, number[]>([[0, caps.map(() => 0)]]);
   caps.forEach((cap, idx) => {
     const next = new Map<number, number[]>();
     for (const [grams, counts] of maps) {
-      const base = grams / 1000;
+      const base = grams / 1e9;
       const used = counts.reduce((a, b) => a + b, 0);
-      for (let c = 0; c <= cap.cap; c++) {
+      for (let c = 0; c <= cap.cap && used + c <= limit; c++) {
         const total = base + c * cap.item.kg;
-        if (total > limitKg + 1e-9) break;
-        const key = Math.round(total * 1000);
+
+        const key = Math.round(total * 1e9);
         const prev = next.get(key);
         const prevDiscs = prev ? prev.reduce((a, b) => a + b, 0) : 0;
         if (prev && prevDiscs <= used + c) continue;
@@ -297,6 +316,7 @@ export function solvePlates(target: unknown, opts: SolveOpts = {}): PlateSolutio
     diffKg: 0,
     exact: false,
     maxKg: handleKg,
+    nearbyKg: [],
     belowKg: null,
     aboveKg: null,
     usage: [],
@@ -310,11 +330,8 @@ export function solvePlates(target: unknown, opts: SolveOpts = {}): PlateSolutio
     return out;
   }
 
-  const maxSide = sum(caps, (c) => c.cap * c.item.kg);
-  out.maxKg = round(handleKg + 2 * maxSide, 3);
-
-  const maps = enumerateSums(caps, maxSide);
-  const sums = [...maps.keys()].map((grams) => grams / 1000).sort((a, b) => a - b);
+  const maps = enumerateSums(caps, discLimit(spec, opts));
+  const sums = [...maps.keys()].map((grams) => grams / 1e9).sort((a, b) => a - b);
 
   /* El reparto es simétrico, así que cada hueco lleva la mitad de la carga. */
   const want = (targetKg - handleKg) / 2;
@@ -330,7 +347,10 @@ export function solvePlates(target: unknown, opts: SolveOpts = {}): PlateSolutio
     }
   });
 
-  const counts = maps.get(Math.round(sums[pick] * 1000)) ?? [];
+  const start = Math.max(0, Math.min(pick - 2, sums.length - 5));
+  out.nearbyKg = sums.slice(start, start + 5).map((s) => handleKg + 2 * s);
+  out.maxKg = round(handleKg + 2 * sums[sums.length - 1], 3);
+  const counts = maps.get(Math.round(sums[pick] * 1e9)) ?? [];
   caps.forEach((cap, i) => {
     const c = counts[i] ?? 0;
     if (c > 0) {
@@ -353,13 +373,11 @@ export function solvePlates(target: unknown, opts: SolveOpts = {}): PlateSolutio
     .filter((u) => u.used > 0);
 
   out.sideKg = round(sums[pick], 3);
-  out.achieveKg = round(handleKg + 2 * out.sideKg, 3);
+  out.achieveKg = round(handleKg + 2 * sums[pick], 6);
   out.diffKg = round(targetKg - out.achieveKg, 3);
-  /* 0,1 kg de margen: con discos mezclados en kg y lb el ajuste fino no da para
-     más y marcar 0,04 kg como "te pasas" sería ruido. */
-  out.exact = Math.abs(out.diffKg) <= 0.1;
-  out.belowKg = pick > 0 ? round(handleKg + 2 * sums[pick - 1], 3) : null;
-  out.aboveKg = pick < sums.length - 1 ? round(handleKg + 2 * sums[pick + 1], 3) : null;
+  out.exact = Math.abs(targetKg - out.achieveKg) < 1e-6;
+  out.belowKg = pick > 0 ? round(handleKg + 2 * sums[pick - 1], 6) : null;
+  out.aboveKg = pick < sums.length - 1 ? round(handleKg + 2 * sums[pick + 1], 6) : null;
   return out;
 }
 
@@ -379,7 +397,12 @@ export function maxLoadable(opts: SolveOpts = {}): {
     return { mode: spec.key, per: spec.per, sideKg: 0, handleKg: 0, totalKg: 0 };
   }
   const handleKg = handleKgFor(spec, opts);
-  const sideKg = sum(capsFor(inventory(opts.plates), spec.key), (c) => c.cap * c.item.kg);
+  let remaining = discLimit(spec, opts);
+  const sideKg = sum(capsFor(inventory(opts.plates), spec.key), (c) => {
+    const n = Math.min(remaining, c.cap);
+    remaining -= n;
+    return n * c.item.kg;
+  });
   return {
     mode: spec.key,
     per: spec.per,
@@ -412,6 +435,8 @@ export function suggestPlateMode(ex: ExerciseHint, opts: SuggestOpts = {}): Plat
   if (ex.bw) return 'none';
   const name = String(ex.name ?? '').toLowerCase();
   const equip = String(ex.equip ?? '').toLowerCase();
+  if (!/mancuernas_ajustables/.test(equip) && /maquina|polea|mancuernas_fijas/.test(equip))
+    return 'none';
   const dumbbell = /mancuern/.test(name) || /mancuernas_ajustables/.test(equip);
   const barbell = /barra/.test(name) || /barra_olimpica|barra_ez/.test(equip);
   if (dumbbell && !barbell) return UNILATERAL_RX.test(name) ? 'db1' : 'db2';

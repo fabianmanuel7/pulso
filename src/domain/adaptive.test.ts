@@ -54,7 +54,7 @@ describe('progresión adaptativa', () => {
       plateModes: {},
     };
     expect(adaptiveLoadOptions(exercise('Press banca con barra EZ', 'barra_ez'), settings, { barra_ez: true }))
-      .toEqual({ mode: 'bar', handleKg: 8 });
+      .toEqual({ mode: 'bar', handleKg: 8, barKey: 'ez' });
     expect(adaptiveLoadOptions(exercise('Máquina', '', false), {
       ...settings, plateModes: { press: 'db2' },
     })).toEqual({ mode: 'db2', handleKg: 5 });
