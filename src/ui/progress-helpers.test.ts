@@ -22,6 +22,9 @@ import type { ActiveSession, Exercise, Session, SessionEntry, SetLog, Unit } fro
 
 import {
   historyExerciseIds,
+  filterHistory,
+  historyDate,
+  historyIndex,
   compareExerciseSessions,
   currentWeekSummary,
   exerciseProgressSummary,
@@ -104,6 +107,50 @@ const BIBLIO: Exercise[] = [
 ];
 
 const exIds = (list: readonly Exercise[]): string[] => list.map((e) => e.id);
+
+describe('buscador de sesiones', () => {
+  const first = {
+    ...sesion('2026-09-24', [entrada('curl', [serie(10, 8)], { personalNote: 'privado' })]),
+    name: 'Tren superior',
+    notes: 'confidencial',
+  };
+  const old = sesion('2026-04-09', [entrada('old', [], { name: 'Remo sur', group: 'espalda' })]);
+  const index = historyIndex([first, old], BIBLIO);
+
+  it('combina nombre, ejercicio, músculo y fecha sin exigir tildes ni orden', () => {
+    expect(filterHistory(index, 'BICEPS   superior curl')).toEqual([first]);
+    expect(filterHistory(index, '24 septiembre')).toEqual([first]);
+    expect(filterHistory(index, '09/04/2026')).toEqual([old]);
+    expect(filterHistory(index, '2026-09-24')).toEqual([first]);
+  });
+
+  it('distingue el día del mes aunque los dos sean menores de 13', () => {
+    const swapped = sesion('2026-09-04');
+    const dates = historyIndex([old, swapped], BIBLIO);
+    expect(filterHistory(dates, '4/9/2026')).toEqual([swapped]);
+    expect(filterHistory(dates, '09.04.2026')).toEqual([old]);
+    expect(filterHistory(dates, '2026-09-04')).toEqual([swapped]);
+    expect(filterHistory(dates, '31/02/2026')).toEqual([]);
+  });
+
+  it('recupera datos guardados aun si se retiró el ejercicio y conserva el orden', () => {
+    expect(filterHistory(index, 'sur espalda')).toEqual([old]);
+    expect(filterHistory(index, '2026')).toEqual([first, old]);
+    expect(filterHistory(index, '')).toEqual([first, old]);
+  });
+
+  it('no convierte las notas privadas en términos de búsqueda', () => {
+    expect(filterHistory(index, 'privado')).toEqual([]);
+    expect(filterHistory(index, 'confidencial')).toEqual([]);
+  });
+
+  it('no reemplaza fechas incompletas con hoy ni desplaza días imposibles', () => {
+    expect(historyDate('')).toBe('');
+    expect(historyDate('2026-02-29')).toBe('');
+    expect(historyDate('2028-02-29')).toBe('2028-02-29');
+    expect(historyDate('2026-04')).toBe('');
+  });
+});
 
 /* ---------- sessionSummary ---------- */
 

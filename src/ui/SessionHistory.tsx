@@ -1,122 +1,158 @@
-/**
- * Historial de sesiones de la pestaña Progreso (antes `sessionList`,
- * `views-stats.js:158-169`): las 40 primeras en la tarjeta y el 100 % en el
- * modal de «Ver todo» con su subtítulo «N registradas».
- *
- * Cada fila enseña fecha, nombre, volumen, series,
- * duración y grupos; el ojo abre el detalle (`SessionDetailModal`) y la papelera
- * confirma y borra (`confirmRemoveSession`, patrón de `SettingsView`).
- *
- * El orden de la lista lo manda el store: `sessions` ya va por `startedAt`
- * descendente, igual que `S.sessions()`.
- */
-import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+/** El historial conserva el orden descendente del store. Carga en bloques de 40. */
+import { useMemo, useRef, useState } from 'preact/hooks';
 
 import { label as dateLabel } from '@/domain/dates';
-import { fmtDur, fmtN, fmtVol } from '@/domain/format';
+import { fmtDur, fmtN } from '@/domain/format';
+import { norm } from '@/domain/text';
 import type { Session } from '@/domain/types';
 import { exercises, sessions } from '@/state/store';
 
 import { Icon } from './Icon';
-import { Modal } from './Modal';
-import { sessionSummary } from './progress-helpers';
-import { confirmRemoveSession, SessionDetailModal } from './SessionDetailModal';
 import { SectionHead } from './kit';
+import { filterHistory, historyDate, historyIndex, sessionSummary } from './progress-helpers';
+import { SessionDetailModal } from './SessionDetailModal';
 
 import '../styles/progreso.css';
 
-/** antes enseñaba 40 en la tarjeta y dejaba el resto para «Ver todo». */
 const LIST_LIMIT = 40;
 
-function HistoryRow({
-  session,
-  onView,
-  onDelete,
-}: {
-  session: Session;
-  onView: (id: string) => void;
-  onDelete: (id: string) => void;
-}) {
+function HistoryRow({ session, onView }: { session: Session; onView: (id: string) => void }) {
   const s = sessionSummary(session, exercises.value);
+  const date = historyDate(s.date);
+  const [day, month, year] = date ? dateLabel(date, 'medium').split(' ') : [];
   return (
-    <div class="list-item">
-      <div class="li-main">
-        <div class="li-title">
-          {s.name}
-          {s.partial ? <span class="badge">suelto</span> : null}
-        </div>
-        <div class="li-sub">
-          {dateLabel(s.date, 'medium')}
-          {s.time ? ` · ${s.time}` : ''} · {fmtVol(s.volume)} kg · {fmtN(s.sets, 0)} series ·{' '}
-          {fmtDur(s.minutes * 60_000)}
-        </div>
-        {s.groups.length ? <div class="li-sub pg2-groups">{s.groups.join(' · ')}</div> : null}
-      </div>
-      <div class="pg2-actions">
-        <button type="button" class="icon-btn" title="Ver detalle" onClick={() => onView(s.id)}>
-          <Icon name="eye" />
-        </button>
-        <button
-          type="button"
-          class="icon-btn"
-          title="Eliminar sesión"
-          onClick={() => onDelete(s.id)}
-        >
-          <Icon name="trash" />
-        </button>
-      </div>
-    </div>
+    <li>
+      <button
+        type="button"
+        class="pg2-history-row"
+        aria-haspopup="dialog"
+        onClick={() => onView(s.id)}
+      >
+        {date ? (
+          <time class="pg2-day" dateTime={date}>
+            <b>{day}</b> <span>{month}</span> <small>{year}</small>
+          </time>
+        ) : (
+          <span class="pg2-day">Sin fecha</span>
+        )}
+        <span class="pg2-summary">
+          <span class="pg2-title">
+            <strong>{s.name}</strong>
+            {s.time ? <span class="muted num">{s.time}</span> : null}
+          </span>
+          {s.groups.length || s.partial ? (
+            <span class="pg2-muscles">
+              {s.partial ? <span class="badge">Suelto</span> : null}
+              {s.groups.join(' · ')}
+            </span>
+          ) : null}
+          <span class="pg2-numbers num">
+            <span>
+              <Icon name="list" />
+              {fmtN(s.sets, 0)} {s.sets === 1 ? 'serie' : 'series'}
+            </span>
+            {s.time && s.minutes > 0 ? (
+              <span>
+                <Icon name="clock" />
+                {fmtDur(s.minutes * 60_000).replace(/m$/, ' min')}
+              </span>
+            ) : null}
+            {s.volume > 0 ? (
+              <span>
+                <Icon name="dumbbell" />
+                {fmtN(s.volume, 1)} kg
+              </span>
+            ) : null}
+          </span>
+        </span>
+        <Icon name="chev-r" class="muted" />
+      </button>
+    </li>
   );
 }
 
 export function SessionHistory() {
   const list = sessions.value;
-  const [all, setAll] = useState(false);
+  const library = exercises.value;
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(LIST_LIMIT);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const searching = Boolean(norm(query));
+  // El primer render no indexa años de actividad si nadie ha buscado todavía.
+  const index = useMemo(
+    () => (searching ? historyIndex(list, library) : null),
+    [searching, list, library],
+  );
+  const results = index ? filterHistory(index, query) : list;
 
-  const view = (id: string): void => {
-    setAll(false);
-    setDetailId(id);
+  const search = (text: string): void => {
+    setQuery(text);
+    setLimit(LIST_LIMIT);
   };
-  const remove = (id: string): void => {
-    confirmRemoveSession(id, () => {
-      setAll(false);
-      setDetailId(null);
-    });
-  };
-  const rows = (shown: readonly Session[]): ComponentChildren[] =>
-    shown.map((s) => <HistoryRow key={s.id} session={s} onView={view} onDelete={remove} />);
 
   return (
-    <section class="card">
+    <section class="card pg2-history">
       <SectionHead
         title="Historial de sesiones"
         right={
-          list.length ? (
-            <button type="button" class="btn quiet sm" onClick={() => setAll(true)}>
-              Ver todo
-            </button>
-          ) : undefined
+          <span role="status">
+            {searching ? fmtN(results.length, 0) + ' de ' : ''}
+            {fmtN(list.length, 0)}
+            {searching ? '' : ' en total'}
+          </span>
         }
       />
-
       {list.length ? (
-        <div class="card flush mt-s">
-          <div class="list">{rows(list.slice(0, LIST_LIMIT))}</div>
-        </div>
+        <>
+          <div class="search">
+            <Icon name="search" />
+            <input
+              class="input"
+              type="search"
+              ref={input}
+              aria-label="Buscar en el historial"
+              placeholder="Ejercicio, músculo o fecha"
+              autocomplete="off"
+              value={query}
+              onInput={(event) => search(event.currentTarget.value)}
+            />
+          </div>
+          {results.length ? (
+            <ul class="pg2-history-list">
+              {results.slice(0, limit).map((s) => (
+                <HistoryRow key={s.id} session={s} onView={setDetailId} />
+              ))}
+            </ul>
+          ) : (
+            <div class="empty">
+              Sin resultados para esta búsqueda.
+              <button
+                type="button"
+                class="btn ghost mt-s"
+                onClick={() => {
+                  search('');
+                  input.current?.focus();
+                }}
+              >
+                Ver todas las sesiones
+              </button>
+            </div>
+          )}
+          {results.length > limit ? (
+            <button
+              class="btn block ghost mt-s"
+              type="button"
+              onClick={() => setLimit(limit + LIST_LIMIT)}
+            >
+              Mostrar más ({fmtN(results.length - limit, 0)}{' '}
+              {results.length - limit === 1 ? 'restante' : 'restantes'})
+            </button>
+          ) : null}
+        </>
       ) : (
         <div class="empty">Sin sesiones</div>
       )}
-
-      {all ? (
-        <Modal title="Historial de sesiones" onClose={() => setAll(false)}>
-          <div class="tiny muted pg2-sub">{fmtN(list.length, 0)} registradas</div>
-          <div class="card flush">
-            <div class="list">{rows(list)}</div>
-          </div>
-        </Modal>
-      ) : null}
 
       {detailId ? <SessionDetailModal id={detailId} onClose={() => setDetailId(null)} /> : null}
     </section>

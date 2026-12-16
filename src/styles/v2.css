@@ -32,6 +32,12 @@
   --accent-ink: #050505;
   --accent-soft: rgba(193, 255, 54, 0.12);
   --accent-text: #c1ff36;
+  --ok-text: var(--ok);
+  --warn-text: var(--warn);
+  --danger-text: var(--danger);
+  --info-text: var(--info);
+  /* Sin color explícito se heredaba el texto negro del body en tema claro. */
+  color: var(--text);
   background: #050505;
   min-height: 100dvh;
 }

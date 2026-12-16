@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { go } from '@/app/router';
 import { lastEntry } from '@/domain/analytics';
 import { groupLabel } from '@/domain/data';
+import { label as dateLabel } from '@/domain/dates';
 import { fmtMmss, inputNum } from '@/domain/format';
 import { num } from '@/domain/num';
 import { suggestPlateMode } from '@/domain/plates';
@@ -27,6 +28,8 @@ import { equipment, exercises, sessions as history, settings, setSettingsPath } 
 
 import { ExerciseGuidePreview } from './ExerciseGuidePreview';
 import { Icon } from './Icon';
+import { HoldTimer } from './HoldTimer';
+import { timedBasis } from './hold-clock';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
 import { keepManualRestFocus } from './rest-controls-focus';
@@ -116,6 +119,7 @@ function FocusFooter({
     }
   }, [waiting]);
   const count = step.setIndex + 1;
+  const timed = exercises.value.find((ex) => ex.id === entry.exId)?.tags?.includes('isometrico');
   // Keep the main action under the thumb; skip and mark are always separate taps.
   return (
     <div class="fw-footer">
@@ -125,7 +129,7 @@ function FocusFooter({
         </span>
         <span>
           {inputNum(set.weight) !== '' ? `${inputNum(set.weight)} ${unit} · ` : ''}
-          {inputNum(set.reps) || '—'} reps
+          {inputNum(set.reps) || '—'} {timed ? 's' : 'reps'}
         </span>
       </div>
       {!waiting ? (
@@ -191,7 +195,8 @@ function FocusEntry({
   const lastSet = last?.entry.sets.filter((set) => set.done).at(-1);
   const weightStep = unit === 'lb' ? 5 : 2.5;
   const exercise = exercises.value.find((item) => item.id === entry.exId);
-  const repsLabel = exercise?.tags?.includes('isometrico') ? 's' : 'reps';
+  const timed = exercise?.tags?.includes('isometrico');
+  const repsLabel = timed ? 's' : 'reps';
   const cue = entry.cue?.trim() || exercise?.tips?.trim() || '';
   const plateMode = suggestPlateMode(exercise ?? { name: entry.name }, {
     saved: settings.value.plateModes[entry.exId],
@@ -203,7 +208,7 @@ function FocusEntry({
   // Keep at most one neighbor each side. All other series remain in Ver rutina.
   const from = Math.max(0, step.setIndex - 1);
   const to = Math.min(entry.sets.length, step.setIndex + 2);
-  const label = (field: 'weight' | 'reps') => (field === 'weight' ? 'Peso' : 'Repeticiones');
+  const label = (field: 'weight' | 'reps') => (field === 'weight' ? 'Peso' : timed ? 'Segundos' : 'Repeticiones');
 
   function readLive(): ActiveSet | undefined {
     const session = active.peek();
@@ -276,13 +281,37 @@ function FocusEntry({
           </p>
         ) : null}
         <form id={FOCUS_FORM} onSubmit={mark} noValidate>
-          <div class="fw-set-context" aria-live="polite">
-            <div><span>Serie actual</span><strong>{inputNum(current.weight) || '—'} {unit} · {inputNum(current.reps) || '—'} {repsLabel}</strong></div>
-            <div><span>Anterior</span><strong>{previous ? `${inputNum(previous.weight) || '—'} ${unit} · ${inputNum(previous.reps) || '—'} ${repsLabel}` : 'Primera serie'}</strong></div>
-            <div><span>Objetivo</span><strong>{current.target ? `${current.target} ${repsLabel}` : `${entry.repMin}–${entry.repMax} ${repsLabel}`}</strong></div>
-          </div>
-          {last && lastSet ? <p class="fw-history">Última vez · {last.session.date} · {inputNum(lastSet.weight) || '—'} {last.session.unit} × {inputNum(lastSet.reps) || '—'} {repsLabel}</p> : null}
-          {entry.basis ? <p class="fw-coach"><Icon name="sparkles" />{entry.basis}</p> : null}
+          {timed ? (
+            <>
+              <HoldTimer
+                seconds={current.reps}
+                index={step.setIndex}
+                target={String(current.target || `${entry.repMin}–${entry.repMax}`)}
+              />
+              {last && lastSet ? (
+                <p class="fw-history">
+                  Última sesión{last.session.date ? ` · ${dateLabel(last.session.date, 'medium')}` : ''} · {lastSet.weight ? `${inputNum(lastSet.weight)} ${last.session.unit} × ` : ''}
+                  {inputNum(lastSet.reps)} s
+                </p>
+              ) : null}
+              {entry.basis && (
+                <details class="fw-timed-details">
+                  <summary>Ver recomendación</summary>
+                  <p class="fw-coach">{timedBasis(entry.basis)}</p>
+                </details>
+              )}
+            </>
+          ) : (
+            <>
+              <div class="fw-set-context" aria-live="polite">
+                <div><span>Serie actual</span><strong>{inputNum(current.weight) || '—'} {unit} · {inputNum(current.reps) || '—'} {repsLabel}</strong></div>
+                <div><span>Anterior</span><strong>{previous ? `${inputNum(previous.weight) || '—'} ${unit} · ${inputNum(previous.reps) || '—'} ${repsLabel}` : 'Primera serie'}</strong></div>
+                <div><span>Objetivo</span><strong>{current.target ? `${current.target} ${repsLabel}` : `${entry.repMin}–${entry.repMax} ${repsLabel}`}</strong></div>
+              </div>
+              {last && lastSet ? <p class="fw-history">Última vez · {last.session.date} · {inputNum(lastSet.weight) || '—'} {last.session.unit} × {inputNum(lastSet.reps) || '—'} {repsLabel}</p> : null}
+              {entry.basis ? <p class="fw-coach"><Icon name="sparkles" />{entry.basis}</p> : null}
+            </>
+          )}
           <div class="fw-set-row fw-set-head" aria-hidden="true">
             <span>#</span>
             <span>Peso ({unit})</span>
@@ -333,15 +362,15 @@ function FocusEntry({
               </div>
             );
           })}
-          <div class="fw-rep-shortcuts" role="group" aria-label="Ajustar repeticiones sin teclado">
-            <span>Ajustar {repsLabel}</span>
+          <div class="fw-rep-shortcuts" role="group" aria-label={timed ? 'Ajustar segundos sin teclado' : 'Ajustar repeticiones sin teclado'}>
+            <span>Ajustar {timed ? 'segundos' : 'reps'}</span>
             {([-1, 1] as const).map((delta) => (
               <button
                 key={delta}
                 type="button"
                 class="btn"
                 disabled={nudgeFocusReps(current.reps, delta) === null}
-                aria-label={delta === 1 ? 'Sumar una repetición' : 'Restar una repetición'}
+                aria-label={`${delta === 1 ? 'Sumar' : 'Restar'} ${timed ? 'un segundo' : 'una repetición'}`}
                 onClick={() => {
                   const live = readLive();
                   if (!live) return;
@@ -355,27 +384,29 @@ function FocusEntry({
               </button>
             ))}
           </div>
-          <div class="fw-rep-shortcuts fw-weight-shortcuts" role="group" aria-label="Ajustar peso sin teclado">
-            <span>Peso · {fmtWeightStep(weightStep, unit)}</span>
-            {([-weightStep, weightStep] as const).map((delta) => (
-              <button
-                key={delta}
-                type="button"
-                class="btn"
-                aria-label={`${delta > 0 ? 'Sumar' : 'Restar'} ${fmtWeightStep(weightStep, unit)}`}
-                onClick={() => {
-                  const live = readLive();
-                  if (!live) return;
-                  editSet(step.entryIndex, step.setIndex, 'weight', Math.max(0, Math.round(((num(live.weight) || 0) + delta) * 100) / 100));
-                }}
-              >
-                {delta > 0 ? '+' : '−'}{fmtWeightStep(weightStep, unit)}
-              </button>
-            ))}
-          </div>
+          {(!timed || current.weight !== '') && (
+            <div class="fw-rep-shortcuts fw-weight-shortcuts" role="group" aria-label="Ajustar peso sin teclado">
+              <span>Peso · {fmtWeightStep(weightStep, unit)}</span>
+              {([-weightStep, weightStep] as const).map((delta) => (
+                <button
+                  key={delta}
+                  type="button"
+                  class="btn"
+                  aria-label={`${delta > 0 ? 'Sumar' : 'Restar'} ${fmtWeightStep(weightStep, unit)}`}
+                  onClick={() => {
+                    const live = readLive();
+                    if (!live) return;
+                    editSet(step.entryIndex, step.setIndex, 'weight', Math.max(0, Math.round(((num(live.weight) || 0) + delta) * 100) / 100));
+                  }}
+                >
+                  {delta > 0 ? '+' : '−'}{fmtWeightStep(weightStep, unit)}
+                </button>
+              ))}
+            </div>
+          )}
           {missingReps ? (
             <div id="focus-reps-error" class="tiny warn fw-cue" role="alert">
-              Escribe al menos una repetición para registrar la serie.
+              Escribe al menos {timed ? 'un segundo' : 'una repetición'} para registrar la serie.
             </div>
           ) : null}
           {showRpe ? (

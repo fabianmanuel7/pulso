@@ -29,10 +29,11 @@ import {
   weeklySeries,
 } from '@/domain/analytics';
 import type { PersonalRecord } from '@/domain/analytics';
-import { GROUPS, groupKeysInUse, groupLabel } from '@/domain/data';
-import { today } from '@/domain/dates';
+import { GROUPS, groupKeysInUse, groupLabel, resolveExercise } from '@/domain/data';
+import { iso, label, today } from '@/domain/dates';
 import { fmtTime } from '@/domain/format';
 import { num } from '@/domain/num';
+import { norm } from '@/domain/text';
 import type { ActiveSession, Exercise, Session } from '@/domain/types';
 import { toKg } from '@/domain/units';
 
@@ -81,6 +82,46 @@ export function sessionSummary(session: Session, exercises: readonly Exercise[])
     time: fmtTime(session.endedAt),
     partial: session.partial === true,
   };
+}
+
+/** Evita que una fecha ausente o imposible se convierta en otra al formatearla. */
+export function historyDate(raw: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) && iso(raw) === raw ? raw : '';
+}
+
+/**
+ * Índice local solo para el buscador. No recorre series ni incorpora notas.
+ * Los nombres guardados permiten encontrar ejercicios renombrados o retirados.
+ */
+export function historyIndex(list: readonly Session[], library: readonly Exercise[]) {
+  const catalog = new Map(library.map((ex) => [ex.id, ex]));
+  return list.map((session) => {
+    const date = historyDate(sessionDate(session));
+    const terms = [session.name || 'Entrenamiento'];
+    if (date) terms.push(date, label(date), label(date, 'medium'));
+    for (const entry of session.entries) {
+      const ex = catalog.get(entry.exId) ?? resolveExercise([], entry.exId);
+      const group = ex?.group || entry.group;
+      terms.push(ex?.name || entry.exId, entry.name || '', group ? groupLabel(group) : '');
+    }
+    return { session, date, text: norm(terms.join(' ')) };
+  });
+}
+
+export function filterHistory(index: ReturnType<typeof historyIndex>, query: string): Session[] {
+  // Las fechas completas son exactas: 04/09 no debe traer también el 9 de abril.
+  const raw = query.trim();
+  const local = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(raw);
+  if (local || /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const isoDate = local
+      ? [local[3], local[2].padStart(2, '0'), local[1].padStart(2, '0')].join('-')
+      : raw;
+    return index.filter(({ date }) => date === isoDate).map(({ session }) => session);
+  }
+  const words = norm(query).split(' ');
+  return index
+    .filter(({ text }) => words.every((word) => text.includes(word)))
+    .map(({ session }) => session);
 }
 
 /* ---------- récords nuevos de una sesión ---------- */

@@ -18,28 +18,20 @@ import { go } from '@/app/router';
 import { durationOf, sessionDate, setsOf, volumeOf } from '@/domain/analytics';
 import { resolveExercise } from '@/domain/data';
 import { label as dateLabel, relative } from '@/domain/dates';
-import { fmtDur, fmtN, fmtRpe, fmtTime, fmtVol } from '@/domain/format';
+import { fmtDur, fmtN, fmtRpe, fmtTime } from '@/domain/format';
 import type { Session } from '@/domain/types';
 import { repeatSession } from '@/state/session';
 import { exercises, removeSession, sessions } from '@/state/store';
 
-import { HelpBtn } from './HelpModal';
 import { Icon } from './Icon';
 import { Kpi } from './kit';
 import { Modal } from './Modal';
-import { newPrs, prsBefore } from './progress-helpers';
+import { historyDate, newPrs, prsBefore } from './progress-helpers';
 import { toast } from './toast';
 
 import '../styles/progreso.css';
 
-/**
- * Confirmación + borrado + aviso, compartido por la lista y por el detalle
- * (mismo patrón que `SettingsView.tsx:594`: `window.confirm` y luego el toast).
- *
- * `before` se ejecuta DESPUÉS de confirmar y ANTES de borrar: es donde la lista
- * cierra sus modales, para que con la última sesión fuera la pestaña vuelva al
- * estado vacío sin dejar un modal huérfano encima.
- */
+/** Cierra el detalle antes de borrar para que no quede abierto sin una sesión. */
 export function confirmRemoveSession(id: string, before?: () => void): void {
   if (!window.confirm('¿Eliminar la sesión? Esta acción no se puede deshacer.')) return;
   before?.();
@@ -53,8 +45,8 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
   /* anotada: los closures de abajo (borrar, repetir) la ven SIN `null` */
   const session: Session = found;
 
-  const date = sessionDate(session);
-  const records = newPrs(session, prsBefore(sessions.value, date));
+  const date = historyDate(sessionDate(session));
+  const records = date ? newPrs(session, prsBefore(sessions.value, date)) : [];
   const prIds = new Set(records.map((r) => r.exId));
 
   /** Confirmar → cerrar → borrar: así nunca queda el modal sobre un vacío. */
@@ -75,38 +67,37 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
   return (
     <Modal
       title={session.name || 'Entrenamiento'}
+      help="flow.repeat"
       onClose={onClose}
       foot={
         <>
-          <button type="button" class="btn ghost" onClick={onClose}>
-            Cerrar
-          </button>
           <button type="button" class="btn danger" onClick={remove}>
             Eliminar
           </button>
           <button type="button" class="btn primary" onClick={repeat}>
             Repetir sesión
           </button>
-          <HelpBtn id="flow.repeat" title="Repetir una sesión" />
         </>
       }
     >
       <div class="tiny muted pg2-sub">
-        {dateLabel(date, 'medium')} · {relative(date)}
+        {date ? dateLabel(date, 'medium') + ' · ' + relative(date) : 'Sin fecha'}
         {session.endedAt ? ` · ${fmtTime(session.endedAt)}` : ''}
         {session.partial ? ' · ejercicio suelto' : ''}
       </div>
 
-      <div class="grid c3">
-        <Kpi label="Volumen" value={fmtVol(volumeOf(session))} delta="kg movidos" />
+      <div class="grid c3 pg2-history-kpis">
+        <Kpi label="Volumen" value={fmtN(volumeOf(session), 1)} delta="kg movidos" />
         <Kpi
           label="Series"
           value={fmtN(setsOf(session), 0)}
-          delta={`${session.entries.length} ejercicios`}
+          delta={
+            session.entries.length === 1 ? '1 ejercicio' : session.entries.length + ' ejercicios'
+          }
         />
         <Kpi
           label="Duración"
-          value={fmtDur(durationOf(session))}
+          value={session.endedAt ? fmtDur(durationOf(session)) : '—'}
           delta={session.rpe ? `RPE ${fmtRpe(session.rpe)}` : 'sin RPE'}
         />
       </div>
@@ -125,7 +116,7 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
                 {records
                   .map((r) => {
                     const ex = resolveExercise(exercises.value, r.exId);
-                    return `${ex ? ex.name : r.exId} · ${fmtN(r.weight)}×${fmtN(r.reps)}`;
+                    return `${ex ? ex.name : r.exId} · ${fmtN(r.weight)} kg × ${fmtN(r.reps)}`;
                   })
                   .join(' · ')}
               </div>
@@ -137,18 +128,22 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
       <div class="card flush mt">
         <div class="list">
           {session.entries.map((entry, i) => {
-            const ex = resolveExercise(exercises.value, entry.exId);
+            const current = exercises.value.find((item) => item.id === entry.exId);
+            const ex = current ?? resolveExercise([], entry.exId);
+            const timed = current?.tags?.includes('isometrico');
             const sets = Array.isArray(entry.sets) ? entry.sets : [];
-            const text = sets
-              .map((set) => {
-                const reps = fmtN(set.reps);
-                const load =
-                  set.weight === null || set.weight === undefined
-                    ? `×${reps}`
-                    : `${fmtN(set.weight)}×${reps}`;
-                return `${load}${set.rpe ? ` (RPE ${fmtN(set.rpe, 1)})` : ''}`;
-              })
-              .join(' · ');
+            const lines = sets.map((set, setIndex) => {
+              const reps = fmtN(set.reps) + (timed ? ' s' : ' rep');
+              const load =
+                set.weight === null || set.weight === undefined
+                  ? reps
+                  : fmtN(set.weight) + ' ' + (session.unit || 'kg') + ' × ' + reps;
+              return (
+                <span
+                  key={setIndex}
+                >{`${load}${set.rpe ? ` (RPE ${fmtN(set.rpe, 1)})` : ''}`}</span>
+              );
+            });
             return (
               <div key={`${entry.exId}-${i}`} class="list-item">
                 <div class="li-main">
@@ -156,7 +151,13 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
                     {ex ? ex.name : entry.name || entry.exId}
                     {prIds.has(entry.exId) ? <span class="badge a">PR</span> : null}
                   </div>
-                  <div class="li-sub num pg2-sets">{text || 'sin series'}</div>
+                  <div class="li-sub num pg2-sets">{lines.length ? lines : 'Sin series'}</div>
+                  {typeof entry.personalNote === 'string' && entry.personalNote.trim() ? (
+                    <details class="pg2-private-note">
+                      <summary>Mi nota</summary>
+                      {entry.personalNote}
+                    </details>
+                  ) : null}
                 </div>
               </div>
             );

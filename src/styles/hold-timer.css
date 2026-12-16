@@ -1,0 +1,50 @@
+.hold-clock {
+  display: flex;
+  align-items: center;
+  gap: clamp(9px, 4vw, 22px);
+  padding: 11px clamp(7px, 3vw, 18px);
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin-block: 10px;
+}
+.hold-dial {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  width: clamp(77px, 26vw, 112px);
+  flex: none;
+}
+.hold-dial > * { grid-area: 1 / 1; }
+.hold-dial .rest-ring { width: 100%; height: auto; }
+.hold-dial .rest-ring circle { fill: none; stroke-width: 5; }
+.hold-dial .bg { stroke: var(--surface-4); }
+.hold-dial .rest-ring .fg { stroke: var(--accent-text); stroke-linecap: round; }
+.hold-dial strong {
+  color: var(--text);
+  font-size: clamp(20px, 6vw, 27px);
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+}
+.hold-controls { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.hold-state { font-size: 14px; font-weight: 720; }
+.hold-buttons { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+.hold-buttons .btn {
+  flex: 1 1 auto;
+  padding-inline: 7px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  min-height: 44px;
+  border-color: transparent;
+  font-size: 13px;
+}
+.hold-buttons .btn .ico { width: 14px; height: 14px; }
+.hold-buttons .icon-btn { width: 44px; height: 44px; flex: none; }
+.hold-wait { margin-block: 10px; }
+.fw-timed-details { font-size: 12px; color: var(--text-2); }
+.fw-timed-details summary { cursor: pointer; padding-block: 12px; }
+@media (max-width: 359px) {
+  .hold-clock { gap: 6px; padding-inline: 6px; }
+  .hold-buttons { gap: 0; }
+  .hold-buttons .btn .ico { display: none; }
+}

@@ -92,6 +92,7 @@ pantalla completa y funciona offline).
 
 ### Hoy / Entrenar
 
+- En **Entrenar libre**, busca por ejercicio o músculo. Toca la miniatura para ver la guía y el nombre para añadirlo. La selección mantiene el orden aunque cambies de filtro; toca la × para quitarlo.
 - Con un plan, abre **Ajustar sesión**. **Hoy tengo poca energía** ofrece una sesión breve según el tiempo y las ganas que tengas.
   Puedes consultar a Gemini, elegir la alternativa local o descansar. Solo se comparte tu
   elección al pedir la propuesta de Gemini. Comprueba los ejercicios antes de empezar.
@@ -120,6 +121,7 @@ pantalla completa y funciona offline).
 - **Modo súper simple** (_Ajustes → Entrenamiento_). Destaca la serie que toca, deja peso, repeticiones y el
   botón de registro a mano y mantiene visible el progreso. **Ver rutina** abre la vista completa sin
   perder lo registrado ni cambiar el ajuste. El modo se guarda por perfil y viene apagado de fábrica.
+- **Series por tiempo**. En Plancha, ajusta los segundos e inicia el reloj visual de la serie. Puedes pausar o reiniciar. El reloj se reinicia al cambiar los segundos o salir de la vista. No suena ni guarda la serie: regístrala tú al terminar.
 - **Guías visuales**. En la vista habitual y en modo súper simple, expande cualquiera de los **24
   ejercicios** de la biblioteca predeterminada y toca su miniatura para ver las posturas de inicio y
   final, que se alternan manualmente. **Plancha** muestra una sola postura estática. La sesión y el
@@ -303,7 +305,7 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   registradas y la carga; si cambian, se muestran los datos de ambas sesiones sin sugerir una mejora.
 - **Resumen** reúne sesiones, series y volumen de la semana.
   **Ver estadísticas y récords** muestra las marcas recientes, la tabla completa y los gráficos con sus filtros.
-- **Historial** abre las sesiones registradas. Cada fila abre su detalle, desde donde puedes repetirla.
+- **Historial** busca por nombre, ejercicio, músculo o fecha en todas tus sesiones. Toca una fila para ver los detalles, repetir o eliminar con confirmación.
 - Gráficos SVG propios (sin librerías): volumen por semana, sesiones, series, minutos, donut de reparto
   por grupo muscular, barras por grupo, frecuencia por día de la semana, heatmap de consistencia.
 - Progresión por ejercicio: 1RM estimado en el tiempo, récord, volumen acumulado, comparativa vs primera sesión.

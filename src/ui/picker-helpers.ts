@@ -14,9 +14,17 @@
  *   ejercicios los principales») y el material ya no pinta si el filtro de
  *   disponibles está activo.
  */
-import { isAvailable } from '@/domain/data';
+import { norm } from '@/domain/text';
+import { groupLabel, isAvailable } from '@/domain/data';
 import type { EquipmentMap } from '@/domain/data';
 import type { Exercise } from '@/domain/types';
+
+/** Permite «militar press» y «biceps» sin perder los filtros de disponibilidad. */
+export function pickerMatches(ex: Pick<Exercise, 'name' | 'group'>, query: string): boolean {
+  if (!query) return true;
+  const haystack = norm(`${ex.name} ${groupLabel(ex.group)}`);
+  return norm(query).split(' ').every((part) => haystack.includes(part));
+}
 
 /** Lo que hace falta para decidir qué se muestra en el picker. */
 export interface PickerFilterOptions {

@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Exercise } from '@/domain/types';
 
-import { orderPickerItems, visiblePickerItems } from './picker-helpers';
+import { orderPickerItems, pickerMatches, visiblePickerItems } from './picker-helpers';
 
 function ex(partial: Partial<Exercise> & Pick<Exercise, 'id' | 'name'>): Exercise {
   return {
@@ -123,5 +123,16 @@ describe('orderPickerItems', () => {
     const copia = [...items];
     expect(ids(orderPickerItems(items))).toEqual(['a', 'b']);
     expect(items).toEqual(copia);
+  });
+});
+
+describe('búsqueda de ejercicios por músculo y palabras', () => {
+  const curl = { name: 'Curl Martillo', group: 'biceps' };
+  it('tolera tildes, separación, grupo y orden', () => {
+    expect(pickerMatches(curl, '  MARTILLO   curl ')).toBe(true);
+    expect(pickerMatches(curl, 'biceps')).toBe(true);
+    expect(pickerMatches(curl, 'bíceps mart')).toBe(true);
+    expect(pickerMatches(curl, 'curl espalda')).toBe(false);
+    expect(pickerMatches(curl, '')).toBe(true);
   });
 });

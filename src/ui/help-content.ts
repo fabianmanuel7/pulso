@@ -184,6 +184,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Empezar a entrenar',
     paras: [
       'En Hoy pulsa «Empezar entrenamiento». Si no hay plan, usa «Entrenar libre» o «Elegir rutina».',
+      'En «Entrenar libre» busca por nombre o músculo. Toca la miniatura para ver el movimiento o el nombre para elegirlo. Abajo puedes quitar ejercicios sin perder el filtro.',
       'Marca cada serie con «ok». Si el descanso automático está activo, la cuenta atrás empieza cuando queda otra serie o ejercicio. Al terminar, pulsa «Finalizar sesión» para guardar lo hecho.',
     ],
     see: ['tab.hoy', 'entreno.suggested'],
@@ -269,7 +270,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Progreso',
     paras: [
       'En Resumen ves las sesiones, las series y el volumen de esta semana. Toca una zona del mapa muscular o el total de series para ver el reparto. Abre «Ver estadísticas y récords» para consultar tus marcas y filtrar los gráficos por periodo.',
-      'En Ejercicios puedes buscar un movimiento y consultar su evolución. En Historial, toca una sesión para ver sus series y marcas o repetirla.',
+      'En Ejercicios puedes buscar un movimiento y consultar su evolución. En Historial, busca por ejercicio, músculo o fecha y toca la sesión para ver sus series y marcas, repetirla o eliminarla.',
     ],
     see: ['prog.e1rm', 'prog.prs', 'prog.subtitle'],
   },
@@ -344,6 +345,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Ver o cambiar el descanso del ejercicio',
     paras: [
       'El descanso asignado a este ejercicio, en segundos. Puedes cambiarlo desde el menú ⋯ del ejercicio.',
+      'En ejercicios por tiempo como Plancha, ajusta los segundos y toca «Iniciar». Puedes pausar, seguir o reiniciar este reloj visual. No registra la serie automáticamente ni reemplaza el descanso.',
       'Con 0 no se programa descanso; si el valor no está definido, se usa el descanso general. «Descanso por ejercicio» en Ajustes → Entrenamiento solo muestra u oculta este dato durante la sesión; no cambia el temporizador.',
     ],
     see: ['opt.autoRest', 'glossary.rest'],

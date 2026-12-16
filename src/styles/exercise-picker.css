@@ -1,0 +1,88 @@
+/* La lista se desplaza sin perder el filtro ni el orden del entreno. */
+.card.flush.picker-results {
+  max-height: min(39dvh, 410px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.picker-option,
+.picker-select,
+.picker-tray,
+.picker-tray button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.picker-option {
+  padding-inline: 9px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.picker-option:last-child { border-bottom: 0; }
+.picker-option.chosen { background: var(--accent-soft); }
+.picker-preview { flex: none; border-radius: 10px; }
+.picker-preview .exercise-demo-thumb {
+  width: 50px;
+  height: 50px;
+  border-radius: 10px;
+}
+.picker-preview .exercise-demo-thumb img { object-position: center; }
+.picker-select {
+  flex: 1;
+  min-width: 0;
+  min-height: 68px;
+  padding-block: 9px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.picker-select strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.25;
+  margin-bottom: 3px;
+}
+.picker-mark,
+.picker-tray b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+}
+.picker-mark {
+  width: 30px;
+  height: 30px;
+  background: var(--surface-4);
+  color: var(--text-2);
+}
+.picker-mark .ico { width: 17px; height: 17px; }
+.chosen .picker-mark,
+.picker-tray b {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.picker-empty { padding-block: 14px; }
+.picker-tray {
+  padding: 10px 2px 2px;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.picker-tray button {
+  flex: none;
+  min-height: var(--tap);
+  max-width: 82%;
+  padding: 5px 10px 5px 7px;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 620;
+}
+.picker-tray b { width: 20px; height: 20px; font-size: 11px; }
+.picker-tray .ico { width: 15px; height: 15px; }
+.picker-option button:focus-visible,
+.picker-tray button:focus-visible { outline-offset: -2px; }
+/* En pantallas bajas, el buscador y la selección no quedan bajo el pie fijo. */
+@media (max-height: 760px) {
+  .card.flush.picker-results { max-height: max(118px, calc(86dvh - 378px)); }
+}

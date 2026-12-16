@@ -14,20 +14,71 @@
   margin-bottom: 10px;
 }
 
-/* Acciones de cada fila del historial (ojo + papelera). */
-.pg2-actions {
-  display: flex;
-  gap: 2px;
-  flex-shrink: 0;
+/* La fila completa abre el detalle. Las cifras cambian de línea por bloques. */
+.pg2-history .search .input { font-size: 16px; min-height: 44px; }
+.pg2-history .search .input::placeholder { color: var(--muted); opacity: 1; }
+.pg2-history .sec-head { flex-wrap: wrap; }
+.pg2-history-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.pg2-history-list li + li { border-top: 1px solid var(--border); }
+.pg2-history-row {
+  width: 100%; display: grid; align-items: center; text-align: left;
+  grid-template-columns: 46px minmax(0, 1fr) 14px; gap: 11px; padding: 15px 0;
+  border-radius: 10px; overflow-wrap: anywhere;
+}
+.pg2-history-row:is(:active,:focus-visible) { background: var(--surface-2); }
+.pg2-history-row:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+@media (hover: hover) {
+  .pg2-history-row:hover { background: var(--surface-2); }
+}
+.pg2-history-row > .ico { width: 16px; height: 16px; }
+.pg2-day {
+  display: grid; place-items: center; align-content: center;
+  min-height: 61px; padding: 4px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 12px; font-size: 11px; color: var(--muted); line-height: 1.25;
+  text-align: center; font-variant-numeric: tabular-nums;
+}
+.pg2-day b { font-size: 20px; line-height: 1.08; letter-spacing: -.7px; color: var(--accent-text); }
+.pg2-day span { font-weight: 680; text-transform: uppercase; color: var(--text-2); }
+.pg2-day small { font-size: 11px; }
+.pg2-summary { display: grid; gap: 4px; }
+.pg2-title { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.pg2-title strong { font-size: 15px; font-weight: 670; line-height: 1.24; letter-spacing: -.25px; }
+.pg2-title .num { font-size: 11.5px; flex-shrink: 0; }
+.pg2-muscles { font-size: 12px; color: var(--muted); }
+.pg2-muscles .badge { margin-right: 6px; }
+.pg2-numbers { display: flex; flex-wrap: wrap; gap: 4px 11px; color: var(--text-2); font-size: 12px; }
+.pg2-numbers span { display: inline-flex; gap: 4px; align-items: center; }
+.pg2-numbers .ico { width: 14px; height: 14px; color: var(--muted); }
+@media (max-width: 365px) {
+  .pg2-history-row { grid-template-columns: 40px minmax(0, 1fr) 12px; gap: 7px; }
+  .pg2-numbers { gap: 3px 9px; }
+  .pg2-history .search .input::placeholder { font-size: 14px; }
+}
+@media (min-width: 680px) {
+  .pg2-title { justify-content: start; gap: 12px; }
+  .pg2-summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .pg2-muscles { grid-column: 1; }
+  .pg2-numbers { grid-column: 2; grid-row: 1 / span 2; align-self: center; gap: 14px; }
+}
+.grid.c3.pg2-history-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pg2-history-kpis .kpi { overflow-wrap: anywhere; padding: 9px 7px; border-radius: 12px; }
+.pg2-history-kpis .kpi-value { font: 680 18px/1.28 var(--font); font-variant-numeric: tabular-nums; }
+@media (max-width: 365px) {
+  .pg2-history-kpis .kpi-value { font-size: 16px; }
+  .pg2-history-kpis .kpi-label { font-size: 10px; letter-spacing: 0; }
+}
+.list-item .li-sub.pg2-sets {
+  display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px;
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.45;
+}
+.pg2-sets > span {
+  border-radius: 7px; padding: 4px 6px; font: 500 12px/1.35 var(--font);
+  color: var(--text-2); background: var(--surface-2); font-variant-numeric: tabular-nums;
 }
 
-/* Los grupos y las series no se cortan con «…»: `.li-sub` de base.css va con
-   `nowrap` y aquí hacen falta dos líneas. La especificidad va explícita porque
-   `.list-item.li-sub` manda si no. */
-.list-item .li-sub.pg2-groups,
-.list-item .li-sub.pg2-sets {
-  white-space: normal;
-}
+.pg2-private-note { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.pg2-private-note summary { cursor: pointer; color: var(--accent-text); padding: 8px 0; }
 
 .pg2-view {
   display: grid;
