@@ -9,7 +9,7 @@ import { fmtMmss, inputNum } from '@/domain/format';
 import { num } from '@/domain/num';
 import { suggestPlateMode } from '@/domain/plates';
 import { remainingSec } from '@/domain/rest';
-import { progress, validSetReps } from '@/domain/session';
+import { HOLD_SECONDS_MAX, progress, validSetReps } from '@/domain/session';
 import { supersetPosition } from '@/domain/supersets';
 import type { ActiveEntry, ActiveSession, ActiveSet, Unit } from '@/domain/types';
 import {
@@ -284,6 +284,7 @@ function FocusEntry({
           {timed ? (
             <>
               <HoldTimer
+                sessionId={sessionId} entryIndex={step.entryIndex}
                 seconds={current.reps}
                 index={step.setIndex}
                 target={String(current.target || `${entry.repMin}–${entry.repMax}`)}
@@ -334,7 +335,7 @@ function FocusEntry({
                       class="input num"
                       inputmode={field === 'weight' ? 'decimal' : 'numeric'}
                       min={field === 'weight' ? 0 : 1}
-                      max={field === 'weight' ? 999 : 99}
+                      max={field === 'weight' ? 999 : timed ? HOLD_SECONDS_MAX : 99}
                       step={field === 'weight' ? 'any' : 1}
                       value={inputNum(set[field])}
                       aria-label={`${label(field)} de la serie ${index + 1}`}
@@ -369,12 +370,12 @@ function FocusEntry({
                 key={delta}
                 type="button"
                 class="btn"
-                disabled={nudgeFocusReps(current.reps, delta) === null}
+                disabled={nudgeFocusReps(current.reps, delta, timed) === null}
                 aria-label={`${delta === 1 ? 'Sumar' : 'Restar'} ${timed ? 'un segundo' : 'una repetición'}`}
                 onClick={() => {
                   const live = readLive();
                   if (!live) return;
-                  const next = nudgeFocusReps(live.reps, delta);
+                  const next = nudgeFocusReps(live.reps, delta, timed);
                   if (next === null) return;
                   editSet(step.entryIndex, step.setIndex, 'reps', next);
                   setMissingReps(false);

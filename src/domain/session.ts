@@ -22,7 +22,7 @@
  * - **Desmarcar** una serie cancela el descanso en curso.
  * - El RPE no se arrastra: es un dato de esa serie, no una prescripción.
  */
-import { type Suggestion } from './analytics';
+import { isTimedEntry, type Suggestion } from './analytics';
 import { findExercise } from './data';
 import { today } from './dates';
 import { matchExercise, unresolvedName } from './match';
@@ -143,6 +143,7 @@ export function newEntry(opts: NewEntryOptions): ActiveEntry {
     exId: opts.exId,
     name: ex ? ex.name : opts.exId,
     ...(ex ? { group: ex.group } : {}),
+    ...(ex?.tags?.includes('isometrico') ? { timed: true } : {}),
     /* `int(0, …)` devuelve 0: un `rest: 0` explícito (cardio/movilidad) se
        respeta y significa «sin descanso»; solo el valor ausente cae a la biblioteca. */
     restSec: int(opts.rest, ex ? ex.rest : 90),
@@ -665,6 +666,7 @@ export function propagateSet(
  */
 /** Reps y peso a los que se acota lo que se escribe en una serie. */
 const REPS_MAX = 99;
+export const HOLD_SECONDS_MAX = 3600;
 const WEIGHT_MAX = 999;
 
 /**
@@ -673,13 +675,13 @@ const WEIGHT_MAX = 999;
  * un `-3` en reps o un `-20` en peso se guardaba tal cual y envenenaba volumen, PRs
  * y análisis. `''` se respeta: significa «sin peso», no `0`.
  */
-function boundSetValue(field: 'weight' | 'reps', value: number | ''): number | '' {
+function boundSetValue(field: 'weight' | 'reps', value: number | '', timed: boolean): number | '' {
   if (value === '') return '';
   const parsed = num(value, 0);
   if (!Number.isFinite(parsed)) return '';
   return field === 'weight'
     ? round(clamp(parsed, 0, WEIGHT_MAX), 2)
-    : Math.round(clamp(parsed, 0, REPS_MAX));
+    : Math.round(clamp(parsed, 0, timed ? HOLD_SECONDS_MAX : REPS_MAX));
 }
 
 export function editSetField(
@@ -690,7 +692,8 @@ export function editSetField(
   value: number | '',
   now?: string,
 ): ActiveSession {
-  const safe = boundSetValue(field, value);
+  const entry = session.entries[entryIndex];
+  const safe = boundSetValue(field, value, !!entry && isTimedEntry(entry));
   const wasDone = session.entries[entryIndex]?.sets[setIndex]?.done === true;
   const patch = field === 'weight' ? { weight: safe } : {
     reps: safe,
@@ -901,6 +904,7 @@ export function plateTarget(entry: ActiveEntry): number {
 
 /** Volumen de un ejercicio de la sesión, en kg (solo las series marcadas). */
 export function entryVolume(entry: ActiveEntry, unit: Unit = 'kg'): number {
+  if (isTimedEntry(entry)) return 0;
   let volume = 0;
   for (const set of entry.sets) {
     if (!set.done) continue;
@@ -966,6 +970,7 @@ function logEntry(entry: ActiveEntry, rpes: number[]): SessionEntry | null {
     exId: entry.exId,
     name: entry.name,
     ...(entry.group ? { group: entry.group } : {}),
+    ...(isTimedEntry(entry) ? { timed: true } : {}),
     restSec: entry.restSec ?? undefined,
     cue: entry.cue ?? '',
     ...(entry.notes ? { personalNote: entry.notes } : {}),

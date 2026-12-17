@@ -1,10 +1,11 @@
+import { ExerciseGuidePreview } from './ExerciseGuidePreview';
 import { useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import { go } from '@/app/router';
-import { sessionDate } from '@/domain/analytics';
+import { isTimedEntry, sessionDate } from '@/domain/analytics';
 import { resolveExercise } from '@/domain/data';
 import { addDays, label as dateLabel, parse, startOfWeek, today } from '@/domain/dates';
-import { fmtN, fmtVol } from '@/domain/format';
+import { fmtMmss, fmtN, fmtVol } from '@/domain/format';
 import { norm } from '@/domain/text';
 import type { ActiveSession, Session, Unit } from '@/domain/types';
 import { fromKg, toKg, unitLabel } from '@/domain/units';
@@ -49,7 +50,13 @@ function loadLabel(weight: number | null, source: Unit, units: Unit, bodyweight:
   return `${fmtN(fromKg(toKg(weight, source), units))} ${unitLabel(units)}`;
 }
 
-function setLabel(set: { weight: number | null; reps: number }, source: Unit, units: Unit, bodyweight: boolean) {
+function setLabel(set: { weight: number | null; reps: number }, source: Unit, units: Unit, bodyweight: boolean, timed=false) {
+  if (timed)
+    return (
+      (set.weight ? loadLabel(set.weight, source, units, bodyweight) + ' × ' : '') +
+      fmtN(set.reps, 0) +
+      ' s'
+    );
   const load = loadLabel(set.weight, source, units, bodyweight);
   return `${load} × ${fmtN(set.reps, 0)}`;
 }
@@ -249,10 +256,12 @@ function signed(value: number): string {
 }
 
 function ExerciseComparison({
+  timed,
   comparison,
   bodyweight,
   units,
 }: {
+  timed:boolean;
   comparison: ExerciseSessionComparison;
   bodyweight: boolean;
   units: Unit;
@@ -269,9 +278,20 @@ function ExerciseComparison({
       : weight !== null && first.weight !== null &&
         Math.abs(toKg(weight, latest.unit) - toKg(first.weight, latest.unit)) < 0.01,
   );
-  const headline = !previous ? 'Primera sesión' : total === undefined ? 'Sin cambio comparable' :
-    total === 0 ? (repsDelta?.every((delta) => delta === 0) ? 'Mismas reps' : 'Mismo total de reps') :
-    `${signed(total)} reps`;
+  const duration = (sets: readonly ExerciseComparisonSet[]) =>
+    fmtMmss(sets.reduce((sum, set) => sum + set.reps, 0));
+  const headline =
+    timed && total !== undefined
+      ? `${signed(total)} s`
+      : !previous
+        ? 'Primera sesión'
+        : total === undefined
+          ? 'Sin cambio comparable'
+          : total === 0
+            ? repsDelta?.every((delta) => delta === 0)
+              ? 'Mismas reps'
+              : 'Mismo total de reps'
+            : `${signed(total)} reps`;
   const detail = !previous
     ? 'Repite este ejercicio para poder comparar.'
     : repsDelta
@@ -283,7 +303,7 @@ function ExerciseComparison({
     if (!set) return <span aria-label="Sin serie registrada">—</span>;
     return <>
       {!repsDelta || !uniform ? <small>{loadLabel(set.weight, unit, units, bodyweight)}</small> : null}
-      <span>{fmtN(set.reps, 0)}{!repsDelta || !uniform ? ' reps' : ''}</span>
+      <span>{fmtN(set.reps, 0)}{timed ? ' s' : !repsDelta || !uniform ? ' reps' : ''}</span>
     </>;
   };
   return (
@@ -295,18 +315,19 @@ function ExerciseComparison({
           <button type="button" aria-pressed={!!alternative} onClick={() => setUseComparable(true)}>Última comparable</button>
         </div>
       ) : null}
-      <div class="pg2-comparison-lead">
+      <div class={`pg2-comparison-lead${timed?' pg2-duration':''}`}>
         <div>
           <div class="pg2-comparison-eyebrow">{alternative ? 'Frente a la última comparable' : previous ? 'Últimas dos sesiones' : 'Última sesión'}</div>
           <div aria-live="polite" aria-atomic="true">
             <strong class={total !== undefined && total > 0 ? 'pg2-gain' : undefined}>{headline}</strong>
-            <p>{detail}</p>
+            <p>{timed && repsDelta ? `en ${latest.sets.length} ${latest.sets.length===1?'serie':'series'}`:detail}</p>
+            {timed && repsDelta && uniform && first?.weight ? <p>{detail}</p>:null}
             {previous && !repsDelta && !comparison.comparable ? <p>No hay una sesión anterior con las mismas cargas y series.</p> : null}
           </div>
         </div>
-        <span class="pg2-comparison-icon" aria-hidden="true"><Icon name="chart" /></span>
+        {timed?<div class="pg2-totals"><b>{previous && duration(previous.sets)+' → '}{duration(latest.sets)}</b><p>Tiempo total</p></div>:<span class="pg2-comparison-icon" aria-hidden="true"><Icon name="chart" /></span>}
       </div>
-      <table class="pg2-comparison-series" aria-label="Repeticiones por serie">
+      <table class="pg2-comparison-series" aria-label={timed?'Segundos por serie':'Repeticiones por serie'}>
         <thead>
           <tr>
             <th scope="col">Serie</th>
@@ -324,7 +345,7 @@ function ExerciseComparison({
               </th>
               {previous ? <td>{cell(before, previous.unit)}</td> : null}
               <td class="pg2-comparison-today">{cell(now, latest.unit)}</td>
-              {delta !== undefined ? <td><span class={delta > 0 ? 'pg2-comparison-change pg2-gain' : 'pg2-comparison-change'}>{signed(delta)}</span></td> : null}
+              {delta !== undefined ? <td><span class={delta > 0 ? 'pg2-comparison-change pg2-gain' : 'pg2-comparison-change'}>{signed(delta)}{timed?' s':''}</span></td> : null}
             </tr>
           ))}
         </tbody>
@@ -346,13 +367,14 @@ function ExerciseProgress() {
         if (entry.name && !savedNames.has(entry.exId)) savedNames.set(entry.exId, entry.name);
       }
     }
+    const holds = new Set(list.flatMap((s) => s.entries.filter(isTimedEntry).map((e) => e.exId)));
     const names = new Map<string, number>();
     const items = historyExerciseIds(list).map((id) => {
       const exercise = byId.get(id);
       const name = exercise?.name ?? resolveExercise(library, id)?.name ?? savedNames.get(id) ?? id;
       const nameKey = norm(name);
       names.set(nameKey, (names.get(nameKey) ?? 0) + 1);
-      return { id, name, nameKey, bodyweight: exercise?.bw === true };
+      return { id, name, nameKey, timed:holds.has(id)||!!exercise?.tags?.includes('isometrico'),bodyweight: exercise?.bw === true };
     });
     return items
       .map((item) => ({ ...item, label: (names.get(item.nameKey) ?? 0) > 1 ? `${item.name} · ${item.id}` : item.name }))
@@ -361,7 +383,7 @@ function ExerciseProgress() {
   const recent = useMemo(() => latestLoggedExercise(list), [list]);
   const selected = options.find(({ id }) => id === pickedExercise.value) ??
     options.find(({ id }) => id === recent) ?? options[0];
-  const stats = useMemo(() => selected ? exerciseProgressSummary(list, selected.id) : null, [list, selected]);
+  const stats = useMemo(() => selected ? exerciseProgressSummary(list, selected.id,selected.timed) : null, [list, selected]);
   const comparison = useMemo(
     () => selected ? compareExerciseSessions(list, selected.id, selected.bodyweight) : null,
     [list, selected],
@@ -375,50 +397,100 @@ function ExerciseProgress() {
   return (
     <>
       <section class="card pg2-comparison">
-        {options.length ? <>
-          <label class="pg2-comparison-label" for={selectId}>Comparar ejercicio</label>
-          <div class="pg2-comparison-select">
-            <select
-              id={selectId}
-              class="input"
-              data-progress-picker
-              value={selected?.id ?? ''}
-              onChange={(event) => pickExercise(event.currentTarget.value)}
-            >
-              {options.map(({ id, label }) => <option value={id} key={id}>{label}</option>)}
-            </select>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+        {options.length ? (
+          <>
+            <div class="row">
+              {selected && (
+                <ExerciseGuidePreview
+                  exerciseId={selected.id}
+                  name={selected.name}
+                  className="history-thumb"
+                />
+              )}
+              <div class="grow">
+                <label class="pg2-comparison-label" for={selectId}>
+                  Comparar ejercicio
+                </label>
+                <div class="pg2-comparison-select">
+                  <select
+                    id={selectId}
+                    class="input"
+                    data-progress-picker
+                    value={selected?.id ?? ''}
+                    onChange={(event) => pickExercise(event.currentTarget.value)}
+                  >
+                    {options.map(({ id, label }) => (
+                      <option value={id} key={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <h2>Comparar ejercicio</h2>
+        )}
+        {selected && comparison ? (
+          <ExerciseComparison
+            timed={selected.timed}
+            key={selected.id}
+            comparison={comparison}
+            bodyweight={selected.bodyweight}
+            units={units}
+          />
+        ) : (
+          <div class="pg2-section-empty" role="status">
+            Aún no hay series registradas para comparar.
           </div>
-        </> : <h2>Comparar ejercicio</h2>}
-        {selected && comparison
-          ? <ExerciseComparison key={selected.id} comparison={comparison} bodyweight={selected.bodyweight} units={units} />
-          : <div class="pg2-section-empty" role="status">Aún no hay series registradas para comparar.</div>}
+        )}
       </section>
       {selected && stats ? (
         <section class="card pg2-comparison-trend">
           <div class="pg2-comparison-trend-head">
             <div>
               <h2>Evolución</h2>
-              <span>{repsOnly ? 'Reps por sesión' : `1RM estimado · ${unitLabel(units)}`}</span>
+              <span>
+                {selected.timed
+                  ? 'Mejor serie de cada sesión'
+                  : repsOnly
+                    ? 'Reps por sesión'
+                    : `1RM estimado · ${unitLabel(units)}`}
+              </span>
             </div>
             <div class="pg2-comparison-personal">
               <span>Mejor serie</span>
-              <strong>{setLabel(stats.best, 'kg', units, selected.bodyweight)}</strong>
+              <strong>
+                {setLabel(stats.best, 'kg', units, selected.bodyweight, selected.timed)}
+              </strong>
             </div>
           </div>
           {stats.latest.weight !== stats.best.weight || stats.latest.reps !== stats.best.reps ? (
             <div class="pg2-comparison-latest tiny muted">
-              Mejor serie de la última sesión: {setLabel(stats.latest, 'kg', units, selected.bodyweight)}
+              Mejor serie de la última sesión:{' '}
+              {setLabel(stats.latest, 'kg', units, selected.bodyweight, selected.timed)}
             </div>
           ) : null}
           {chartPoints.length ? (
             <LineChart
-              series={[{ name: repsOnly ? 'Repeticiones' : '1RM estimado', color: 'var(--accent)', points: chartPoints }]}
-              format={repsOnly ? 'n' : 'w'}
+              series={[
+                {
+                  name: selected.timed ? 'Segundos' : repsOnly ? 'Repeticiones' : '1RM estimado',
+                  color: 'var(--accent)',
+                  points: chartPoints,
+                },
+              ]}
+              format={selected.timed ? 'seconds' : repsOnly ? 'n' : 'w'}
               height={112}
               ariaLabel={`Evolución de ${selected.name}`}
             />
-          ) : <div class="pg2-section-empty">Sin datos para mostrar la evolución.</div>}
+          ) : (
+            <div class="pg2-section-empty">Sin datos para mostrar la evolución.</div>
+          )}
         </section>
       ) : null}
     </>

@@ -124,6 +124,11 @@ export function e1rm(kg: unknown, reps: unknown): number {
   return r === 1 ? w : w * (1 + r / 30);
 }
 
+/** Plancha ya usaba segundos antes de que se guardase la unidad de la serie. */
+export function isTimedEntry(entry: Pick<SessionEntry, 'exId' | 'timed'>): boolean {
+  return entry.timed ?? entry.exId === 'plancha';
+}
+
 /* ---------- por sesión ---------- */
 
 export function setsOf(session: Session): number {
@@ -132,7 +137,7 @@ export function setsOf(session: Session): number {
 
 export function volumeOf(session: Session, unit?: Unit): number {
   const u = unit ?? session.unit ?? 'kg';
-  return sum(session.entries, (en) => sum(en.sets, (set) => setVolumeKg(set, u)));
+  return sum(session.entries, (en) => isTimedEntry(en) ? 0 : sum(en.sets, (set) => setVolumeKg(set, u)));
 }
 
 /**
@@ -177,6 +182,7 @@ export function groupVolume(
   for (const session of sessions) {
     for (const entry of session.entries) {
       const key = groupOf(entry, byId);
+      if (isTimedEntry(entry)) continue;
       out[key] = (out[key] ?? 0) + sum(entry.sets, (set) => setVolumeKg(set, session.unit));
     }
   }
@@ -293,6 +299,7 @@ export function prs(sessions: readonly Session[]): Record<string, PersonalRecord
   const out: Record<string, PersonalRecord> = {};
   for (const session of sessions) {
     for (const entry of session.entries) {
+      if (isTimedEntry(entry)) continue;
       for (const set of entry.sets) {
         if (!set?.done || !set.reps) continue;
         const kg = setKg(set, session.unit);
@@ -330,6 +337,14 @@ export function exerciseSeries(sessions: readonly Session[], exId: string): Exer
       for (const set of entry.sets) {
         if (!set.done) continue;
         const kg = setKg(set, session.unit);
+        if (isTimedEntry(entry)) {
+          if (set.reps > reps) {
+            top = kg;
+            reps = set.reps;
+          }
+          n++;
+          continue;
+        }
         volume += kg * num(set.reps);
         const e = e1rm(kg, set.reps);
         if (e > best) {
@@ -391,6 +406,7 @@ export function exerciseSummary(sessions: readonly Session[]): Map<string, Exerc
         if (!set?.done) continue;
         if (!current.lastIso || current.lastIso < iso) current.lastIso = iso;
         current.n += 1;
+        if (isTimedEntry(entry)) continue;
         const estimated = e1rm(setKg(set, session.unit), set.reps);
         if (estimated > current.e1rm) current.e1rm = estimated;
       }

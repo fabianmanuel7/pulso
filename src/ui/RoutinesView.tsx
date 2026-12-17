@@ -30,14 +30,15 @@ import {
   isAvailable,
   resolveExercise,
 } from '@/domain/data';
-import { label as dateLabel, relative, today } from '@/domain/dates';
+import { label as dateLabel, today } from '@/domain/dates';
 import { fmtN, inputNum } from '@/domain/format';
 import { matchExercise, unresolvedName } from '@/domain/match';
 import { clamp, int } from '@/domain/num';
+import { newEntry } from '@/domain/session';
 import { findTemplate } from '@/domain/plan';
 import { linkAt, newSupersetId, pruneSupersets, supersetPosition, unlinkAt } from '@/domain/supersets';
 import { estimatedMinutes } from '@/domain/duration';
-import { norm, trunc } from '@/domain/text';
+import { norm } from '@/domain/text';
 import type { Exercise, RoutineItem } from '@/domain/types';
 import { parseJSON } from '@/features/coach/parse';
 import { promptHistory } from '@/state/chat';
@@ -588,7 +589,9 @@ function RoutineEditor({ profileId, target, onDone }: {
 
   function addItem(ex: Exercise): void {
     const goal = settings.value.goal;
-    const reps = GOAL_REPS[goal] ?? [8, 12];
+    const reps = ex.tags.includes('isometrico')
+      ? [ex.repMin, ex.repMax]
+      : (GOAL_REPS[goal] ?? [8, 12]);
     setItems([
       ...items,
       {
@@ -655,6 +658,7 @@ function RoutineEditor({ profileId, target, onDone }: {
        ejercicios que ya no están en la biblioteca (import, semilla). */
     const ex = inLib ?? resolveExercise(library, item.exId);
     const missing = inLib ? !isAvailable(inLib, equipment.value) : false;
+    const timed = inLib?.tags?.includes("isometrico");
     const pair = supersetPosition(items, index);
     const itemKey = `${item.exId}:${index}`;
     const expanded = expandedItems.includes(itemKey);
@@ -693,25 +697,25 @@ function RoutineEditor({ profileId, target, onDone }: {
             />
           </label>
           <label class="field">
-            <span class="label">Rep min</span>
+            <span class="label">{timed ? 'Seg. mín.' : 'Rep min'}</span>
             <input
               class="input num"
               type="number"
               min="1"
-              max="50"
+              max={timed ? 100 : 50}
               value={inputNum(item.repMin ?? 8)}
-              onChange={(e) => patch(index, { repMin: bounded(e.currentTarget.value, 1, 50, 8) })}
+              onChange={(e) => patch(index, { repMin: bounded(e.currentTarget.value, 1, timed ? 100 : 50, 8) })}
             />
           </label>
           <label class="field">
-            <span class="label">Rep max</span>
+            <span class="label">{timed ? 'Seg. máx.' : 'Rep max'}</span>
             <input
               class="input num"
               type="number"
               min="1"
-              max="50"
+              max={timed ? 100 : 50}
               value={inputNum(item.repMax ?? 12)}
-              onChange={(e) => patch(index, { repMax: bounded(e.currentTarget.value, 1, 50, 12) })}
+              onChange={(e) => patch(index, { repMax: bounded(e.currentTarget.value, 1, timed ? 100 : 50, 12) })}
             />
           </label>
         </div>
@@ -938,6 +942,8 @@ export function RoutinesView({ profileId }: { profileId: string }) {
   function setEditId(id: string | null): void {
     openEditor(id === null ? { kind: 'new' } : { kind: 'routine', id });
   }
+  const [detailsId,setDetailsId] = useState<string | null>(null);
+  const [menuId,setMenuId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   /* espera del coach: segundos, aviso de lentitud y Cancelar */
@@ -1204,72 +1210,137 @@ export function RoutinesView({ profileId }: { profileId: string }) {
     const resolved = routine.items.map((item) => byId.get(item.exId) ?? null);
     const missing = resolved.filter((ex) => ex && !isAvailable(ex, equip)).length;
     const blocked = resolved.filter((ex) => ex && !ex.allowed).length;
-    const names = resolved.filter((ex): ex is Exercise => ex !== null).map((ex) => ex.name);
+    const displayItems = routine.items.map((item) => {
+      if (item.sets != null && item.repMin != null && item.repMax != null && item.rest != null)
+        return item;
+      const entry = newEntry({ ...item, library });
+      return {
+        ...item,
+        sets: entry.sets.length,
+        repMin: entry.repMin,
+        repMax: entry.repMax,
+        rest: entry.restSec ?? 90,
+      };
+    });
+    const expanded = detailsId === routine.id;
     const used = lastUsed(sessions.value, routine.id);
     const badge = sourceBadge(routine.source);
-
     return (
       <article class="card rt-summary" key={routine.id}>
-        <div class="between" style="align-items:flex-start">
-          <div class="grow">
-            <div class="h2">{routine.name}</div>
-            <div class="tiny muted">{routine.focus || `${names.length} ejercicios`}</div>
-          </div>
-          <div class="row" style="gap:5px">
-            <HelpBtn id="rutinas.source" title="El sello de origen" />
-            <span class={badge.cls}>{badge.label}</span>
+        <div class="row">
+          <button
+            type="button"
+            class="grow rt-open"
+            aria-expanded={expanded}
+            onClick={() => setDetailsId(expanded ? null : routine.id)}
+          >
+            <strong>
+              {routine.name} <Icon name={expanded ? 'chev-u' : 'chev-d'} />
+            </strong>
+            <span class="tiny muted">
+              {routine.items.length} ejercicios · {routineSets(displayItems)} series · ≈{' '}
+              {estimatedMinutes(displayItems, library, settings.value.restDefault)} min
+            </span>
             {missing ? <span class="badge warn">{missing} sin equipo</span> : null}
             {blocked ? <span class="badge danger">{blocked} off</span> : null}
-          </div>
-        </div>
-
-        <div class="tiny muted mt-s">
-          {routine.items.length} ejercicios · {routineSets(routine.items)} series · ≈ {estimatedMinutes(routine.items, library, settings.value.restDefault)} min ·{' '}
-          {used
-            ? `última vez ${dateLabel(used.date, 'medium')} (${relative(used.date)})`
-            : 'nunca usada'}
-        </div>
-
-        {names.length ? (
-          <div class="set-hint rt-names">
-            {trunc(names.slice(0, 5).join(' · '), 96)}
-            {names.length > 5 ? ' …' : ''}
-          </div>
-        ) : null}
-
-        <div class="row wrap rt-actions">
-          <button type="button" class="btn primary sm" onClick={() => startRoutine(routine)}>
-            <Icon name="play" />
-            Empezar
-          </button>
-          <button type="button" class="btn sm" onClick={() => setEditId(routine.id)}>
-            <Icon name="pencil" />
-            Editar
-          </button>
-          <button type="button" class="btn sm ghost" onClick={() => openSchedule(routine)}>
-            <Icon name="calendar" />
-            Agendar
           </button>
           <button
-            type="button"
             class="icon-btn"
-            title="Duplicar"
-            aria-label="Duplicar"
-            onClick={() => duplicate(routine)}
-          >
-            <Icon name="copy" />
-          </button>
-          <button
             type="button"
-            class="icon-btn"
-            title="Eliminar"
-            aria-label="Eliminar"
-            onClick={() => setConfirmId(routine.id)}
+            aria-label={`Opciones de ${routine.name}`}
+            aria-haspopup="dialog"
+            onClick={() => setMenuId(routine.id)}
           >
-            <Icon name="trash" />
+            •••
           </button>
         </div>
-
+        {expanded && (
+          <div class="rt-detail">
+            {typeof routine.notes === 'string' && routine.notes && <p>{routine.notes}</p>}
+            <div class="row">
+              <span class={badge.cls}>{badge.label}</span>
+              <HelpBtn id="rutinas.source" title="El sello de origen" />
+              {routine.focus}
+            </div>
+            {displayItems.map((item, index) => {
+              const ex = resolved[index] ?? resolveExercise(library, item.exId);
+              const pair = supersetPosition(routine.items, index);
+              return (
+                <div key={index}>
+                  <strong>
+                    {pair && `SS ${pair.letter} · `}
+                    {ex?.name ?? item.exId}
+                  </strong>
+                  <div class="tiny muted">
+                    {item.sets} × {item.repMin}–{item.repMax}{' '}
+                    {resolved[index]?.tags?.includes('isometrico') ? 's' : 'reps'}
+                    {item.weight != null && ` · ${fmtN(item.weight)} ${unit}`} ·{' '}
+                    {item.rest} s de descanso
+                  </div>
+                  {item.notes}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div class="between">
+          <span class="tiny muted">
+            {used ? `Última vez · ${dateLabel(used.date, 'short')}` : 'Nunca usada'}
+          </span>
+          <button type="button" class="btn sm rt-start" onClick={() => startRoutine(routine)}>
+            <Icon name="play" /> Empezar
+          </button>
+        </div>
+        {menuId === routine.id && (
+          <Modal title={routine.name} onClose={() => setMenuId(null)}>
+            <div class="col">
+              <button
+                type="button"
+                class="btn"
+                onClick={() => {
+                  setMenuId(null);
+                  setEditId(routine.id);
+                }}
+              >
+                <Icon name="pencil" />
+                Editar
+              </button>
+              <button
+                type="button"
+                class="btn"
+                onClick={() => {
+                  setMenuId(null);
+                  openSchedule(routine);
+                }}
+              >
+                <Icon name="calendar" />
+                Agendar
+              </button>
+              <button
+                type="button"
+                class="btn"
+                onClick={() => {
+                  setMenuId(null);
+                  duplicate(routine);
+                }}
+              >
+                <Icon name="copy" />
+                Duplicar
+              </button>
+              <button
+                type="button"
+                class="btn danger"
+                onClick={() => {
+                  setMenuId(null);
+                  setConfirmId(routine.id);
+                }}
+              >
+                <Icon name="trash" />
+                Eliminar
+              </button>
+            </div>
+          </Modal>
+        )}
         {confirmId === routine.id ? (
           <div class="rt-confirm">
             <span class="tiny grow">
@@ -1302,7 +1373,7 @@ export function RoutinesView({ profileId }: { profileId: string }) {
   return (
     <>
       {list.length ? (
-        <section class="mt">
+        <section class="rt-header">
           <div class="between rt-list-head">
             <div class="h3 help-h3">Mis rutinas <HelpBtn id="tab.rutinas" title="Mis rutinas" /></div>
             <button type="button" class="btn sm primary" onClick={() => setCreateOpen(true)}>
@@ -1377,7 +1448,7 @@ export function RoutinesView({ profileId }: { profileId: string }) {
       {list.length ? (
         <div class="col mt-s" style="gap:10px">
           <div class="row wrap rt-search">
-            <input class="input grow" type="search" aria-label="Buscar rutina o ejercicio" placeholder="Buscar rutina o ejercicio" value={search} onInput={e => setSearch(e.currentTarget.value)} />
+            <input class="input grow" type="search" aria-label="Buscar rutina o ejercicio" placeholder="Buscar rutina" value={search} onInput={e => setSearch(e.currentTarget.value)} />
             <button type="button" class={`toggle-pill${availableOnly ? ' on' : ''}`} aria-pressed={availableOnly} onClick={() => setAvailableOnly(!availableOnly)}>Con mi equipo</button>
           </div>
           {visible.length ? visible.map(renderCard) : (

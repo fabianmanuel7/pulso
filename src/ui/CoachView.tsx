@@ -43,7 +43,7 @@ import { go } from '@/app/router';
 import { proposalToDraft } from '@/domain/ai-exercise';
 import type { AIExerciseProposal, ProposalDraftResult } from '@/domain/ai-exercise';
 import { label as dateLabel, nowTs } from '@/domain/dates';
-import { equipLabel, groupLabel } from '@/domain/data';
+import { equipLabel, findExerciseByName, groupLabel } from '@/domain/data';
 import { fmtN } from '@/domain/format';
 import { unresolvedNames } from '@/domain/match';
 import { int, round } from '@/domain/num';
@@ -53,6 +53,8 @@ import type { PlanItem } from '@/domain/types';
 import { fromKg, toKg } from '@/domain/units';
 import { GeminiError, testConnection } from '@/features/coach/client';
 import type { ChatMsg } from '@/features/coach/client';
+import { ExerciseGuidePreview } from './ExerciseGuidePreview';
+import { loadCaption } from './load-caption';
 import { useCoachWait, WaitMeta } from './coach-wait';
 import { MEMORY_HEADINGS, MEMORY_LIMIT, applyMemoryEntries, defaultMemory } from '@/features/coach/memory';
 import { creationsFromPayload, parseJSON } from '@/features/coach/parse';
@@ -572,26 +574,50 @@ function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb'): Component
   const repMin = int(item.repMin, 0);
   const repMax = int(item.repMax, 0);
   const weight = decimalNumber(item.weight);
-  const bits = [
-    sets && repMin ? `${sets}×${repMin}-${repMax || repMin}` : '',
-    weight === null ? '' : `${fmtN(weight)}${unit ? ` ${unit}` : ''}`,
-  ].filter(Boolean);
+  const ex =
+    exercises.value.find((e) => e.id === item.exId) ?? findExerciseByName(exercises.value, title);
+  const caption = ex && loadCaption(ex);
   return (
     <>
-      <span>{title || 'Ejercicio'}</span>
-      {bits.length ? <span class="tiny muted">{bits.join(' · ')}</span> : null}
+      {ex && (
+        <ExerciseGuidePreview
+          exerciseId={ex.id}
+          name={ex.name}
+          cue={ex.tips}
+          className="coach-thumb"
+        />
+      )}
+      <div class="grow">
+        <strong>{title || ex?.name || 'Ejercicio'}</strong>
+        {sets && repMin ? (
+          <div class="tiny muted">
+            {sets} × {repMin}–{repMax || repMin}
+            {ex?.tags?.includes('isometrico') ? ' s' : ''}
+          </div>
+        ) : null}
+      </div>
+      {weight !== null && (
+        <div class="coach-load">
+          <strong>
+            {fmtN(weight)} {unit}
+          </strong>
+          {caption && <div class="tiny muted">{caption}</div>}
+        </div>
+      )}
     </>
   );
 }
 
 /** Resumen del JSON de `suggest`/`plan` con su botón de «Aplicar». */
 function PayloadCard({
+  explanation,
   payload,
   task,
   unit,
   index,
   onApply,
 }: {
+  explanation?: string;
   payload: unknown;
   task?: CoachTask;
   unit?: 'kg' | 'lb';
@@ -653,20 +679,31 @@ function PayloadCard({
   };
 
   return (
-    <div class="coach-card">
-      <div class="row between">
-        <b class="grow ellipsis">{title}</b>
-        <span class="badge a">
-          {isPlan
-            ? `${days.length} días`
-            : isSessions
-              ? `${sessionsList.length} ${sessionsList.length === 1 ? 'sesión' : 'sesiones'}`
-              : `${exercises.length} ejercicios`}
-        </span>
-      </div>
+    <div class={isSuggestion ? 'coach-card coach-suggest' : 'coach-card'}>
+      {isSuggestion ? (
+        <>
+          <div class="h2">{title}</div>
+          <span class="tiny muted">
+            {exercises.length} ejercicios
+            {exercises.every((item) => isPlain(item) && int(item.sets, 0) > 0) &&
+              ` · ${exercises.reduce<number>((sum, item) => sum + (isPlain(item) ? int(item.sets, 0) : 0), 0)} series`}
+          </span>
+        </>
+      ) : (
+        <div class="row between">
+          <b class="grow ellipsis">{title}</b>
+          <span class="badge a">
+            {isPlan
+              ? `${days.length} días`
+              : isSessions
+                ? `${sessionsList.length} ${sessionsList.length === 1 ? 'sesión' : 'sesiones'}`
+                : `${exercises.length} ejercicios`}
+          </span>
+        </div>
+      )}
       {focus ? <div class="tiny muted mt-s">{focus}</div> : null}
-      <ul class="coach-list">
-        {list.slice(0, 8).map((item, i) => {
+      <ul class={isPlan || isSessions ? 'coach-list' : 'coach-list coach-exercises'}>
+        {list.map((item, i) => {
           const pair = isPlan || isSessions ? null : pairOf(i);
           return (
             <li key={i}>
@@ -680,11 +717,14 @@ function PayloadCard({
           );
         })}
       </ul>
-      {!isPlan && !isSessions && exercises.length > 8 ? (
-        <div class="tiny muted">+{exercises.length - 8} ejercicios más</div>
-      ) : null}
+      {explanation && (
+        <details class="coach-why">
+          <summary>Por qué esta propuesta</summary>
+          {renderMd(explanation)}
+        </details>
+      )}
       {isSuggestion ? (
-        <div class="row mt-s" style="gap:8px;flex-wrap:wrap">
+        <div class="col mt-s">
           <button
             type="button"
             class="btn sm primary"
@@ -692,7 +732,7 @@ function PayloadCard({
             onClick={() => onApply(index, 'start')}
           >
             <Icon name="dumbbell" />
-            {started ? 'Entreno iniciado' : 'Empezar este entreno'}
+            {started ? 'Entreno iniciado' : 'Empezar entrenamiento'}
           </button>
           <button
             type="button"
@@ -713,16 +753,16 @@ function PayloadCard({
         >
           <Icon name={isPlan ? 'calendar' : 'check'} />
           {isSessions
-          ? done
-            ? 'Importadas'
-            : 'Importar al historial'
-          : done
-            ? 'Aplicada'
-            : isPlan
-              ? 'Aplicar plan'
-              : isUpdate
-                ? `Actualizar «${target}»`
-                : 'Aplicar como rutina'}
+            ? done
+              ? 'Importadas'
+              : 'Importar al historial'
+            : done
+              ? 'Aplicada'
+              : isPlan
+                ? 'Aplicar plan'
+                : isUpdate
+                  ? `Actualizar «${target}»`
+                  : 'Aplicar como rutina'}
         </button>
       )}
     </div>
@@ -771,6 +811,13 @@ function Bubble({
     );
   }
 
+  const fold =
+    line.origin !== 'local' &&
+    isPlain(line.payload) &&
+    isSuggestionCard(line.payload, line.task) &&
+    suggestionEntries(line.payload).length > 0 &&
+    line.text &&
+    line.text !== 'Propuesta de entreno lista.';
   return (
     <>
       {line.thoughts ? (
@@ -782,8 +829,8 @@ function Bubble({
           <div class="think-body">{line.thoughts}</div>
         </details>
       ) : null}
-      <div class="msg ai">{renderMd(line.text)}</div>
-      <PayloadCard payload={line.payload} task={line.task} unit={line.unit} index={index} onApply={onApply} />
+      {!fold && <div class="msg ai">{renderMd(line.text)}</div>}
+      <PayloadCard explanation={fold?line.text:undefined} payload={line.payload} task={line.task} unit={line.unit} index={index} onApply={onApply} />
       <CreationCard line={line} index={index} onAction={onCreate} />
       {line.consulted && line.consulted.length ? (
         <div class="coach-meta tiny muted">consultó: {line.consulted.join(' · ')}</div>
@@ -1546,31 +1593,34 @@ export function CoachView() {
   return (
     <section class="coach-view">
       <div class="between coach-heading">
-        <span class="label help-h3">
-          Conversación
+        <span class="h3 help-h3 grow">
+          Coach
           <HelpBtn id="tab.coach" title="Coach" />
         </span>
-        <button type="button" class="btn quiet sm" aria-label="Opciones del coach" onClick={() => setMenuOpen(true)}>
+        <button
+          type="button"
+          class="btn quiet sm"
+          aria-label="Opciones del coach"
+          onClick={() => setMenuOpen(true)}
+        >
           <Icon name="gear" />
-          Opciones
         </button>
-      </div>
-
-      {msgs.length ? (
-        <div class="between coach-clear-row">
-          <span class="tiny muted">Tu conversación</span>
+        {msgs.length ? (
           <button
             type="button"
             class="btn quiet sm"
             onClick={() => {
-              if (confirmClear) { clearChat(); setConfirmClear(false); }
-              else setConfirmClear(true);
+              if (confirmClear) {
+                clearChat();
+                setConfirmClear(false);
+              } else setConfirmClear(true);
             }}
           >
-            <Icon name="trash" />{confirmClear ? '¿Seguro?' : 'Limpiar'}
+            <Icon name="trash" />
+            {confirmClear ? '¿Seguro?' : 'Limpiar'}
           </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       <div class="chat" role="log" aria-live="polite" aria-relevant="additions" ref={scroller}>
         {msgs.length ? (

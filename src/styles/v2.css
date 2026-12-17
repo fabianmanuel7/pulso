@@ -331,7 +331,7 @@
 }
 .simple-ex-card .simple-set-head,
 .simple-ex-card .simple-set-row {
-  grid-template-columns: 0.72fr 1fr 1fr 48px;
+  grid-template-columns: 32px minmax(0,1fr) minmax(0,1fr) 44px 40px;
   gap: 6px;
 }
 .simple-ex-card .simple-set-head {
@@ -895,4 +895,21 @@
   @keyframes set-complete {
     50% { transform: scale(1.2); color: var(--ok-text); }
   }
+}
+.ex-target {
+  justify-content: space-between;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.ex-target strong {
+  color: var(--text);
+}
+.ex-advice {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  margin-block: 5px;
+}
+.ex-advice summary {
+  padding: 9px 0;
+  cursor: pointer;
 }

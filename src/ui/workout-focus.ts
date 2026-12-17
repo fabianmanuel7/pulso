@@ -1,4 +1,4 @@
-import { validSetReps } from '@/domain/session';
+import { HOLD_SECONDS_MAX, validSetReps } from '@/domain/session';
 import { groupOf, nextInSuperset } from '@/domain/supersets';
 import type { ActiveEntry, ActiveSession, ActiveSet } from '@/domain/types';
 
@@ -43,11 +43,11 @@ export function focusStepAfter(entries: readonly ActiveEntry[], step: FocusStep)
 }
 
 /** The two shortcuts never submit the form. An empty field starts at one. */
-export function nudgeFocusReps(reps: ActiveSet['reps'], by: -1 | 1): number | null {
+export function nudgeFocusReps(reps: ActiveSet['reps'], by: -1 | 1, timed = false): number | null {
   const value = Number(reps);
   if (!Number.isFinite(value)) return null;
   const next = Math.round(value) + by;
-  return next < 1 || next > 99 ? null : next;
+  return next < 1 || next > (timed ? HOLD_SECONDS_MAX : 99) ? null : next;
 }
 
 export interface FocusReceipt extends FocusStep {

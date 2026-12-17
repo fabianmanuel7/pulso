@@ -1,6 +1,6 @@
 # AGENTS.md · Pulso
 
-Guía de trabajo para `fabianmanuel7/pulso` · revisada el 13 de diciembre de 2026.
+Guía de trabajo para `fabianmanuel7/pulso` · revisada el 17 de diciembre de 2026.
 Lee primero las secciones 1 y 2. Consulta el área que vayas a modificar y contrasta estas notas con el código.
 Mantén aquí las decisiones vigentes. El historial se consulta con `git log` y las instrucciones de uso viven en `README.md`.
 
@@ -159,6 +159,8 @@ router (`src/app/router.ts`) guarda `{tab, sub}` en un signal y escucha `hashcha
   por semana local, de lunes a domingo. Cada cuatro semanas cumplidas se gana un protector (máximo tres).
   Una semana protegida conserva la racha sin incrementarla. Respeta las pausas y las metas históricas.
   Usa `domain/consistency.ts`, `domain/achievements.ts` y `state/consistency.ts`.
+- En Rutinas, tocar la tarjeta muestra el contenido. Conserva las acciones de iniciar y abrir el menú
+  separadas del despliegue. El selector de ejercicios mantiene el orden al filtrar y reordenar.
 - Progreso abre Resumen, seguido de Ejercicios e Historial. El mapa muestra series y recuperación.
   La recuperación es una estimación visual local. No envíes sus indicadores a Gemini ni los uses al planificar.
 - Ajustes abre un índice de categorías. Conserva `#/ajustes/<sub>` para perfil, entreno, equipo, discos,
@@ -188,8 +190,11 @@ series marcadas, se calcula el RPE medio y el día queda `done` en el calendario
   se arrastra.
 - **`basis`**: cada entrada explica la sugerencia a partir de sus series («Repite 25 kg. Alcanzaste al menos
   10 reps en 1 de 4 series previstas»), una repetición anterior, o la falta de historial. Se muestra bajo
-  el nombre del ejercicio: **el dato
-  ya está en pantalla**, no lo dupliques en otro sitio.
+  el nombre del ejercicio en el detalle de la recomendación. Evita duplicar el texto en la tarjeta.
+- **Series por tiempo**. El campo `reps` guarda segundos en ejercicios isométricos. Usa `isTimedEntry`
+  para reconocerlos incluso en Plancha antigua. Conserva el lastre editable y evita tratar segundos
+  como repeticiones en volumen y 1RM. `ui/hold-session.ts` conserva el reloj en memoria entre vistas
+  y respeta los ajustes de sonido y vibración. Terminar la cuenta no marca la serie.
 - **Repetir exacto**: repetir desde Hoy o Progreso reconstruye series una por una con sus pesos y reps;
   convierte el peso desde la unidad guardada al perfil actual, copia descanso, superserie y consejo,
   y deja las series sin marcar, RPE y nota personal vacíos. El snapshot del plan de sesión conserva

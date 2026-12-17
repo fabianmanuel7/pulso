@@ -1123,3 +1123,11 @@ describe('montajes de superseries al iniciar', () => {
     expect(live.entries[0].restSec).toBe(20);
   });
 });
+
+it('permite registrar 120 segundos en Plancha sin cambiar el límite de las repeticiones', () => {
+  session.startFromPlan([{ exId: 'plancha', sets: 2 }, { exId: 'curl-martillo', sets: 1 }]);
+  session.editSet(0, 0, 'reps', 120);
+  session.editSet(1, 0, 'reps', 120);
+  expect(session.active.value?.entries[0].sets.map((set) => set.reps)).toEqual([120, 120]);
+  expect(session.active.value?.entries[1].sets[0].reps).toBe(99);
+});

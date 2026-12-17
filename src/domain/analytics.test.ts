@@ -567,3 +567,19 @@ describe('ejercicios recientes', () => {
     ]);
   });
 });
+
+it('cuenta series isométricas y conserva su lastre sin tratar segundos como repeticiones', () => {
+  const log = sesion(HOY, [
+    entrada('plancha', [serie(5, 120)]),
+    entrada('pausa', [serie(10, 30), serie(5, 35)], { timed: true, group: 'core' }),
+    press([serie(12, 10)]),
+  ]);
+  expect(setsOf(log)).toBe(4);
+  expect(volumeOf(log)).toBe(120);
+  expect(groupVolume([log])).toEqual({ pecho: 120 });
+  expect(Object.keys(prs([log]))).toEqual(['ex-press']);
+  expect(exerciseSummary([log]).get('plancha')).toMatchObject({ n: 1, e1rm: 0 });
+  expect(exerciseSeries([log], 'pausa')[0]).toMatchObject({
+    reps: 35, top: 5, volume: 0, e1rm: 0, sets: 2,
+  });
+});

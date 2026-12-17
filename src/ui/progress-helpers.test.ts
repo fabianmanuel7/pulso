@@ -22,6 +22,7 @@ import type { ActiveSession, Exercise, Session, SessionEntry, SetLog, Unit } fro
 
 import {
   historyExerciseIds,
+  newestSessions,exerciseMatches,
   filterHistory,
   historyDate,
   historyIndex,
@@ -559,4 +560,38 @@ describe('muscleWeekMap', () => {
     expect(muscleWeekMap([logged], [ejercicio('press', 'pecho')], '2026-09-21', '2026-09-27'))
       .toMatchObject([{ key: 'pecho', sets: 1, reps: 8 }]);
   });
+});
+
+it('ordena el historial por fecha registrada y después por hora sin modificar el original', () => {
+  const a = sesion('2026-02-01', [], { endedAt: '2026-02-03T12:00:00Z' });
+  const b = sesion('2026-02-02');
+  const c = sesion('2026-02-02', [], { endedAt: '2026-02-02T13:00:00Z' });
+  const list = [a, b, c];
+  expect(newestSessions(list)).toEqual([c, b, a]);
+  expect(list).toEqual([a, b, c]);
+});
+
+it('muestra solo el ejercicio buscado, incluso si hay otros curls', () => {
+  const hit = entrada('martillo', [serie(11, 10)]);
+  const session = sesion('2026-01-01', [
+    hit,
+    entrada('otro', [serie(9, 8)], { name: 'Curl de bíceps' }),
+  ]);
+  const library = new Map([['martillo', ejercicio('martillo', 'biceps', 'Curl Martillo')]]);
+  expect(exerciseMatches(session, library, 'martillo curl')).toEqual([hit]);
+  expect(exerciseMatches(session, library, '2026')).toEqual([]);
+});
+
+it('compara segundos y conserva el lastre de la serie más larga sin atribuir un récord 1RM', () => {
+  const old = sesion('2026-12-06', [entrada('plancha', [serie(12, 30), serie(0, 30)])]);
+  const last = sesion('2026-12-13', [entrada('plancha', [serie(12, 35), serie(0, 44)])]);
+  const sessions = [old, last];
+  expect(exerciseProgressSummary(sessions, 'plancha')?.best).toMatchObject({
+    reps: 44,
+    weight: 0,
+    e1rm: 0,
+  });
+  expect(compareExerciseSessions(sessions, 'plancha', true)?.repsDelta).toEqual([5, 14]);
+  expect(newPrs(last, {})).toEqual([]);
+  expect(prsBefore(sessions, '2027-01-01')).toEqual({});
 });

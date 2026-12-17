@@ -175,3 +175,9 @@ describe('recibo de una serie en el modo enfocado', () => {
     expect(canUndoFocusSet(session, { ...receipt, setIndex: 1 })).toBe(false);
   });
 });
+
+it('admite hasta una hora solo para ejercicios cronometrados', () => {
+  expect(nudgeFocusReps(99, 1, true)).toBe(100);
+  expect(nudgeFocusReps(3600, 1, true)).toBeNull();
+  expect(nudgeFocusReps(99, 1)).toBeNull();
+});

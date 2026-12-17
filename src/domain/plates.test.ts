@@ -292,6 +292,12 @@ describe('solvePlates', () => {
 });
 
 describe('suggestPlateMode', () => {
+  it('usa un mango en Pull Over y respeta la configuración manual', () => {
+    const pull = seedExercises().find((ex) => ex.id === 'pull-over')!;
+    expect(suggestPlateMode(pull)).toBe('db1');
+    expect(suggestPlateMode(pull, { saved: 'db2' })).toBe('db2');
+  });
+
   it('acierta según el nombre del ejercicio', () => {
     expect(suggestPlateMode({ name: 'Remo con mancuerna a una mano' })).toBe('db1');
     expect(suggestPlateMode({ name: 'Press de banca con barra', equip: 'barra_olimpica' })).toBe(

@@ -14,7 +14,7 @@ import { fmtDur, fmtN, fmtVol } from '@/domain/format';
 import { max as maxOf, num, sum } from '@/domain/num';
 
 /** Formato de un valor del eje/etiqueta: los mismos casos que `fmtVal`. */
-export type ChartFormat = 'vol' | 'time' | 'n' | 'w';
+export type ChartFormat = 'seconds' | 'vol' | 'time' | 'n' | 'w';
 
 /** Punto de una barra vertical (y de las barras horizontales). */
 export interface BarDatum {
@@ -58,6 +58,7 @@ export const r1 = (n: number): number => {
 /** Etiqueta de eje según el tipo de dato, idéntica a antes. */
 export function fmtVal(v: number, kind: ChartFormat = 'w'): string {
   if (kind === 'vol') return fmtVol(v);
+  if (kind === 'seconds') return fmtN(v, 0) + ' s';
   if (kind === 'time') return fmtDur(v);
   if (kind === 'n') return fmtN(v, 0);
   return fmtN(v, 1);

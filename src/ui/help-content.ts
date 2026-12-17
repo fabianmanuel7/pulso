@@ -184,7 +184,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Empezar a entrenar',
     paras: [
       'En Hoy pulsa «Empezar entrenamiento». Si no hay plan, usa «Entrenar libre» o «Elegir rutina».',
-      'En «Entrenar libre» busca por nombre o músculo. Toca la miniatura para ver el movimiento o el nombre para elegirlo. Abajo puedes quitar ejercicios sin perder el filtro.',
+      'En «Entrenar libre» busca por nombre o músculo. Toca la miniatura para ver el movimiento o el nombre para elegirlo. En «Tu selección», arrastra cada ejercicio para cambiar el orden o toca la × para quitarlo.',
       'Marca cada serie con «ok». Si el descanso automático está activo, la cuenta atrás empieza cuando queda otra serie o ejercicio. Al terminar, pulsa «Finalizar sesión» para guardar lo hecho.',
     ],
     see: ['tab.hoy', 'entreno.suggested'],
@@ -237,7 +237,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Rutinas',
     paras: [
       'Tus rutinas guardadas aparecen primero. «Nueva rutina» abre las opciones para empezar desde cero, usar una plantilla local o pedir una propuesta al coach.',
-      'Cada tarjeta tiene Empezar, Editar, Agendar, Duplicar y Eliminar (Duplicar/Eliminar como iconos compactos).',
+      'Toca la tarjeta para ver los ejercicios, las series, el peso y los descansos. Pulsa «Empezar» para entrenar o abre ⋯ para editar, agendar, duplicar o eliminar la rutina.',
     ],
     see: ['rutinas.autoVsIa', 'rutinas.source', 'rutinas.guides'],
   },
@@ -258,8 +258,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Coach',
     paras: [
       'Abre Coach desde Más. Es el chat con IA y el planificador semanal.',
-      'En «Opciones» encontrarás acciones para Entrenar, Planificar y Analizar, además del perfil del coach y la conexión con Gemini.',
-      'Puedes pedir una sesión, revisar el volumen o preparar la semana. La propuesta de entreno queda en el chat para empezarla tal cual o guardarla como rutina.',
+      'Toca el engranaje del Coach para acceder a las opciones de Entrenar, Planificar y Analizar, además del perfil del coach y la conexión con Gemini.',
+      'Puedes pedir una sesión, revisar el volumen o preparar la semana. La propuesta muestra las series y el peso. Con dos mancuernas, la carga es por mano. Puedes empezar desde el chat o guardar la rutina.',
       'El chat con Gemini necesita una clave de Google AI Studio. Las plantillas y el plan semanal local siguen disponibles sin clave.',
     ],
     see: ['coach.what', 'coach.sees', 'coach.apiKey'],
@@ -270,7 +270,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Progreso',
     paras: [
       'En Resumen ves las sesiones, las series y el volumen de esta semana. Toca una zona del mapa muscular o el total de series para ver el reparto. Abre «Ver estadísticas y récords» para consultar tus marcas y filtrar los gráficos por periodo.',
-      'En Ejercicios puedes buscar un movimiento y consultar su evolución. En Historial, busca por ejercicio, músculo o fecha y toca la sesión para ver sus series y marcas, repetirla o eliminarla.',
+      'En Ejercicios puedes comparar sesiones. En Historial, busca por ejercicio para ver las series de ese movimiento o por músculo o fecha para encontrar una sesión. Tócala para ver el detalle, repetirla o eliminarla.',
     ],
     see: ['prog.e1rm', 'prog.prs', 'prog.subtitle'],
   },
@@ -345,7 +345,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Ver o cambiar el descanso del ejercicio',
     paras: [
       'El descanso asignado a este ejercicio, en segundos. Puedes cambiarlo desde el menú ⋯ del ejercicio.',
-      'En ejercicios por tiempo como Plancha, ajusta los segundos y toca «Iniciar». Puedes pausar, seguir o reiniciar este reloj visual. No registra la serie automáticamente ni reemplaza el descanso.',
+      'En Plancha puedes ajustar el peso y los segundos. Toca «Iniciar» para contar el tiempo. Puedes cambiar de pestaña en Pulso y volver al reloj. Marca la serie al terminar. Para quitar una serie, pulsa la × de su fila y confirma.',
       'Con 0 no se programa descanso; si el valor no está definido, se usa el descanso general. «Descanso por ejercicio» en Ajustes → Entrenamiento solo muestra u oculta este dato durante la sesión; no cambia el temporizador.',
     ],
     see: ['opt.autoRest', 'glossary.rest'],
@@ -419,7 +419,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'rutinas',
     title: 'Enfoque',
     paras: [
-      'Una frase corta para recordar de qué va la rutina, como «tren inferior con abdomen». Sale debajo del nombre en la tarjeta.',
+      'Una frase corta para recordar de qué va la rutina, como «tren inferior con abdomen». Toca la tarjeta para verla.',
       'Es solo una etiqueta: no cambia los ejercicios ni el plan.',
     ],
     see: ['glossary.routine'],
@@ -607,7 +607,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Progresión y 1RM estimado',
     paras: [
       'El 1RM es el peso máximo que podrías levantar una sola vez. Como no entrenamos al fallo, se estima con la fórmula de Epley a partir de tu mejor serie.',
-      'Sirve para comparar tu progreso aunque cambies de repeticiones. La línea del gráfico sigue ese 1RM estimado y «Récord» es tu mejor marca.',
+      'En ejercicios por tiempo como Plancha, el gráfico muestra los segundos de tu mejor serie en cada sesión. Si haces tres series de 35 s y antes hacías tres de 30 s, la mejora total es de 15 s.',
     ],
     see: ['glossary.1rm', 'prog.prs'],
   },

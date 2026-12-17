@@ -41,7 +41,6 @@
    chips se sumarían (28 px) en vez de quedarse en 20. Aquí se recupera el
    ritmo de antes y, de paso, esos 8 px vuelven a la conversación. */
 .coach-heading { flex: 0 0 auto; margin-bottom: 8px; }
-.coach-clear-row { flex: 0 0 auto; margin-bottom: 6px; }
 .coach-empty { width: 100%; }
 .coach-empty-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .coach-menu-actions { display: grid; gap: 8px; margin-top: 8px; }
@@ -196,18 +195,9 @@
   font-size: 13px;
 }
 
-/* El composer va al final EN FLUJO: con `.coach-view` de alto definido ocupa
-   su hueco exacto y no tapa mensajes. El `sticky` de `base.css` era respecto a
-   la PÁGINA (por eso flotaba sobre el chat); aquí el scrollport de referencia
-   es la propia vista, así que `bottom: 0` solo se nota si LA VISTA desborda,
-   y eso solo pasa cuando los bloques de arriba no caben (memoria abierta,
-   pantalla muy baja): en ese caso `.chat` se ha quedado en 0 px por el
-   `flex`/`min-height: 0` de arriba, así que el composer se queda pegado abajo
-   en vez de perderse fuera del recorte y por debajo solo hay bloques, no
-   mensajes legibles.
-   El `.v2-shell` del selector es a propósito: gana en especificidad al
+/* Mantener el compositor fuera del desplazamiento de mensajes. */
 .v2-shell .coach-view .composer {
-  position: sticky;
+  position: static;flex:none;
   bottom: 0;
   z-index: 1;
 }
@@ -273,4 +263,45 @@
   color: var(--accent-text);
   background: var(--accent-soft);
   border-radius: 14px;
+}
+.coach-suggest {
+  max-width: 100%;
+  background: var(--surface);
+  border-color: var(--border);
+  padding: 12px 14px;
+}
+.coach-card .coach-exercises li {
+  align-items: center;
+  padding: 7px 0;
+  min-height: 60px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.coach-exercises .ss-badge {
+  flex-basis: 100%;
+}
+.coach-exercises .grow {
+  min-width: 75px;
+}
+.coach-load {
+  text-align: right;
+}
+.coach-thumb,
+.coach-thumb .exercise-demo-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+}
+.coach-why {
+  border-top: 1px solid var(--border-soft);
+  font-size: 14px;
+  color: var(--text-2);
+}
+.coach-why summary {
+  padding: 13px 0;
+  cursor: pointer;
+}
+.coach-suggest .btn {
+  min-height: 44px;
 }

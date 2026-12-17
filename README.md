@@ -92,7 +92,7 @@ pantalla completa y funciona offline).
 
 ### Hoy / Entrenar
 
-- En **Entrenar libre**, busca por ejercicio o músculo. Toca la miniatura para ver la guía y el nombre para añadirlo. La selección mantiene el orden aunque cambies de filtro; toca la × para quitarlo.
+- En **Entrenar libre**, busca por ejercicio o músculo. Toca la miniatura para ver la guía y el nombre para añadirlo. Los números indican el orden elegido. Arrastra una fila en **Tu selección** para moverla o usa las flechas del teclado. Toca la × para quitarla.
 - Con un plan, abre **Ajustar sesión**. **Hoy tengo poca energía** ofrece una sesión breve según el tiempo y las ganas que tengas.
   Puedes consultar a Gemini, elegir la alternativa local o descansar. Solo se comparte tu
   elección al pedir la propuesta de Gemini. Comprueba los ejercicios antes de empezar.
@@ -121,7 +121,10 @@ pantalla completa y funciona offline).
 - **Modo súper simple** (_Ajustes → Entrenamiento_). Destaca la serie que toca, deja peso, repeticiones y el
   botón de registro a mano y mantiene visible el progreso. **Ver rutina** abre la vista completa sin
   perder lo registrado ni cambiar el ajuste. El modo se guarda por perfil y viene apagado de fábrica.
-- **Series por tiempo**. En Plancha, ajusta los segundos e inicia el reloj visual de la serie. Puedes pausar o reiniciar. El reloj se reinicia al cambiar los segundos o salir de la vista. No suena ni guarda la serie: regístrala tú al terminar.
+- **Series por tiempo**. En Plancha puedes registrar el peso adicional y los segundos. El reloj de la serie
+  sigue activo al cambiar de pestaña dentro de Pulso. Al terminar avisa según tus ajustes de sonido y
+  vibración. Marca la serie para guardarla e iniciar el descanso. Cambiar los segundos o recargar la
+  página reinicia la cuenta. En la tabla, la × permite eliminar una serie con confirmación cuando hay varias.
 - **Guías visuales**. En la vista habitual y en modo súper simple, expande cualquiera de los **24
   ejercicios** de la biblioteca predeterminada y toca su miniatura para ver las posturas de inicio y
   final, que se alternan manualmente. **Plancha** muestra una sola postura estática. La sesión y el
@@ -194,7 +197,8 @@ pantalla completa y funciona offline).
 
 - Busca por nombre, enfoque o ejercicio y activa **Con mi equipo** para ver solo rutinas compatibles.
 
-- Biblioteca de rutinas propias (crear, editar, duplicar, borrar, agendar, empezar).
+- Toca una tarjeta para consultar los ejercicios, el orden, las superseries, las cargas y los descansos.
+  **Empezar** inicia la sesión. En el menú ⋯ puedes editar, agendar, duplicar o eliminar la rutina.
 - Las rutinas guardadas aparecen primero; **Nueva rutina** abre opciones para empezar desde cero,
   usar una plantilla local o pedir una propuesta al coach.
 - Editor con series, rango de repeticiones y descanso por ejercicio. Si cambias de pestaña, al volver
@@ -228,6 +232,9 @@ los ejercicios y las cargas antes de aplicar el resultado. Ajusta las cargas pro
 respetando los límites de progresión del historial. Omite pesos sin referencia suficiente y saltos excesivos. Los objetivos por
 serie de una sesión confirmada se conservan para compararlos con lo que se hizo.
 
+- Las propuestas de entrenamiento muestran las series y la carga de cada ejercicio. Con dos
+  mancuernas se indica el peso por mano y con barra se indica el peso total. Puedes abrir la guía
+  de los ejercicios que tienen miniatura y leer la explicación antes de empezar o guardar la rutina.
 - **Superseries** en Ajustes → Entrenamiento permite al Coach agrupar dos ejercicios
   que puedas dejar preparados de antemano. Por ejemplo, puedes alternar remo con barra
   y plancha. Si la barra usa los dos mangos del kit, no quedan libres para un curl con
@@ -302,10 +309,12 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 - KPIs: volumen total y semanal (con % vs semana previa), sesiones, series, tiempo, racha actual y mejor racha.
 - **Ejercicios** abre la comparación de las dos últimas sesiones, con fechas, repeticiones por
   serie y la curva de 1RM estimado. Solo se muestra una diferencia de reps cuando coinciden las series
-  registradas y la carga; si cambian, se muestran los datos de ambas sesiones sin sugerir una mejora.
+  registradas y la carga. Si cambian, se muestran los datos de ambas sesiones sin sugerir una mejora.
+  En Plancha se comparan segundos y el gráfico muestra la mejor duración por sesión. El lastre
+  queda registrado y los segundos se excluyen del cálculo del volumen y del 1RM.
 - **Resumen** reúne sesiones, series y volumen de la semana.
   **Ver estadísticas y récords** muestra las marcas recientes, la tabla completa y los gráficos con sus filtros.
-- **Historial** busca por nombre, ejercicio, músculo o fecha en todas tus sesiones. Toca una fila para ver los detalles, repetir o eliminar con confirmación.
+- **Historial** busca por nombre, ejercicio, músculo o fecha en todas tus sesiones. Al buscar un ejercicio se ven las series coincidentes en cada resultado. Toca una fila para ver el detalle, repetir o eliminar con confirmación.
 - Gráficos SVG propios (sin librerías): volumen por semana, sesiones, series, minutos, donut de reparto
   por grupo muscular, barras por grupo, frecuencia por día de la semana, heatmap de consistencia.
 - Progresión por ejercicio: 1RM estimado en el tiempo, récord, volumen acumulado, comparativa vs primera sesión.

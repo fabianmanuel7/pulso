@@ -20,6 +20,7 @@ import {
   durationOf,
   e1rm,
   exerciseSeries,
+  isTimedEntry,
   lastTrained,
   prs,
   sessionDate,
@@ -93,6 +94,30 @@ export function historyDate(raw: string): string {
  * Índice local solo para el buscador. No recorre series ni incorpora notas.
  * Los nombres guardados permiten encontrar ejercicios renombrados o retirados.
  */
+export function newestSessions(list: readonly Session[]): Session[] {
+  const time = (session: Session) => Date.parse(session.endedAt ?? session.startedAt) || 0;
+  return [...list].sort(
+    (a, b) => sessionDate(b).localeCompare(sessionDate(a)) || time(b) - time(a),
+  );
+}
+
+/** Una coincidencia de sesión o de fecha no implica que todas las series coincidan. */
+export function exerciseMatches(
+  session: Session,
+  catalog: ReadonlyMap<string, Exercise>,
+  query: string,
+) {
+  const words = norm(query).split(' ').filter(Boolean);
+  if (!words.length) return [];
+  return session.entries.filter((entry) => {
+    const current =
+      catalog.get(entry.exId)?.name ?? resolveExercise([], entry.exId)?.name ?? entry.exId;
+    return [current, entry.name].some(
+      (name) => name && words.every((word) => norm(name).includes(word)),
+    );
+  });
+}
+
 export function historyIndex(list: readonly Session[], library: readonly Exercise[]) {
   const catalog = new Map(library.map((ex) => [ex.id, ex]));
   return list.map((session) => {
@@ -136,6 +161,7 @@ export function prsBefore(sessions: readonly Session[], iso: string): Record<str
   for (const session of sessions) {
     if (sessionDate(session) >= iso) continue;
     for (const entry of session.entries) {
+    if (isTimedEntry(entry)) continue;
       for (const set of entry.sets) {
         if (!set.done || !set.reps) continue;
         const e = e1rm(setKg(set, session.unit), set.reps);
@@ -161,6 +187,7 @@ export interface SessionPr {
 export function newPrs(session: Session, prior: Record<string, number>): SessionPr[] {
   const out: SessionPr[] = [];
   for (const entry of session.entries) {
+    if (isTimedEntry(entry)) continue;
     let best = 0;
     let weight = 0;
     let reps = 0;
@@ -471,7 +498,32 @@ export interface ExerciseProgressSummary {
 export function exerciseProgressSummary(
   sessions: readonly Session[],
   exId: string,
+  timed = false,
 ): ExerciseProgressSummary | null {
+  if (
+    timed ||
+    sessions.some((session) =>
+      session.entries.some((entry) => entry.exId === exId && isTimedEntry(entry)),
+    )
+  ) {
+    const rows = exerciseHistory(sessions, exId)
+      .reverse()
+      .map((row) => {
+        const longest = row.sets.reduce((a, b) => (b.reps > a.reps ? b : a));
+        const weight = longest.weight === null ? null : toKg(longest.weight, row.unit);
+        return { date: row.date, weight, reps: longest.reps };
+      });
+    const last = rows[rows.length - 1];
+    if (!last) return null;
+    const best = rows.reduce((a, b) => (b.reps > a.reps ? b : a));
+    return {
+      date: last.date,
+      latest: { weight: last.weight, reps: last.reps },
+      best: { ...best, e1rm: 0 },
+      trend: [],
+      repsTrend: rows.map(({ date, reps }) => ({ date, reps })),
+    };
+  }
   const points = exerciseSeries(sessions, exId);
   if (!points.length) return null;
   const matching = sessions

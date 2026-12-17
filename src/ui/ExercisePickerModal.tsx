@@ -24,7 +24,7 @@ import { equipment, exercises, sessions } from '@/state/store';
 import { ExerciseGuidePreview } from './ExerciseGuidePreview';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
-import { orderPickerItems, pickerMatches, visiblePickerItems } from './picker-helpers';
+import { movePick, orderPickerItems, pickerMatches, visiblePickerItems } from './picker-helpers';
 
 import '../styles/exercise-picker.css';
 
@@ -56,6 +56,27 @@ export function ExercisePickerModal({
   const search = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const tray = useRef<HTMLDivElement>(null);
+  const filters = useRef<HTMLDivElement>(null);
+  const [drop, setDrop] = useState(-1);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [edge, setEdge] = useState({ left: false, right: false });
+  useLayoutEffect(() => {
+    const el = filters.current;
+    if (!el) return;
+    const measure = () =>
+      setEdge({
+        left: el.scrollLeft > 1,
+        right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+      });
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    el.addEventListener('scroll', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', measure);
+    };
+  }, [onlyAvail, exclude.length]);
   const equip = equipment.value;
   const library = exercises.value;
   const history = sessions.value;
@@ -75,10 +96,10 @@ export function ExercisePickerModal({
   const pool = visiblePickerItems(library, { availableOnly: false, exclude, onlyIds });
   const byId = new Map(pool.map((exercise) => [exercise.id, exercise]));
   const picks = selected.flatMap((id) => byId.get(id) ?? []);
-  const items = orderPickerItems(
-    visiblePickerItems(pool, { equip, availableOnly: onlyAvail }),
-    { fam, equip },
-  ).filter((ex) => (!group || ex.group === group) && pickerMatches(ex, needle));
+  const items = orderPickerItems(visiblePickerItems(pool, { equip, availableOnly: onlyAvail }), {
+    fam,
+    equip,
+  }).filter((ex) => (!group || ex.group === group) && pickerMatches(ex, needle));
   const inUse = groupKeysInUse(pool);
   const groups = GROUPS.filter((g) => inUse.has(g.key));
 
@@ -89,7 +110,7 @@ export function ExercisePickerModal({
   const previousCount = useRef(0);
   useLayoutEffect(() => {
     const row = tray.current;
-    if (row && picks.length > previousCount.current) row.scrollLeft = row.scrollWidth;
+    if (row && picks.length > previousCount.current) row.scrollTop = row.scrollHeight;
     previousCount.current = picks.length;
   }, [picks.length]);
 
@@ -132,28 +153,48 @@ export function ExercisePickerModal({
         />
       </div>
 
-      <div class="seg mt-s" role="group" aria-label="Grupo muscular">
-        <button
-          type="button"
-          class={group ? '' : 'on'}
-          aria-pressed={group === ''}
-          onClick={() => setGroup('')}
-        >
-          Todos
-        </button>
-        {groups.map((g) => (
+      <div class="picker-filters mt-s">
+        {edge.left && (
           <button
-            key={g.key}
             type="button"
-            class={group === g.key ? 'on' : ''}
-            aria-pressed={group === g.key}
-            onClick={() => setGroup(g.key)}
+            aria-label="Grupos anteriores"
+            onClick={() => filters.current?.scrollBy({ left: -180 })}
           >
-            {g.label}
+            ‹
           </button>
-        ))}
-      </div>
+        )}
+        <div class="seg" ref={filters} role="group" aria-label="Grupo muscular">
+          <button
+            type="button"
+            class={group ? '' : 'on'}
+            aria-pressed={group === ''}
+            onClick={() => setGroup('')}
+          >
+            Todos
+          </button>
+          {groups.map((g) => (
+            <button
+              key={g.key}
+              type="button"
+              class={group === g.key ? 'on' : ''}
+              aria-pressed={group === g.key}
+              onClick={() => setGroup(g.key)}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
 
+        {edge.right && (
+          <button
+            type="button"
+            aria-label="Más grupos"
+            onClick={() => filters.current?.scrollBy({ left: 180 })}
+          >
+            <Icon name="chev-r" />
+          </button>
+        )}
+      </div>
       <div class="row between mt-s" style="gap:8px">
         <button
           type="button"
@@ -194,13 +235,19 @@ export function ExercisePickerModal({
                       {ex.name}
                     </strong>
                     <span class="tiny muted">
-                      {groupLabel(ex.group)} · {ex.type}
-                      {missing.length > 0 && <span class="warn"> · Falta {missing.join(', ')}</span>}
+                      {groupLabel(ex.group)}
+                      {missing.length > 0 && (
+                        <span class="warn"> · Falta {missing.join(', ')}</span>
+                      )}
                       {!ex.allowed && <span class="warn"> · Desactivado</span>}
                     </span>
                   </span>
                   <span class="picker-mark">
-                    <Icon name={on ? 'check' : 'plus'} />
+                    {on && !single ? (
+                      picks.findIndex((item) => item.id === ex.id) + 1
+                    ) : (
+                      <Icon name={on ? 'check' : 'plus'} />
+                    )}
                   </span>
                 </button>
               </div>
@@ -227,27 +274,103 @@ export function ExercisePickerModal({
         )}
       </div>
       {picks.length ? (
-        <div class="picker-tray" ref={tray} role="group" aria-label="Tu selección en orden">
-          {picks.map((ex, index) => (
-            <button
-              key={ex.id}
-              type="button"
-              aria-label={`Quitar ${ex.name} de la selección`}
-              onClick={(event) => {
-                const neighbor = event.currentTarget.nextElementSibling ?? event.currentTarget.previousElementSibling;
-                toggle(ex.id);
-                if (neighbor instanceof HTMLElement) neighbor.focus();
-                else if (event.detail === 0) search.current?.focus();
-              }}
-            >
-              {!single && <b>{index + 1}</b>}
-              <span class="ellipsis">{ex.name}</span>
-              <Icon name="x" />
-            </button>
-          ))}
-        </div>
+        <>
+          {!single && (
+            <div class="between mt-s">
+              <strong>Tu selección</strong>
+              {picks.length > 1 && <span class="tiny muted">Arrastra para ordenar</span>}
+            </div>
+          )}
+          <div class="picker-tray" ref={tray} role="group" aria-label="Tu selección en orden">
+            {picks.map((ex, index) => (
+              <div
+                class={drop === index ? 'row picker-drop' : drag === ex.id ? 'row chosen' : 'row'}
+                key={ex.id}
+              >
+                {!single && (
+                  <button
+                    type="button"
+                    class="picker-grip"
+                    disabled={picks.length < 2}
+                    aria-label={`Mover ${ex.name}, posición ${index + 1}. Usa las flechas arriba y abajo`}
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) return;
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      setDrag(ex.id);
+                    }}
+                    onLostPointerCapture={() => {
+                      setDrag(null);
+                      setDrop(-1);
+                    }}
+                    onPointerUp={(event) => {
+                      if (event.currentTarget.hasPointerCapture(event.pointerId))
+                        setSelected(
+                          movePick(
+                            picks.map((p) => p.id),
+                            index,
+                            drop,
+                          ),
+                        );
+                    }}
+                    onPointerMove={(event) => {
+                      const row = tray.current;
+                      if (!row || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                      const bounds = row.getBoundingClientRect();
+                      if (event.clientY < bounds.top + 12) row.scrollTop -= 10;
+                      if (event.clientY > bounds.bottom - 12) row.scrollTop += 10;
+                      const y = Math.min(
+                        bounds.bottom - 2,
+                        Math.max(bounds.top + 2, event.clientY),
+                      );
+                      const target = Array.from(row.children).findIndex(
+                        (child) => y <= child.getBoundingClientRect().bottom,
+                      );
+                      setDrop(target < 0 ? picks.length - 1 : target);
+                    }}
+                    onKeyDown={(event) => {
+                      if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                      event.preventDefault();
+                      const handle = event.currentTarget;
+                      setSelected(
+                        movePick(
+                          picks.map((p) => p.id),
+                          index,
+                          index + (event.key === 'ArrowUp' ? -1 : 1),
+                        ),
+                      );
+                      requestAnimationFrame(() => {
+                        handle.focus();
+                        handle.scrollIntoView({ block: 'nearest' });
+                      });
+                    }}
+                  >
+                    <span aria-hidden="true">⠿</span>
+                    <b>{index + 1}</b>
+                  </button>
+                )}
+                <span class="grow ellipsis">{ex.name}</span>
+                <button
+                  type="button"
+                  aria-label={`Quitar ${ex.name} de la selección`}
+                  onClick={(event) => {
+                    const parent = event.currentTarget.parentElement;
+                    const neighbor = parent?.nextElementSibling ?? parent?.previousElementSibling;
+                    toggle(ex.id);
+                    if (neighbor)
+                      neighbor.querySelector<HTMLButtonElement>('button:last-child')?.focus();
+                    else if (event.detail === 0) search.current?.focus();
+                  }}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
       ) : (
-        <p class="tiny muted mt-s">{single ? 'Elige un ejercicio.' : 'Elige los ejercicios en el orden en que los harás.'}</p>
+        <p class="tiny muted mt-s">
+          {single ? 'Elige un ejercicio.' : 'Elige los ejercicios en el orden en que los harás.'}
+        </p>
       )}
     </Modal>
   );

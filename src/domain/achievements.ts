@@ -1,4 +1,4 @@
-import { e1rm, sessionDate, setKg } from './analytics';
+import { e1rm, isTimedEntry, sessionDate, setKg } from './analytics';
 import { diffDays, iso } from './dates';
 import { validSetReps } from './session';
 import type { Session } from './types';
@@ -53,6 +53,7 @@ export function achievements(
         if (!days.has(date)) days.set(date, new Map());
         const marks = days.get(date)!;
         if (session.unit !== 'kg' && session.unit !== 'lb') continue;
+        if (isTimedEntry(entry)) continue;
         const value = e1rm(setKg(set, session.unit), set.reps);
         if (value > (marks.get(entry.exId) ?? 0)) marks.set(entry.exId, value);
       }

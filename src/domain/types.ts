@@ -204,6 +204,8 @@ export interface SetLog {
 /** Un ejercicio dentro de una sesión. */
 export interface SessionEntry {
   exId: string;
+  /** Las reps se registraron en segundos, incluso si la guía deja de estar disponible. */
+  timed?: boolean;
   name?: string;
   /** El grupo se guarda como respaldo por si el ejercicio sale de la biblioteca. */
   group?: string;
@@ -289,6 +291,8 @@ export interface ActiveSet {
 /** Un ejercicio de la sesión en curso. */
 export interface ActiveEntry {
   exId: string;
+  /** Las reps se registraron en segundos, incluso si la guía deja de estar disponible. */
+  timed?: boolean;
   name: string;
   /** grupo muscular del ejercicio: respaldo al cerrar si sale de la biblioteca */
   group?: string;

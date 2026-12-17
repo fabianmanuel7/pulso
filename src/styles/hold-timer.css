@@ -12,7 +12,7 @@
   display: grid;
   align-items: center;
   justify-items: center;
-  width: clamp(77px, 26vw, 112px);
+  width: clamp(78px, 29vw, 124px);
   flex: none;
 }
 .hold-dial > * { grid-area: 1 / 1; }
@@ -27,7 +27,8 @@
   font-variant-numeric: tabular-nums;
 }
 .hold-controls { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.hold-state { font-size: 14px; font-weight: 720; }
+.hold-state { font-size: 14px; font-weight: 720; color: var(--accent-text); }
+.hold-notice { color: var(--text-2); margin-top: 4px; font-size: 12px; }
 .hold-buttons { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
 .hold-buttons .btn {
   flex: 1 1 auto;

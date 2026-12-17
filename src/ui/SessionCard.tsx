@@ -22,7 +22,7 @@ import { fmtClock, fmtMmss, fmtN, fmtVol, inputNum } from '@/domain/format';
 import { num } from '@/domain/num';
 import { suggestPlateMode } from '@/domain/plates';
 import { restView } from '@/domain/rest';
-import { entryVolume, MAX_SETS, progress as sessionProgress, validSetReps } from '@/domain/session';
+import { HOLD_SECONDS_MAX, entryVolume, MAX_SETS, progress as sessionProgress, validSetReps } from '@/domain/session';
 import { supersetGroups } from '@/domain/supersets';
 import { go } from '@/app/router';
 import type { SupersetGroup } from '@/domain/supersets';
@@ -347,7 +347,6 @@ function SetRow(props: {
   entryIndex: number;
   setIndex: number;
   unit: Unit;
-  /** todas las series hechas: el «×» de borrar deja sitio a «Completar» */
   locked?: boolean;
   simple?: boolean;
   last?: boolean;
@@ -389,6 +388,7 @@ function SetRow(props: {
         inputmode="numeric"
         min="1"
         ref={repsField}
+        max={timed ? HOLD_SECONDS_MAX : 99}
         aria-invalid={missingReps && !validSetReps(set.reps) ? true : undefined}
         placeholder={set.target ? String(set.target) : timed ? 's' : 'reps'}
         value={inputNum(set.reps)}
@@ -434,7 +434,7 @@ function SetRow(props: {
       >
         <Icon name="check" />
       </button>
-      {entry.sets.length > 1 && !locked && !simple ? (
+      {entry.sets.length > 1 ? (
         <button
           type="button"
           class="icon-btn"
@@ -454,7 +454,7 @@ function SetRow(props: {
       ) : null}
     </div>
     {props.pending && !locked && (!timed || set.weight !== '') ? <div class="set-weight-nudge" role="group" aria-label={`Ajustar peso de la serie ${j + 1}`}>
-      <span>Serie {j+1} · {set.target || `${entry.repMin}–${entry.repMax}`} {timed ? 's' : 'reps'}</span>
+      <span>Serie {j+1}</span>
       {([-weightStep, weightStep] as const).map((delta) => (
         <button type="button" class="btn sm quiet" key={delta} aria-label={`${delta > 0 ? 'Sumar' : 'Restar'} ${weightStep} ${unit} a la serie ${j + 1}`} onClick={() => {
           const next = Math.max(0, Math.round(((num(set.weight) || 0) + delta) * 100) / 100);
@@ -467,8 +467,7 @@ function SetRow(props: {
 }
 
 /**
- * «Completar ejercicio»: aparece cuando todas las series están marcadas y ocupa
- * el sitio que tenían los «×» de borrar serie (que se ocultan al cerrar).
+ * «Completar ejercicio»: aparece cuando todas las series están marcadas.
  *
  * Guarda ESE ejercicio como una sesión aparte, con su fecha y hora
  * (`finishEntryAt`), para poder repartir una rutina entre días. Pide
@@ -670,15 +669,6 @@ function EntryCard(props: {
                 {`${ex ? ' · ' : ''}${doneSets}/${en.sets.length} series${volume ? ` · ${fmtVol(volume)} kg` : ''}`}
               </span>
             ) : null}
-            {!props.collapsed && en.basis ? (
-              <span class="ex-meta ex-basis">
-                <Icon name="target" />
-                <span class="grow ex-basis-text">{ex?.tags?.includes('isometrico') ? timedBasis(en.basis) : en.basis}</span>
-              </span>
-            ) : null}
-            {!props.collapsed && last && lastSet ? (
-              <span class="ex-meta ex-history">Última vez · {last.session.date} · {inputNum(lastSet.weight) ? `${inputNum(lastSet.weight)} ${last.session.unit} × ` : ''}{inputNum(lastSet.reps) || '—'} {ex?.tags?.includes('isometrico') ? 's' : 'reps'}</span>
-            ) : null}
           </span>
           <span class="ex-head-indicator">
             {props.collapsed ? (
@@ -843,13 +833,38 @@ function EntryCard(props: {
               </button>
             </div>
           ) : null}
+          <div class="row wrap ex-target tiny muted">
+            {last && lastSet && (
+              <span title={last.session.date}>
+                Última vez{' '}
+                <strong>
+                  {lastSet.weight ? `${inputNum(lastSet.weight)} ${last.session.unit} × ` : ''}
+                  {inputNum(lastSet.reps) || '—'} {ex?.tags?.includes('isometrico') ? 's' : 'reps'}
+                </strong>
+              </span>
+            )}
+            <span>
+              Objetivo{' '}
+              <strong>
+                {en.sets[firstPendingSet]?.target || `${en.repMin}–${en.repMax}`}{' '}
+                {ex?.tags?.includes('isometrico') ? 's' : 'reps'}
+              </strong>
+            </span>
+          </div>
           {ex?.tags?.includes('isometrico') && firstPendingSet >= 0 && (
             <HoldTimer
+              sessionId={props.sessionId}
+              entryIndex={i}
               key={`${props.sessionId}:${i}:${firstPendingSet}`}
               seconds={en.sets[firstPendingSet].reps}
               index={firstPendingSet}
-              target={String(en.sets[firstPendingSet].target || `${en.repMin}–${en.repMax}`)}
             />
+          )}
+          {en.basis && (
+            <details class="tiny muted ex-advice">
+              <summary>Ver recomendación</summary>
+              {ex?.tags?.includes('isometrico') ? timedBasis(en.basis) : en.basis}
+            </details>
           )}
           <div
             class={`set-head${showRpe && !props.simple ? ' with-rpe' : ''}${props.simple ? ' simple-set-head' : ''}`}

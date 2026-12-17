@@ -102,14 +102,7 @@
 
 /* ---------- tarjeta de rutina ---------- */
 
-.rt-actions {
-  gap: 6px;
-  margin-top: 10px;
-}
 
-.rt-names {
-  margin-top: 6px;
-}
 
 /* confirmación de borrado: aviso en línea en la propia tarjeta (sin modal) */
 .rt-confirm {
@@ -391,8 +384,49 @@
   }
 }
 
-.rt-summary > .between { flex-wrap: wrap; gap: 8px; }
-.rt-summary > .between > .grow { flex-basis: 190px; overflow-wrap: anywhere; }
-.rt-summary > .between > .row { flex-wrap: wrap; }
 .rt-search .input { min-width: min(100%, 180px); width: auto; }
 .rt-search .toggle-pill, .rt-summary .btn.sm { min-height: var(--tap); }
+.card.rt-summary {
+  padding: 11px 14px;
+  margin: 0;
+}
+.rt-open {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  display: block;
+  padding: 0;
+  min-height: 49px;
+}
+.rt-open strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+.rt-open .tiny {
+  font-size: 13px;
+}
+.rt-summary .between {
+  margin-top: 4px;
+}
+.rt-detail > div {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+section.rt-header {
+  margin: 0;
+}
+.rt-summary button.rt-start {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.rt-open .ico {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  vertical-align: middle;
+}

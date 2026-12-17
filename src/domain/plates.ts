@@ -472,7 +472,11 @@ export function suggestPlateMode(ex: ExerciseHint, opts: SuggestOpts = {}): Plat
     return 'none';
   const dumbbell = /mancuern/.test(name) || /mancuernas_ajustables/.test(equip);
   const barbell = /barra/.test(name) || /barra_olimpica|barra_ez/.test(equip);
-  if (dumbbell && !barbell) return UNILATERAL_RX.test(name) ? 'db1' : 'db2';
+  // La guía del pullover usa una sola mancuerna sostenida con ambas manos.
+  if (dumbbell && !barbell)
+    return UNILATERAL_RX.test(name) || /^pull[ -]?over(?: con mancuerna)?$/.test(name.trim())
+      ? 'db1'
+      : 'db2';
   if (barbell) return 'bar';
   if (opts.hasAdjustableDumbbells) return 'db2';
   return opts.hasBarbell ? 'bar' : 'none';

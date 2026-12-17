@@ -100,3 +100,11 @@ export function orderPickerItems(
     return a.name < b.name ? -1 : 1;
   });
 }
+
+export function movePick(ids: readonly string[], from: number, to: number): readonly string[] {
+  if (from === to || !ids[from] || !ids[to]) return ids;
+  const next = [...ids];
+  next.splice(from, 1);
+  next.splice(to, 0, ids[from]);
+  return next;
+}
