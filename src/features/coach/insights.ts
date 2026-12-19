@@ -29,7 +29,7 @@
  *
  * Sin sesiones no se inventa nada: todos los arrays y el `summary` salen vacíos.
  */
-import { e1rm, sessionDate, setKg, totals } from '@/domain/analytics';
+import { isTimedEntry, e1rm, sessionDate, setKg, totals } from '@/domain/analytics';
 import { GOAL_REPS, groupLabel } from '@/domain/data';
 import { diffDays } from '@/domain/dates';
 import { fmtDur, fmtN, fmtVol } from '@/domain/format';
@@ -52,6 +52,7 @@ import type {
 function topSet(session: Session, entry: SessionEntry): SetLog | null {
   const done = entry.sets.filter((set) => set.done && num(set.reps));
   if (!done.length) return null;
+  if (isTimedEntry(entry)) return done.reduce((a, b) => b.reps > a.reps ? b : a);
   return done.reduce((a, b) =>
     e1rm(setKg(b, session.unit), b.reps) > e1rm(setKg(a, session.unit), a.reps) ? b : a,
   );
@@ -100,6 +101,7 @@ function repRangeOf(
 
 /** Un vistazo a un ejercicio en una sesión concreta. */
 interface Point {
+  timed: boolean;
   date: string;
   startedAt: string;
   /** kg de la mejor serie */
@@ -291,7 +293,7 @@ export function buildInsights(params: BuildInsightsParams): Insights {
       const point = {
         date: sessionDate(session),
         startedAt: String(session.startedAt ?? ''),
-        e1rm: round(e1rm(setKg(top, session.unit), top.reps), 2),
+        e1rm: isTimedEntry(entry) ? 0 : round(e1rm(setKg(top, session.unit), top.reps), 2),
       };
       const history = allHistory.get(entry.exId);
       if (history) history.push(point);
@@ -317,11 +319,12 @@ export function buildInsights(params: BuildInsightsParams): Insights {
       const top = topSet(session, entry);
       if (!top) continue;
       const point: Point = {
+        timed: isTimedEntry(entry),
         date: sessionDate(session),
         startedAt: String(session.startedAt ?? ''),
         kg: round(setKg(top, session.unit), 2),
         reps: num(top.reps),
-        e1rm: round(e1rm(setKg(top, session.unit), top.reps), 2),
+        e1rm: isTimedEntry(entry) ? 0 : round(e1rm(setKg(top, session.unit), top.reps), 2),
         sets: entry.sets.filter((set) => set.done).length,
         range: repRangeOf(session, entry.exId, routineById, goalRange),
       };
@@ -344,6 +347,18 @@ export function buildInsights(params: BuildInsightsParams): Insights {
     const prev2 = pts[pts.length - 3];
     const name = nameOf(exId);
 
+    if (latest.timed) {
+      const comparable = prev?.timed && Math.abs(prev.kg - latest.kg) < 0.01;
+      if (comparable && latest.reps > prev.reps) {
+        wins.push({ kind: 'win', reason: 'progress', exId, name, date: latest.date,
+          text: `${name}: mejor serie de ${prev.reps} a ${latest.reps} s con la misma carga` });
+      }
+      if (latest.range.fromPlan && latest.reps < latest.range.repMin) {
+        misses.push({ kind: 'miss', reason: 'belowReps', exId, name, date: latest.date,
+          text: `${name}: ${latest.reps} s frente a un mínimo de ${latest.range.repMin} s` });
+      }
+      continue;
+    }
     const reasons: string[] = [];
     const before = (allHistory.get(exId) ?? []).filter(
       (point) =>
@@ -443,6 +458,9 @@ export function buildInsights(params: BuildInsightsParams): Insights {
           ? null
           : round(toKg(item.weight, plannedItem ? session.unit : unit), 2);
       /* el rango del item manda; el del objetivo solo cuando el item no trae */
+      const timed = isTimedEntry(entry);
+      if (timed && (item.repMin == null || item.repMax == null)) continue;
+      const suffix = timed ? ' s' : '';
       const repMin = num(item.repMin, goalMin);
       const repMax = num(item.repMax, goalMax);
       const kg = round(setKg(top, session.unit), 2);
@@ -465,6 +483,7 @@ export function buildInsights(params: BuildInsightsParams): Insights {
       const name = nameOf(entry.exId, entry.name);
       const target = `${targetKg === null ? '' : `${fmtKg(targetKg)} × `}${repMin}-${repMax}`;
       deviations.push({
+        ...(timed ? { timed } : {}),
         exId: entry.exId,
         name,
         date: sessionDate(session),
@@ -474,7 +493,7 @@ export function buildInsights(params: BuildInsightsParams): Insights {
         targetKg,
         repMin,
         repMax,
-        text: `${name}: ${fmtKg(kg)} × ${reps} · objetivo ${target} (${VERDICT_LABEL[verdict]})`,
+        text: `${name}: ${fmtKg(kg)} × ${reps}${suffix} · objetivo ${target}${suffix} (${VERDICT_LABEL[verdict]})`,
       });
     }
   }
@@ -575,6 +594,7 @@ function buildSummary(input: SummaryInput): string[] {
   for (const session of window) {
     for (const entry of session.entries) {
       const ex = exercises.find((candidate) => candidate.id === entry.exId);
+      if (isTimedEntry(entry)) continue;
       const key = ex?.group || entry.group || 'otros';
       const kg = entry.sets.reduce(
         (acc, set) => acc + (set.done ? setKg(set, session.unit) * num(set.reps) : 0),
@@ -603,7 +623,7 @@ function buildSummary(input: SummaryInput): string[] {
     bullets.push(
       `Por debajo de la plantilla en ${below.length} ejercicio${below.length === 1 ? '' : 's'}: ${below
         .slice(0, 3)
-        .map((deviation) => `${deviation.name} ${fmtN(deviation.kg, 2)} kg × ${deviation.reps}`)
+        .map((deviation) => `${deviation.name} ${fmtN(deviation.kg, 2)} kg × ${deviation.reps}${deviation.timed ? ' s' : ''}`)
         .join(', ')}.`,
     );
   }

@@ -14,6 +14,7 @@
  *    por el mismo motivo, y es lo que hace útil el arrastre: el valor se copia a las
  *    series de abajo cuando terminas de escribir, no en cada tecla.
  */
+import { isTimedEntry } from '@/domain/analytics';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { groupLabel } from '@/domain/data';
@@ -566,6 +567,7 @@ function EntryCard(props: {
   const last = props.collapsed ? null : lastEntry(historySignal.value, en.exId);
   const lastSet = last?.entry.sets.filter((set) => set.done).at(-1);
   const doneSets = en.sets.filter((s) => s.done && validSetReps(s.reps)).length;
+  const timed = isTimedEntry(en) || ex?.tags?.includes('isometrico');
   const firstPendingSet = en.sets.findIndex((set) => !set.done || !validSetReps(set.reps));
   const volume = entryVolume(en, unit);
   const showRpe = settingsSignal.value.showRpe;
@@ -839,7 +841,7 @@ function EntryCard(props: {
                 Última vez{' '}
                 <strong>
                   {lastSet.weight ? `${inputNum(lastSet.weight)} ${last.session.unit} × ` : ''}
-                  {inputNum(lastSet.reps) || '—'} {ex?.tags?.includes('isometrico') ? 's' : 'reps'}
+                  {inputNum(lastSet.reps) || '—'} {timed ? 's' : 'reps'}
                 </strong>
               </span>
             )}
@@ -847,11 +849,11 @@ function EntryCard(props: {
               Objetivo{' '}
               <strong>
                 {en.sets[firstPendingSet]?.target || `${en.repMin}–${en.repMax}`}{' '}
-                {ex?.tags?.includes('isometrico') ? 's' : 'reps'}
+                {timed ? 's' : 'reps'}
               </strong>
             </span>
           </div>
-          {ex?.tags?.includes('isometrico') && firstPendingSet >= 0 && (
+          {timed && firstPendingSet >= 0 && (
             <HoldTimer
               sessionId={props.sessionId}
               entryIndex={i}
@@ -863,7 +865,7 @@ function EntryCard(props: {
           {en.basis && (
             <details class="tiny muted ex-advice">
               <summary>Ver recomendación</summary>
-              {ex?.tags?.includes('isometrico') ? timedBasis(en.basis) : en.basis}
+              {timed ? timedBasis(en.basis) : en.basis}
             </details>
           )}
           <div
@@ -871,7 +873,7 @@ function EntryCard(props: {
           >
             <span>{props.simple ? 'Serie' : '#'}</span>
             <span>{props.simple ? (unit === 'lb' ? 'lb' : 'kg') : `peso (${unit})`}</span>
-            <span>{ex?.tags?.includes('isometrico') ? 'Seg.' : 'Reps'}</span>
+            <span>{timed ? 'Seg.' : 'Reps'}</span>
             {showRpe && !props.simple ? <span>rpe</span> : null}
             <span>{props.simple ? '' : 'ok'}</span>
             <span />
@@ -887,7 +889,7 @@ function EntryCard(props: {
               simple={props.simple}
               last={j === en.sets.length - 1}
               pending={j === firstPendingSet}
-              timed={ex?.tags?.includes('isometrico')}
+              timed={timed}
             />
           ))}
           <LiveCoach index={i} />

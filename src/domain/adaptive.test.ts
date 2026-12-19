@@ -227,3 +227,66 @@ describe('progresión adaptativa', () => {
     expect(out.basis).toContain('histórico sin snapshot comparable');
   });
 });
+
+describe('progresión con registros reales', () => {
+  it('prefiere la última sesión del día y no usa una demostración para subir', () => {
+    const a = session('2026-09-01', [12, 12, 12, 12], 30);
+    const b = session('2026-09-01', [9, 9, 9, 9], 22);
+    b.startedAt = '2026-09-01T17:00:00Z';
+    const demo = { ...session('2026-09-03', [12, 12, 12, 12], 60), demo: true };
+    expect(buildAdaptiveDecision(options([a, b, demo])).weight).toBe(22);
+  });
+
+  it('no aumenta las repeticiones al registrar esfuerzo alto o dificultad', () => {
+    const attempt = session('2026-09-02', [10, 9, 8, 7], 25, 9);
+    expect(buildAdaptiveDecision(options([attempt])).targetReps).toEqual([10, 9, 8, 7]);
+    expect(buildAdaptiveDecision(options([attempt])).targetSetIndex).toBeUndefined();
+  });
+
+  it('con un registro libre respeta el tope y el siguiente peso por mano montable', () => {
+    const free = session('2026-09-02', [10, 10, 10, 10], 10);
+    delete free.plan;
+    const opts = options([free], {
+      mode: 'db2', handleKg: 0,
+      plates: [{ w: 2.5, unit: 'kg', discs: 8, on: true }, { w: 1, unit: 'kg', discs: 4, on: true }],
+    });
+    expect(buildAdaptiveDecision(opts).weight).toBe(10);
+    free.entries[0].sets.forEach(set => { set.reps = 12; });
+    expect(buildAdaptiveDecision(opts).weight).toBe(12);
+  });
+
+  it('toma la referencia más reciente aunque haya cambiado la receta', () => {
+    const earlier = session('2026-09-01', [12, 12, 12, 12], 30);
+    const recent = session('2026-09-02', [9, 9, 8, 7], 20, 9, { ...prescription, repMax: 10 });
+    expect(buildAdaptiveDecision(options([earlier, recent])).weight).toBe(20);
+  });
+
+  it('suma hasta 5 segundos a una sola serie y respeta el lastre y el tope', () => {
+    const extra = { timed: true, prescription: { sets: 3, repMin: 30, repMax: 60 } };
+    const hold = session('2026-09-02', [42, 38, 38], 0);
+    expect(buildAdaptiveDecision(options([hold], extra)).targetReps).toEqual([42, 38, 43]);
+    const weighted = session('2026-09-02', [60, 60, 58], 5);
+    const out = buildAdaptiveDecision(options([weighted], extra));
+    expect(out.targetReps).toEqual([60, 60, 60]);
+    expect(out.basis).not.toMatch(/reps/);
+    expect(out.weight).toBe(5);
+    weighted.entries[0].sets[2].reps = 60;
+    expect(buildAdaptiveDecision(options([weighted], extra)).weight).toBe(5);
+  });
+
+  it('no aumenta el tiempo con esfuerzo alto o si quedaron series pendientes', () => {
+    const extra = { timed: true, prescription: { sets: 3, repMin: 30, repMax: 120 } };
+    const hold = session('2026-09-02', [70, 65, 60], 0, 9);
+    expect(buildAdaptiveDecision(options([hold], extra)).targetReps).toEqual([70, 65, 60]);
+    const missing = session('2026-09-02', [60, 50], 0);
+    expect(buildAdaptiveDecision(options([missing], extra)).targetReps).toEqual([60, 50, 30]);
+  });
+});
+
+it('en entrenamiento libre suma una repetición solo a la serie más débil', () => {
+  const free = session('2026-09-01', [12, 11, 10, 9]);
+  delete free.plan;
+  const out = buildAdaptiveDecision(options([free]));
+  expect(out.weight).toBe(20);
+  expect(out.targetReps).toEqual([12, 11, 10, 10]);
+});

@@ -46,6 +46,7 @@ export interface Miss extends CoachInsight {
 
 /** Hecho real frente a lo recomendado por la plantilla de la rutina. */
 export interface Deviation {
+  timed?: boolean;
   exId: string;
   name: string;
   /** ISO local de la sesión */

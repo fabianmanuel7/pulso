@@ -3,7 +3,7 @@
  * No muta el historial ni una rutina: devuelve una propuesta para la siguiente
  * sesión junto con una explicación que se puede guardar como snapshot.
  */
-import { sessionDate, suggestWeight } from './analytics';
+import { isTimedEntry, recentFirst, suggestWeight } from './analytics';
 import { fmtN } from './format';
 import { int, num, round } from './num';
 import { exerciseBars, barType, handleKgFor, modeSpec, inventory, solvePlates, suggestPlateMode } from './plates';
@@ -26,6 +26,7 @@ export interface AdaptiveDecisionOptions {
   prescription: AdaptivePrescription;
   unit: Unit;
   increment?: number;
+  timed?: boolean;
   plates?: readonly PlateStock[];
   bars?: BarWeights;
   /** Solo se usa si el usuario conoce/guardó un modo para el ejercicio. */
@@ -86,7 +87,7 @@ function comparable(session: Session, exId: string, current: AdaptivePrescriptio
     return null;
   }
   const entry = session.entries.find((candidate) => candidate.exId === exId);
-  if (!entry || !entry.sets.some((set) => set.done)) return null;
+  if (!entry || !entry.sets.some((set) => set.done && set.reps > 0)) return null;
   return { session, entry, prescription: plan };
 }
 
@@ -98,7 +99,7 @@ function doneSets(attempt: Attempt): NonNullable<Attempt['entry']['sets']> {
   const count = Math.max(1, int(attempt.prescription.sets, 1));
   return attempt.entry.sets
     .map((set, index) => ({ set, index }))
-    .filter(({ set, index }) => set.done && (set.setIndex ?? index) < count)
+    .filter(({ set, index }) => set.done && set.reps > 0 && (set.setIndex ?? index) >= 0 && (set.setIndex ?? index) < count)
     .map(({ set }) => set);
 }
 
@@ -151,11 +152,20 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
   const startReps = Math.max(min, Math.min(max, Math.round((min + max) / 2)));
   const increment = Math.max(0.1, num(opts.increment, opts.unit === 'lb' ? 5 : 2.5));
   const incrementKg = toKg(increment, opts.unit);
-  const attempts = opts.sessions
+  const history = opts.sessions
+    .filter(session => !session.demo && session.source !== 'demo' &&
+      session.entries.some(entry => entry.exId === opts.exId && entry.sets.some(set => set.done && set.reps > 0)))
+    .sort(recentFirst);
+  const last = history[0];
+  const recent = last?.entries.find(entry => entry.exId === opts.exId);
+  if (opts.timed || opts.exId === 'plancha' || (recent && isTimedEntry(recent))) {
+    return holdDecision(opts, last, count, min, max, startReps);
+  }
+  const attempts = history
     .map((session) => comparable(session, opts.exId, { ...prescription, sets: count, repMin: min, repMax: max }))
-    .filter((attempt): attempt is Attempt => attempt !== null)
-    .sort((a, b) => sessionDate(b.session).localeCompare(sessionDate(a.session)));
-  const latest = attempts[0];
+    .filter((attempt): attempt is Attempt => attempt !== null);
+  // Una sesión más reciente con otra receta no debe quedar tapada por una antigua.
+  const latest = attempts[0]?.session === last ? attempts[0] : undefined;
   const latestSets = latest ? doneSets(latest) : [];
   const latestWeighted = latestSets.filter((set) => set.weight !== null);
   const currentKg = latest && latestWeighted.length
@@ -174,8 +184,8 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
   if (!latest || latestSets.length === 0) {
     /* Conserva historial libre/importado sin contar esas sesiones como fallos
        del rango adaptativo, porque carecen de snapshot comparable. */
-    const legacy = suggestWeight(opts.sessions, opts.exId, {
-      targetReps: startReps,
+    const legacy = suggestWeight(history, opts.exId, {
+      targetReps: max,
       targetSets: count,
       unit: opts.unit,
       ...(opts.increment !== undefined ? { increment: opts.increment } : {}),
@@ -186,6 +196,38 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
       : prescription.weight != null
         ? `Mantén ${fmtN(prescription.weight)} ${unitLabel(opts.unit)}: todavía no hay una sesión comparable completa.`
         : legacy.basis;
+    if (recent && legacy.prev && legacy.weight > legacy.prev) {
+      const sets = recent.sets.filter(set => set.done && set.reps > 0);
+      const uniform = sets.length >= count && sets.every(set => set.weight != null &&
+        Math.abs(fromKg(toKg(set.weight, last.unit), opts.unit) - legacy.prev!) < 0.01);
+      const ready = uniform && !recent.adaptation?.feedback && !last.partial &&
+        !sets.some(set => (set.rpe ?? 0) >= 8.5);
+      const next = ready ? nextLoadKg(toKg(legacy.prev, opts.unit), opts, incrementKg) : null;
+      weight = next == null ? legacy.prev : round(fromKg(next, opts.unit), 2);
+      if (next != null) {
+        isJump = true;
+        jumpFromKg = toKg(legacy.prev, opts.unit);
+      }
+      basis = (next == null
+        ? `Repite ${fmtN(weight, 2)} ${unitLabel(opts.unit)}. No hay un aumento justificado y montable.`
+        : `Sube a ${fmtN(weight, 2)} ${unitLabel(opts.unit)} tras completar el rango.`) +
+        ' (histórico sin snapshot comparable)';
+    }
+    if (recent && !isJump && legacy.weightAvailable) {
+      const sets = recent.sets.filter(set => set.done && set.reps > 0);
+      const effort = sets.some(set => (set.rpe ?? 0) >= 8.5);
+      const sameLoad = sets.every(set => set.weight != null &&
+        Math.abs(fromKg(toKg(set.weight, last.unit), opts.unit) - weight) < 0.01);
+      if (sameLoad && sets.length === count && sets.every((set, i) => (set.setIndex ?? i) === i)) {
+        sets.forEach((set, i) => { targets[i] = Math.min(max, set.reps); });
+        const lowest = Math.min(...targets);
+        if (!effort && !recent.adaptation?.feedback && !last.partial && lowest >= min && lowest < max) {
+          targetSetIndex = targets.lastIndexOf(lowest);
+          targets[targetSetIndex]++;
+          basis = `Repite ${fmtN(weight, 2)} ${unitLabel(opts.unit)} y prueba ${lowest + 1} reps en la serie ${targetSetIndex + 1}.`;
+        }
+      }
+    }
   } else {
     const failedJumps = attempts.map((attempt, index) => {
       const recommendation = attempt.entry.adaptation?.recommended;
@@ -246,7 +288,7 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
     const consistentLoad = latestSets.length === count && latestSets.every((set) =>
       set.weight !== null && Math.abs(toKg(set.weight, latest.session.unit) - currentKg) < 0.01,
     );
-    const allAtTop = latestSets.length === count && consistentLoad && performed.every((reps) => reps >= max);
+    const allAtTop = new Set(latestSets.map(set => set.setIndex ?? latest.entry.sets.indexOf(set))).size === count && consistentLoad && performed.every((reps) => reps >= max);
     const belowMin = latestSets.filter((set) => int(set.reps, 0) < min).length;
     const previousTwoBelowWithHighEffort = attempts.length >= 2 && attempts.slice(0, 2).every((attempt) => {
       const sets = doneSets(attempt);
@@ -254,6 +296,10 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
       return sets.length === count && sets.some((set) => int(set.reps, 0) < min) && effortReported(attempt) &&
         loads.length === count && loads.every((load) => Math.abs(load - currentKg) < 0.01);
     });
+    for (const set of latestSets) {
+      const index = set.setIndex ?? latest.entry.sets.indexOf(set);
+      targets[index] = Math.max(1, Math.min(max, int(set.reps, min)));
+    }
     if (latest.entry.adaptation?.feedback === 'time') {
       basis = `Mantén ${current > 0 ? `${fmtN(current)} ${unitLabel(opts.unit)}` : 'la carga actual'}: reportaste falta de tiempo, así que esta sesión no cuenta como intento completo.`;
     } else if (latest.entry.adaptation?.feedback === 'difficulty' && latestSets.length < count) {
@@ -296,10 +342,11 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
       basis = weight < current
         ? `Baja a ${fmtN(weight)} ${unitLabel(opts.unit)}: en 2 sesiones con ${fmtN(current)} ${unitLabel(opts.unit)} quedaste bajo ${min} reps y ${reason}.`
         : `Mantén ${fmtN(current)} ${unitLabel(opts.unit)}: no hay un escalón inferior montable; en 2 sesiones quedaste bajo ${min} reps y ${reason}.`;
-    } else if (allAtTop && current > 0 && !effortReported(latest)) {
+    } else if (allAtTop && current > 0 && !effortReported(latest) && !latest.session.partial) {
       const jump = nextLoadKg(currentKg, opts, incrementKg);
       if (jump !== null) {
         weight = round(fromKg(jump, opts.unit), 2);
+        targets.fill(startReps);
         jumpFromKg = currentKg;
         isJump = true;
         basis = `Sube a ${fmtN(weight)} ${unitLabel(opts.unit)}: completaste ${count} series en el tope de ${max} reps${opts.mode && opts.mode !== 'none' ? ' con un salto montable' : ''}.`;
@@ -309,7 +356,7 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
     } else {
       const observed = latestSets.map((set) => ({
         index: Math.max(0, set.setIndex ?? latest.entry.sets.indexOf(set)),
-        reps: Math.max(min, Math.min(max, int(set.reps, 0))),
+        reps: Math.max(effortReported(latest) ? 1 : min, Math.min(max, int(set.reps, 0))),
       })).filter(({ index }) => index < count);
       for (const point of observed) targets[point.index] = point.reps;
       const underTopIndex = observed.reduce((selected, point) => {
@@ -318,7 +365,9 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
           ? point.index
           : selected;
       }, -1);
-      if (underTopIndex >= 0 && current > 0) {
+      const stable = latestSets.every(set => set.weight !== null &&
+        Math.abs(toKg(set.weight, latest.session.unit) - currentKg) < 0.01);
+      if (underTopIndex >= 0 && current > 0 && stable && !effortReported(latest) && !belowMin && !latest.session.partial) {
         targetSetIndex = underTopIndex;
         targets[underTopIndex] = Math.min(max, Math.max(min, (targets[underTopIndex] ?? min) + 1));
       }
@@ -332,6 +381,7 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
     }
   }
 
+  if (weight > 0 && weight < current) targets.fill(min);
   const recommendation = {
     sets: Array.from({ length: count }, (_, index) => ({
       weight: weight > 0 ? weight : null,
@@ -351,5 +401,52 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
     basis,
     ...(current > 0 ? { prev: current } : {}),
     ...(latestSets.length ? { prevReps: Math.max(...latestSets.map((set) => int(set.reps, 0))) } : {}),
+  };
+}
+
+/** Entrenar por tiempo no conlleva añadir lastre al agotar el rango. */
+function holdDecision(
+  opts: AdaptiveDecisionOptions,
+  session: Session | undefined,
+  count: number,
+  min: number,
+  max: number,
+  initial: number,
+): AdaptiveDecision {
+  const entry = session?.entries.find(item => item.exId === opts.exId);
+  const observed = new Map((entry?.sets ?? [])
+    .map((set, i) => [set.setIndex ?? i, set] as const)
+    .filter(([i, set]) => i >= 0 && i < count && set.done && set.reps > 0));
+  const values = [...observed.values()];
+  const difficult = entry?.adaptation?.feedback === 'difficulty' ||
+    values.some(set => (set.rpe ?? 0) >= 8.5);
+  const short = session?.partial || entry?.adaptation?.feedback === 'time' || observed.size < count;
+  const loads = values.map(set => set.weight ?? 0);
+  const sameLoad = loads.every(load => load === loads[0]);
+  const lastLoad = session ? round(fromKg(toKg(loads.at(-1) ?? 0, session.unit), opts.unit), 2) : 0;
+  const weight = opts.prescription.weight ?? lastLoad;
+  const changed = !!observed.size && (!sameLoad || Math.abs(weight - lastLoad) >= 0.01);
+  const targets = Array.from({ length: count }, (_, i) => {
+    const prior = observed.get(i)?.reps ?? entry?.adaptation?.recommended.sets[i]?.reps;
+    if (changed) return min;
+    return Math.max(1, Math.min(max, prior ?? (entry ? min : initial)));
+  });
+  let index: number | undefined;
+  let basis = !observed.size ? 'sin historial de duración' : changed
+    ? 'Carga distinta. Empieza en el mínimo del rango y comprueba el esfuerzo.'
+    : short ? 'Repite la duración de las series registradas. Faltaron series o tiempo.'
+    : difficult ? 'Mantén los segundos y el lastre por el esfuerzo registrado.'
+    : 'Ya alcanzaste el tope de tiempo. Mantén la duración y el lastre.';
+  if (!short && !difficult && !changed && Math.min(...targets) < max) {
+    const low = Math.min(...targets);
+    index = targets.lastIndexOf(low);
+    targets[index] = Math.min(max, low + 5);
+    basis = `Serie ${index + 1} de ${count}: pasa de ${low} a ${targets[index]} s. Mantén el resto y la misma carga.`;
+  }
+  return {
+    weight, weightAvailable: weight > 0, kg: toKg(weight, opts.unit),
+    reps: targets[index ?? 0], targetReps: targets, basis,
+    ...(index !== undefined ? { targetSetIndex: index } : {}),
+    recommendation: { sets: targets.map(reps => ({ reps, weight: weight || null })) },
   };
 }

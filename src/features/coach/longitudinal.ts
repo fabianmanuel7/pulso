@@ -1,5 +1,5 @@
 /** Memoria deportiva derivada de sesiones; nunca lee notas o estado global. */
-import { e1rm, sessionDate, setKg, setsOf, volumeOf } from '@/domain/analytics';
+import { isTimedEntry, e1rm, sessionDate, setKg, setsOf, volumeOf } from '@/domain/analytics';
 import { addDays, diffDays } from '@/domain/dates';
 import { fmtN, fmtVol } from '@/domain/format';
 import { num } from '@/domain/num';
@@ -8,6 +8,7 @@ import type { Exercise, RoutineItem, Session, Unit } from '@/domain/types';
 import type { CoachRoutine } from './types';
 
 interface Sample {
+  timed: boolean;
   date: string;
   sets: { weight: number | null; reps: number; rpe?: number | null }[];
   best: number;
@@ -19,8 +20,8 @@ interface Track { exId: string; name: string; variant: string; range: string; da
 
 const kgLabel = (kg: number | null, unit: Unit): string =>
   kg === null ? 'sin peso' : `${fmtN(fromKg(kg, unit), 2)} ${unitLabel(unit)}`;
-const setLabel = (set: { weight: number | null; reps: number }, unit: Unit): string =>
-  `${kgLabel(set.weight, unit)}×${fmtN(set.reps)}`;
+const setLabel = (set: { weight: number | null; reps: number }, unit: Unit, timed = false): string =>
+  `${kgLabel(set.weight, unit)}×${fmtN(set.reps)}${timed ? ' s' : ''}`;
 
 function prescription(session: Session, exId: string, routines: readonly CoachRoutine[]): RoutineItem | undefined {
   const snap = session.plan?.find((item) => item.exId === exId);
@@ -42,9 +43,9 @@ function recommendationResult(sample: Sample, unit: Unit, previousBest?: number)
     const recommended = sample.recommendation?.[index];
     return recommended && actual.weight === recommended.weight && actual.reps === recommended.reps;
   }).length;
-  const suggestedBest = Math.max(...sample.recommendation.map((set) => e1rm(set.weight ?? 0, set.reps)));
+  const suggestedBest = Math.max(...sample.recommendation.map((set) => sample.timed ? set.reps : e1rm(set.weight ?? 0, set.reps)));
   const intent = previousBest !== undefined && suggestedBest > previousBest + 0.05 ? 'intento de progresión; ' : 'ajuste recomendado; ';
-  return `; ${intent}recomendó ${sample.recommendation.slice(0, 12).map((set) => setLabel(set, unit)).join(', ')} y se registraron ${matched}/${sample.recommendation.length} series iguales`;
+  return `; ${intent}recomendó ${sample.recommendation.slice(0, 12).map((set) => setLabel(set, unit, sample.timed)).join(', ')} y se registraron ${matched}/${sample.recommendation.length} series iguales`;
 }
 
 /** Resume tendencias por variante y carga de perfil sin incorporar texto privado. */
@@ -71,11 +72,12 @@ export function buildLongitudinalMemory(
         map.set(key, track);
       }
       const sets = done.map((set) => ({ weight: set.weight === null ? null : setKg(set, session.unit), reps: num(set.reps), rpe: set.rpe }));
-      const weighted = done.map((set) => e1rm(setKg(set, session.unit), set.reps));
+      const timed = isTimedEntry(entry);
+      const weighted = done.map((set) => timed ? set.reps : e1rm(setKg(set, session.unit), set.reps));
       const adaptation = entry.adaptation;
       track.dates.push(sessionDate(session));
       track.samples.push({
-        date: sessionDate(session), sets,
+        date: sessionDate(session), sets, timed,
         best: Math.max(...weighted), variant: variant.label,
         ...(adaptation?.feedback ? { feedback: adaptation.feedback } : {}),
         ...(adaptation?.recommended?.sets?.length ? {
@@ -93,17 +95,19 @@ export function buildLongitudinalMemory(
       const samples = track.samples;
       const first = samples[0], last = samples[samples.length - 1];
       const firstValue = fromKg(first.best, unit), lastValue = fromKg(last.best, unit);
-      const weighted = firstValue > 0 && lastValue > 0;
-      const trend = !weighted ? 'comparar repeticiones o tiempo, sin e1RM comparable' : samples.length < 2 ? 'una sola sesión' : lastValue > firstValue + 0.05 ? `mejora de e1RM ${fmtN(firstValue, 1)}→${fmtN(lastValue, 1)} ${unitLabel(unit)}` : lastValue < firstValue - 0.05 ? `baja de e1RM ${fmtN(firstValue, 1)}→${fmtN(lastValue, 1)} ${unitLabel(unit)}` : 'e1RM similar entre primera y última';
+      const weighted = !last.timed && firstValue > 0 && lastValue > 0;
+      const trend = last.timed
+        ? `mejor duración por sesión ${first.best}→${last.best} s, último total ${last.sets.reduce((sum, set) => sum + set.reps, 0)} s`
+        : !weighted ? 'comparar repeticiones o tiempo, sin e1RM comparable' : samples.length < 2 ? 'una sola sesión' : lastValue > firstValue + 0.05 ? `mejora de e1RM ${fmtN(firstValue, 1)}→${fmtN(lastValue, 1)} ${unitLabel(unit)}` : lastValue < firstValue - 0.05 ? `baja de e1RM ${fmtN(firstValue, 1)}→${fmtN(lastValue, 1)} ${unitLabel(unit)}` : 'e1RM similar entre primera y última';
       const recent = samples.slice(-3).reverse().map((sample) => {
         const index = samples.indexOf(sample);
-        return `${sample.date} [${sample.sets.slice(0, 12).map((set) => setLabel(set, unit) + (set.rpe ? ` RPE ${set.rpe}` : '')).join(', ')}${sample.feedback ? `; feedback: ${sample.feedback === 'time' ? 'tiempo' : 'dificultad'}` : ''}${recommendationResult(sample, unit, index > 0 ? samples[index - 1].best : undefined)}]`;
+        return `${sample.date} [${sample.sets.slice(0, 12).map((set) => setLabel(set, unit, sample.timed) + (set.rpe ? ` RPE ${set.rpe}` : '')).join(', ')}${sample.feedback ? `; feedback: ${sample.feedback === 'time' ? 'tiempo' : 'dificultad'}` : ''}${recommendationResult(sample, unit, index > 0 ? samples[index - 1].best : undefined)}]`;
       }).join(' · ');
       const pauses = samples.slice(1).map((sample, index) => diffDays(sample.date, samples[index].date)).filter((days) => days >= 14);
       const flat = weighted && samples.length >= 3 && samples.slice(-3).every(sample => sample.feedback !== 'time') && Math.max(...samples.slice(-3).map((sample) => sample.best)) - Math.min(...samples.slice(-3).map((sample) => sample.best)) < 0.05;
       const stagnant = flat ? '; últimas 3 sesiones sin cambio de e1RM apreciable' : '';
       const pauseText = pauses.length ? `; pausa de ${Math.max(...pauses)} días entre sesiones comparables` : '';
-      lines.push(`- ${track.name} [${track.variant}]: ${samples.length} sesiones (${first.date}→${last.date}), ${trend}${stagnant}${pauseText}; últimas series: ${recent}`);
+      lines.push(`- ${track.name} [${track.variant}${last.timed ? ' en segundos' : ''}]: ${samples.length} sesiones (${first.date}→${last.date}), ${trend}${stagnant}${pauseText}; últimas series: ${recent}`);
     }
   } else lines.push('Sin sesiones registradas todavía.');
 

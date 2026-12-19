@@ -31,6 +31,7 @@ export const SETS_MIN = 1;
 export const SETS_MAX = 12;
 export const REPS_MIN = 1;
 export const REPS_MAX = 100;
+export const HOLD_SECONDS_MAX = 3600;
 export const REST_MIN = 0;
 export const REST_MAX = 600;
 /**
@@ -54,10 +55,12 @@ export const WEIGHT_MAX = 500;
 export function sanitizePrescription(
   raw: Partial<Prescription>,
   fallback: Prescription,
+  timed = false,
 ): Prescription {
   const sets = clamp(int(raw.sets, fallback.sets), SETS_MIN, SETS_MAX);
-  const repMin = clamp(int(raw.repMin, fallback.repMin), REPS_MIN, REPS_MAX);
-  const repMax = Math.max(clamp(int(raw.repMax, fallback.repMax), REPS_MIN, REPS_MAX), repMin);
+  const limit = timed ? HOLD_SECONDS_MAX : REPS_MAX;
+  const repMin = clamp(int(raw.repMin, fallback.repMin), REPS_MIN, limit);
+  const repMax = Math.max(clamp(int(raw.repMax, fallback.repMax), REPS_MIN, limit), repMin);
   const rest = clamp(int(raw.rest, fallback.rest), REST_MIN, REST_MAX);
 
   let weight = raw.weight === undefined ? fallback.weight : raw.weight;

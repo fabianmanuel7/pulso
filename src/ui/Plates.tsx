@@ -14,6 +14,8 @@ import {
 import type { BarType, BarWeights, PlateModeKey, PlateStock, Unit } from '@/domain/types';
 import { fromKg, unitIncrement } from '@/domain/units';
 import { patchSettings, settings } from '@/state/store';
+import type { PairMount } from '@/features/coach/mounts';
+import { PairInfo } from './PairInfo';
 import { LoadView } from './LoadView';
 import '@/styles/plates.css';
 
@@ -29,6 +31,7 @@ export interface PlatesProps {
   onModeChange?: (mode: PlateModeKey) => void;
   onUse?: (weight: number) => void;
   series?: number;
+  paired?: { plan: PairMount; position: number };
 }
 
 function label(p: Pick<PlateGroup, 'srcW' | 'srcUnit'>) {
@@ -64,6 +67,7 @@ export function Plates({
   onModeChange,
   onUse,
   series,
+  paired,
 }: PlatesProps) {
   const [mode, setMode] = useState<PlateModeKey>(initialMode ?? 'db2');
   const [target, setTarget] = useState(() => inputNum(initialTarget));
@@ -83,9 +87,15 @@ export function Plates({
     iron = mode === 'db1' && !!bars.iron;
 
   const valid = target !== '' && Number(target) >= 0;
+  const planned = paired?.plan.mounts[paired.position].solution;
+  const usingPair =
+    planned && planned.mode === mode && valid && Number(target) === Number(initialTarget);
   const res = useMemo(
-    () => solvePlates(valid ? Number(target) : 0, { plates, bars, mode, unit, barKey }),
-    [valid, target, plates, bars, mode, unit, barKey],
+    () =>
+      usingPair
+        ? planned
+        : solvePlates(valid ? Number(target) : 0, { plates, bars, mode, unit, barKey }),
+    [usingPair, planned, valid, target, plates, bars, mode, unit, barKey],
   );
   const previous = settings.value.lastMount;
   const { layout, outer: outerCount } = barMount(barKey, res.discsPerHole, bars, exerciseName);
@@ -278,6 +288,14 @@ export function Plates({
                         ' del objetivo'}
               </small>
             </div>
+            {paired &&
+              (usingPair ? (
+                <PairInfo plan={paired.plan} unit={unit} />
+              ) : (
+                <small>
+                  Objetivo individual. Vuelve a la carga inicial para ver ambos montajes.
+                </small>
+              ))}
             <LoadView {...{ pair, bar, connected, iron, inner, outer }} />
             {zone(
               split

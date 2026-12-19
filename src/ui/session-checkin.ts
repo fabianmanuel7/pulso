@@ -13,6 +13,7 @@ export function sessionCheckInPrompt(
   items: readonly PlanItem[],
   nameOf: (id: string) => string,
   unit: Unit = 'kg',
+  timed: (id: string) => boolean = id => id === 'plancha',
 ): string {
   const plan = items
     .map((item) => {
@@ -20,7 +21,7 @@ export function sessionCheckInPrompt(
       const label = item.name || nameOf(id) || id || 'Ejercicio';
       const load = item.weight == null ? '' : `, carga prevista ${item.weight} ${item.sourceUnit ?? unit}`;
       const targets = item.targetReps?.length ? `, objetivos ${item.targetReps.join('/')}` : '';
-      return `- ${label}: ${item.sets ?? 3} series, ${item.repMin ?? 8}-${item.repMax ?? 12} repeticiones, descanso ${item.rest ?? 90} s${load}${targets}`;
+      return `- ${label}: ${item.sets ?? 3} series, ${item.repMin ?? (timed(id) ? 30 : 8)}-${item.repMax ?? (timed(id) ? 60 : 12)} ${timed(id) ? 'segundos' : 'repeticiones'}, descanso ${item.rest ?? 90} s${load}${targets}`;
     })
     .join('\n');
   return [

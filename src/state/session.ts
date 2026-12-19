@@ -206,6 +206,7 @@ const suggestForStart = (
     } : {}),
     plates: preferred.plates,
     bars: preferred.bars,
+    timed: ex?.tags?.includes('isometrico'),
     ...adaptiveLoadOptions(ex, preferred, equipment.value),
   });
 };

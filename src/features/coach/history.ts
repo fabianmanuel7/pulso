@@ -18,7 +18,7 @@
  * porque el histórico mezcla sesiones en lb y kg, y el e1RM sale de
  * `analytics.e1rm` (Epley, calculado sobre kg).
  */
-import { e1rm, sessionDate, setKg } from '@/domain/analytics';
+import { e1rm, isTimedEntry, recentFirst, sessionDate, setKg } from '@/domain/analytics';
 import { findExerciseByName } from '@/domain/data';
 import { fmtN } from '@/domain/format';
 import { int, num, round } from '@/domain/num';
@@ -82,6 +82,7 @@ export interface HistoryQuery {
 
 /** Un punto del histórico: una sesión de un ejercicio, con la mejor serie. */
 interface Point {
+  timed: boolean;
   iso: string;
   /** kg de la mejor serie (siempre en kg) */
   kg: number;
@@ -112,6 +113,10 @@ function topOf(
 ): { kg: number; reps: number; best: number } | null {
   const done = entry.sets.filter((set) => set.done && num(set.reps));
   if (!done.length) return null;
+  if (isTimedEntry(entry)) {
+    const longest = done.reduce((a, b) => b.reps > a.reps ? b : a);
+    return { kg: setKg(longest, session.unit), reps: longest.reps, best: 0 };
+  }
   const top = done.reduce((a, b) =>
     e1rm(setKg(b, session.unit), b.reps) > e1rm(setKg(a, session.unit), a.reps) ? b : a,
   );
@@ -121,7 +126,7 @@ function topOf(
 
 /** Todo el histórico agrupado por ejercicio, con las fichas ya ordenadas por recencia. */
 function buildTracks(sessions: readonly Session[]): Track[] {
-  const ordered = [...sessions].sort((a, b) => (sessionDate(a) < sessionDate(b) ? -1 : 1));
+  const ordered = [...sessions].sort((a, b) => recentFirst(b, a));
   const byId = new Map<string, Track>();
   for (const session of ordered) {
     const iso = sessionDate(session);
@@ -136,7 +141,7 @@ function buildTracks(sessions: readonly Session[]): Track[] {
       /* el nombre más reciente manda: si el ejercicio se renombró, la ficha
          sale con el nombre que el modelo ve hoy en la biblioteca */
       track.name = String(entry.name ?? track.name);
-      track.points.push({ iso, kg: top.kg, reps: top.reps, best: top.best });
+      track.points.push({ iso, timed: isTimedEntry(entry), ...top });
     }
   }
   return [...byId.values()].sort((a, b) => {
@@ -162,6 +167,11 @@ function ficha(track: Track, unit: Unit, marker?: string): string {
   const points = track.points;
   const first = points[0];
   const last = points[points.length - 1];
+  if (last.timed) {
+    const longest = points.reduce((a, b) => b.reps > a.reps ? b : a);
+    const recent = points.slice(-3).reverse().map(point => holdSet(point, unit)).join(', ');
+    return trunc(`${track.name} · ${countSessions(points.length)} · ${first.iso}→${last.iso} · mejor duración ${holdSet(longest, unit)} · últ3: ${recent}${marker ? ' ' + marker : ''}`, HISTORY_LINE_MAX);
+  }
   const best = Math.max(...points.map((point) => point.best));
   const ult3 = points
     .slice(-3)
@@ -190,7 +200,7 @@ function changeMarkers(
   const add = (name: string, marker: string): void => {
     if (!markers.has(name)) markers.set(name, marker);
   };
-  const ordered = [...sessions].sort((a, b) => (sessionDate(a) < sessionDate(b) ? 1 : -1));
+  const ordered = [...sessions].sort(recentFirst);
   for (const session of ordered) {
     if (!session.plan || !session.plan.length) continue;
     const changes = planChangesFor(session, exercises);
@@ -327,7 +337,7 @@ function emptyRangeMessage(label: string, query: HistoryQuery): string {
 
 /** Filtra las sesiones de un ejercicio en el rango pedido (más reciente primero). */
 function rowsOf(sessions: readonly Session[], exId: string, query: HistoryQuery): Row[] {
-  const ordered = [...sessions].sort((a, b) => (sessionDate(a) < sessionDate(b) ? 1 : -1));
+  const ordered = [...sessions].sort(recentFirst);
   const rows: Row[] = [];
   for (const session of ordered) {
     const iso = sessionDate(session);
@@ -342,7 +352,7 @@ function rowsOf(sessions: readonly Session[], exId: string, query: HistoryQuery)
       sets: entry.sets
         .filter((set) => set.done && num(set.reps))
         .map((set) => ({ kg: setKg(set, session.unit), reps: num(set.reps) })),
-      top: { iso, kg: top.kg, reps: top.reps, best: top.best },
+      top: { iso, timed: isTimedEntry(entry), ...top },
       notes: sharedWorkoutNote(entry),
     });
   }
@@ -432,7 +442,7 @@ export function queryHistory(
   if (!wanted) return 'La consulta no trae el nombre del ejercicio.';
 
   const visible = new Map<string, string>();
-  const ordered = [...sessions].sort((a, b) => (sessionDate(a) < sessionDate(b) ? 1 : -1));
+  const ordered = [...sessions].sort(recentFirst);
   for (const session of ordered) {
     for (const entry of session.entries) {
       if (!visible.has(entry.exId)) visible.set(entry.exId, String(entry.name ?? entry.exId));
@@ -445,6 +455,7 @@ export function queryHistory(
   const rows = rowsOf(sessions, found.exId, query);
   if (!rows.length) return emptyRangeMessage(found.name, query);
 
+  if (rows[0].top.timed) return holdHistory(found.name, rows, query.kind, limit, unit);
   switch (query.kind ?? 'full') {
     case 'reciente':
       return recentLines(found.name, rows, limit, unit);
@@ -453,4 +464,28 @@ export function queryHistory(
     default:
       return fullLines(found.name, rows, limit, unit);
   }
+}
+
+function holdSet(set: {kg: number; reps: number}, unit: Unit): string {
+  return (set.kg ? `${weight(set.kg, unit)} ${unitLabel(unit)} × ` : '') + `${set.reps} s`;
+}
+
+function holdHistory(name: string, rows: Row[], kind: HistoryQuery['kind'], limit: number, unit: Unit) {
+  const latest = rows[0], first = rows[rows.length - 1];
+  const total = (row: Row) => row.sets.reduce((sum, set) => sum + set.reps, 0);
+  const shown = rows.slice(0, kind === 'reciente' ? Math.min(limit, RECENT_SESSIONS) : limit);
+  const lines = [`${name} · ${countSessions(rows.length)} · duración por serie`];
+  if (kind === 'evolucion') shown.reverse();
+  for (const row of shown) {
+    const details = row.sets.map(set => holdSet(set, unit)).join(', ');
+    lines.push(`${row.iso}: ${details} · total ${total(row)} s · mejor serie ${row.top.reps} s` +
+      (!kind || kind === 'full' ? (row.notes ? ` · feedback compartido: ${row.notes}` : '') : ''));
+  }
+  if (kind === 'evolucion' && rows.length > 1) {
+    const comparable = latest.sets.length === first.sets.length &&
+      latest.sets.every((set, i) => Math.abs(set.kg - first.sets[i].kg) < 0.01);
+    lines.push(comparable ? `Cambio total ${first.iso}→${latest.iso}: ${signed(total(latest) - total(first), 0)} s`
+      : 'Duraciones no comparables por cambios de carga o de series.');
+  }
+  return lines.join('\n');
 }

@@ -149,7 +149,7 @@ describe('runCoachTask', () => {
     expect(gen).toHaveBeenCalledTimes(1);
     const arg = gen.mock.calls[0]?.[0];
     expect(arg?.apiKey).toBe('test-key');
-    expect(arg?.model).toBe('gemini-4-hydrogen');
+    expect(arg?.model).toBe('gemini-helium');
     expect(arg?.json).toBe(false);
     /* sin esquema: la conversación libre no tiene forma cerrada */
     expect(arg?.responseSchema).toBeUndefined();
@@ -939,6 +939,30 @@ describe('applySuggestionAsRoutine', () => {
     expect(ids[0]).toBe(ids[1]);
     /* la letra del modelo NO puede ser el id: dos rutinas con «A» se fusionaban */
     expect(ids[0]).not.toBe('A');
+  });
+
+  it('mantiene la superserie automática que requiere repartir los discos entre ambos montajes', () => {
+    store.patchSettings({
+      units: 'lb',
+      bars: { ...store.settings.value.bars, iron: true },
+    });
+    const { routine } = coach.applySuggestionAsRoutine({
+      title: 'Dos montajes',
+      source: 'ia',
+      exercises: [
+        { name: 'Remo con Barra', weight: 20, sets: 3, superset: 'A', rest: 20 },
+        { name: 'Pull Over', weight: 10, sets: 3, superset: 'A', rest: 90 },
+      ],
+    });
+    expect(routine?.items[0].superset).toMatch(/^coach-/);
+    const live = sessionState.startFromRoutine(routine!.id)!;
+    expect(live.entries[0].superset).toMatch(/^coach-/);
+    expect(live.entries[1].superset).toBe(live.entries[0].superset);
+    expect(live.entries.map((e) => e.sets.map((set) => set.weight))).toEqual([
+      [20, 20, 20],
+      [10, 10, 10],
+    ]);
+    expect(live.entries[0].restSec).toBe(20);
   });
 
   it('vuelve a comprobar el material y el descanso al iniciar una rutina guardada de Coach', () => {
@@ -1779,4 +1803,15 @@ describe('importar entrenos pasados del chat', () => {
     expect(out.creatable).toEqual([]);
     expect(store.sessions.value).toHaveLength(0);
   });
+});
+
+it('importa Plancha por segundos sin confundir los formatos de sesión', () => {
+  const out = coach.applyImportedSessions({ sessions: [{ date: '2026-10-01', exercises: [
+    { name: 'Plancha', sets: [{ weight: 5, reps: 125 }] },
+    { name: 'Plancha', sets: 2, seconds: 135 },
+  ] }] });
+  expect(out.sessions[0].entries).toMatchObject([
+    { timed: true, sets: [{ weight: 5, reps: 125 }] },
+    { timed: true, sets: [{ reps: 135 }, { reps: 135 }] },
+  ]);
 });

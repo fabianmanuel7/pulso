@@ -1,3 +1,4 @@
+import { isTimedEntry } from '@/domain/analytics';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
@@ -119,7 +120,7 @@ function FocusFooter({
     }
   }, [waiting]);
   const count = step.setIndex + 1;
-  const timed = exercises.value.find((ex) => ex.id === entry.exId)?.tags?.includes('isometrico');
+  const timed = isTimedEntry(entry) || exercises.value.find((ex) => ex.id === entry.exId)?.tags?.includes('isometrico');
   // Keep the main action under the thumb; skip and mark are always separate taps.
   return (
     <div class="fw-footer">
@@ -195,7 +196,7 @@ function FocusEntry({
   const lastSet = last?.entry.sets.filter((set) => set.done).at(-1);
   const weightStep = unit === 'lb' ? 5 : 2.5;
   const exercise = exercises.value.find((item) => item.id === entry.exId);
-  const timed = exercise?.tags?.includes('isometrico');
+  const timed = isTimedEntry(entry) || exercise?.tags?.includes('isometrico');
   const repsLabel = timed ? 's' : 'reps';
   const cue = entry.cue?.trim() || exercise?.tips?.trim() || '';
   const plateMode = suggestPlateMode(exercise ?? { name: entry.name }, {
@@ -632,7 +633,7 @@ export function FocusedWorkout({
           {undoable && receipt ? (
             <>
               <strong>Serie {receipt.setIndex + 1} registrada</strong>
-              <span>{session.entries[receipt.entryIndex].name} · {inputNum(session.entries[receipt.entryIndex].sets[receipt.setIndex]?.weight) || '—'} {session.unit} · {inputNum(session.entries[receipt.entryIndex].sets[receipt.setIndex]?.reps) || '—'} {exercises.value.find(ex => ex.id === session.entries[receipt.entryIndex].exId)?.tags?.includes('isometrico') ? 's' : 'reps'}</span>
+              <span>{session.entries[receipt.entryIndex].name} · {inputNum(session.entries[receipt.entryIndex].sets[receipt.setIndex]?.weight) || '—'} {session.unit} · {inputNum(session.entries[receipt.entryIndex].sets[receipt.setIndex]?.reps) || '—'} {isTimedEntry(session.entries[receipt.entryIndex]) ? 's' : 'reps'}</span>
             </>
           ) : null}
         </span>

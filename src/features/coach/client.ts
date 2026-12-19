@@ -9,16 +9,10 @@
  * de una red caída.
  */
 
+import { DEFAULT_COACH_MODEL } from '@/domain/catalog';
 import type { ResponseSchema } from './types';
 
-/**
- * Modelo por defecto de la app.
- *
- * La app da soporte a tres modelos (ver `AI_MODELS`): `gemini-4-hydrogen` (el
- * recomendado) y los Gemini 3 como respaldo. Los 2.5 quedan fuera porque usan
- * `thinkingBudget` en vez de `thinkingLevel`.
- */
-export const DEFAULT_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_MODEL = DEFAULT_COACH_MODEL;
 
 /** Mensaje ya mantenido con el modelo. El rol de Gemini es `model`, no `assistant`. */
 export interface ChatMsg {

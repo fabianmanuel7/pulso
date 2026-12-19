@@ -4,6 +4,7 @@ import { seedExercises } from '@/domain/seed';
 import { barMount, barType, exerciseBars } from '@/domain/plates';
 import { localSuggest, localWeek } from './local';
 import {
+  pairMount,
   canPreassemble,
   checkedPairs,
   proposePair,
@@ -81,8 +82,71 @@ describe('superseries con todo preparado', () => {
     expect(canPreassemble({ ...row, weight: 24 }, one, ctx)).toBe(false);
     expect(canPreassemble({ ...row, weight: 24 }, { ...one, weight: 5 }, ctx)).toBe(true);
     ctx.settings.units = 'lb';
-    expect(canPreassemble({ ...row, weight: 20 }, { ...one, weight: 10 }, ctx)).toBe(false);
+    const plan = pairMount({ ...row, weight: 20 }, { ...one, weight: 10 }, ctx);
+    expect(plan?.alternative).toBe(true);
+    expect(plan?.mounts.map((m) => m.solution?.usage)).toMatchObject([
+      [{ srcW: 5, srcUnit: 'lb', used: 4 }],
+      [{ srcW: 2.5, srcUnit: 'lb', used: 4 }],
+    ]);
+    expect(canPreassemble({ ...row, weight: 20 }, { ...one, weight: 15 }, ctx)).toBe(false);
     expect(canPreassemble({ ...row, weight: 20 }, { ...one, weight: 5 }, ctx)).toBe(true);
+  });
+  it('busca repartos conjuntos incluso cuando reservar primero cualquiera de los dos falla', () => {
+    const ctx = context();
+    ctx.settings.plates = [5, 4, 3, 2, 1].map((w) => ({
+      w,
+      unit: 'kg',
+      on: true,
+      discs: w >= 4 ? 2 : 4,
+    }));
+    ctx.settings.bars = { ...ctx.settings.bars, barType: 'kit', capacity: 4, iron: true };
+    const heavy = { ...one, weight: 24 };
+    const result = pairMount(row, heavy, ctx);
+    expect(result?.alternative).toBe(true);
+    expect(result?.mounts.map((m) => m.solution?.achieveKg)).toEqual([18, 24]);
+    expect(result?.mounts.map((m) => m.solution?.discsPerHole)).toEqual([4, 4]);
+    for (const p of ctx.settings.plates) {
+      const used = result!.mounts.reduce(
+        (sum, m) => sum + (m.solution?.usage.find((u) => u.srcW === p.w)?.used ?? 0),
+        0,
+      );
+      expect(used).toBeLessThanOrEqual(p.discs);
+    }
+    expect(canPreassemble(heavy, row, ctx)).toBe(true);
+    ctx.settings.bars.capacity = 3;
+    expect(checkedPairs(group(row, heavy), ctx)).toEqual([
+      { ...row, rest: 180 },
+      { ...heavy, rest: 90 },
+    ]);
+    ctx.settings.bars.capacity = 4;
+    ctx.settings.plates[4].on = false;
+    expect(canPreassemble(row, heavy, ctx)).toBe(false);
+  });
+
+  it('usa una de las dos mancuernas ya preparadas aunque en solitario elegiría otro disco', () => {
+    const ctx = context();
+    ctx.settings.plates = [
+      { w: 6, unit: 'kg', on: true, discs: 2 },
+      { w: 3, unit: 'kg', on: true, discs: 8 },
+    ];
+    const result = pairMount(curl, { ...one, weight: 12 }, ctx);
+    expect(result?.shared).toBe(true);
+    expect(result?.mounts.map((m) => m.solution?.usage)).toMatchObject([
+      [{ srcW: 3, used: 8 }],
+      [{ srcW: 3, used: 4 }],
+    ]);
+    ctx.settings.bars.iron = true;
+    expect(pairMount(curl, { ...one, weight: 12 }, ctx)?.shared).toBe(false);
+  });
+
+  it('prioriza el par que evita ocupar otro implemento sin reordenar ni cambiar pesos', () => {
+    const ctx = context();
+    ctx.settings.bars.iron = true;
+    expect(proposePair([row, one, plank], ctx)).toEqual([
+      row,
+      { ...one, superset: 'A', rest: 20 },
+      { ...plank, superset: 'A' },
+    ]);
   });
   it('separa cargas desconocidas o variables, tríos, grupos sueltos y pares desactivados', () => {
     const ctx = context();

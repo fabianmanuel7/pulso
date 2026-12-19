@@ -204,7 +204,7 @@ export function planRows(
       item.reps || (item.repMin ? Math.round((num(item.repMin) + num(item.repMax)) / 2) : 0);
     const sets = int(item.sets, 3);
     const weight = item.weight ? ` @ ${fmtN(num(item.weight))}` : '';
-    return { name: item.name || (ex ? ex.name : ''), spec: `${sets}×${reps || ''}${weight}` };
+    return { name: item.name || (ex ? ex.name : ''), spec: `${sets}×${reps || ''}${ex?.tags?.includes('isometrico') ? ' s' : ''}${weight}` };
   });
 }
 

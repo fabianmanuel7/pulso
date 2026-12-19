@@ -17,6 +17,7 @@
  * - Lo que es lógica con casos borde (la propuesta del coach llega como texto,
  *   la búsqueda tolera tildes) vive en `routines-helpers.ts`, con sus tests.
  */
+import { HOLD_SECONDS_MAX } from '@/domain/prescription';
 import { useEffect, useState } from 'preact/hooks';
 
 import { go } from '@/app/router';
@@ -193,7 +194,7 @@ function ProposalCard({
       <div class="rt-table mt-s">
         <div class="rt-trow head">
           <span>Ejercicio</span>
-          <span>Series × reps</span>
+          <span>Objetivo</span>
           <span>Descanso</span>
           <span>Peso</span>
         </div>
@@ -218,7 +219,7 @@ function ProposalCard({
                 {discardedExercise ? <span class="badge">Descartado</span> : null}
               </span>
               <span class="num">
-                {ex.sets} × {ex.repMin}-{ex.repMax}
+                {ex.sets} × {ex.repMin}-{ex.repMax}{library.find(e => e.id === ex.exId)?.tags?.includes('isometrico') ? ' s' : ''}
               </span>
               <span class="num">{ex.rest} s</span>
               <span class="num">{ex.weight === null ? '—' : `${fmtN(ex.weight)} ${unit}`}</span>
@@ -310,7 +311,7 @@ function AutoCard({
       <div class="rt-table mt-s">
         <div class="rt-trow head">
           <span>Ejercicio</span>
-          <span>Series × reps</span>
+          <span>Objetivo</span>
           <span>Descanso</span>
           <span>Peso</span>
         </div>
@@ -324,7 +325,7 @@ function AutoCard({
               </span>
             </span>
             <span class="num">
-              {item.sets} × {item.repMin}-{item.repMax}
+              {item.sets} × {item.repMin}-{item.repMax}{exercises.value.find(e => e.id === item.exId)?.tags?.includes('isometrico') ? ' s' : ''}
             </span>
             <span class="num">{item.rest} s</span>
             <span class="num">{item.weight === null ? '—' : `${fmtN(item.weight)} ${unit}`}</span>
@@ -702,9 +703,9 @@ function RoutineEditor({ profileId, target, onDone }: {
               class="input num"
               type="number"
               min="1"
-              max={timed ? 100 : 50}
+              max={timed ? HOLD_SECONDS_MAX : 50}
               value={inputNum(item.repMin ?? 8)}
-              onChange={(e) => patch(index, { repMin: bounded(e.currentTarget.value, 1, timed ? 100 : 50, 8) })}
+              onChange={(e) => patch(index, { repMin: bounded(e.currentTarget.value, 1, timed ? HOLD_SECONDS_MAX : 50, 8) })}
             />
           </label>
           <label class="field">
@@ -713,9 +714,9 @@ function RoutineEditor({ profileId, target, onDone }: {
               class="input num"
               type="number"
               min="1"
-              max={timed ? 100 : 50}
+              max={timed ? HOLD_SECONDS_MAX : 50}
               value={inputNum(item.repMax ?? 12)}
-              onChange={(e) => patch(index, { repMax: bounded(e.currentTarget.value, 1, timed ? 100 : 50, 12) })}
+              onChange={(e) => patch(index, { repMax: bounded(e.currentTarget.value, 1, timed ? HOLD_SECONDS_MAX : 50, 12) })}
             />
           </label>
         </div>
@@ -863,7 +864,7 @@ function RoutineEditor({ profileId, target, onDone }: {
                   <span class="grow">
                     <span class="rt-result-name ellipsis">{ex.name}</span>
                     <span class="tiny muted">
-                      {groupLabel(ex.group)} · {ex.sets} × {ex.repMin}-{ex.repMax}
+                      {groupLabel(ex.group)} · {ex.sets} × {ex.repMin}-{ex.repMax}{ex.tags?.includes('isometrico') ? ' s' : ''}
                     </span>
                   </span>
                   {!ex.allowed ? <span class="badge danger">off</span> : null}

@@ -21,6 +21,7 @@ import {
   sessionDate,
   sessionsSince,
   setsOf,
+  isTimedEntry,
   totals,
   volumeOf,
   weeklySeries,
@@ -105,12 +106,14 @@ function sessionLine(
     : null;
   const parts: string[] = [];
   session.entries.forEach((entry) => {
+    const timed = isTimedEntry(entry);
+    const suffix = timed ? ' s' : '';
     const done = entry.sets.filter((set) => set.done);
     if (!done.length) return;
     const detail = done
       .map(
         (set) =>
-          `${set.weight === null ? 'sin peso anotado' : `${fmtN(fromKg(toKg(set.weight, session.unit), displayUnit), 2)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps)}` +
+          `${set.weight === null ? 'sin peso anotado' : `${fmtN(fromKg(toKg(set.weight, session.unit), displayUnit), 2)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps)}${suffix}` +
           (set.rpe != null ? `@${fmtN(set.rpe, 1)}` : ''),
       )
       .join(', ');
@@ -119,16 +122,16 @@ function sessionLine(
       session.plan?.find((candidate) => candidate.exId === entry.exId) ??
       routine?.items.find((candidate) => candidate.exId === entry.exId);
     if (item) {
-      const repMin = int(item.repMin, goalRange[0]);
-      const repMax = int(item.repMax, goalRange[1]);
+      const repMin = int(item.repMin, timed ? 30 : goalRange[0]);
+      const repMax = int(item.repMax, timed ? 60 : goalRange[1]);
       const goalSets = int(item.sets, 3);
       const cumplidas = done.filter((set) => {
         const reps = num(set.reps);
         return reps >= repMin && reps <= repMax;
       }).length;
       target =
-        ` [objetivo plantilla: ${goalSets}x${repMin}-${repMax}` +
-        ` · descanso ${int(item.rest, 90)}s · reps en rango ${cumplidas}/${done.length}]`;
+        ` [objetivo plantilla: ${goalSets}x${repMin}-${repMax}${suffix}` +
+        ` · descanso ${int(item.rest, 90)}s · ${timed ? "tiempos" : "reps"} en rango ${cumplidas}/${done.length}]`;
       if (done.length < goalSets) target += ` (series ${done.length}/${goalSets})`;
     }
     const sharedNote = sharedWorkoutNote(entry);
@@ -159,7 +162,7 @@ function sessionLine(
     }).length;
     const adaptiveText = recommendedSets.length
       ? ` [recomendación inicial: ${recommendedSets
-          .map((set) => `${set.weight === null ? 'sin peso' : `${fmtN(fromKg(toKg(set.weight ?? 0, session.unit), displayUnit), 2)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps ?? 0)}`)
+          .map((set) => `${set.weight === null ? 'sin peso' : `${fmtN(fromKg(toKg(set.weight ?? 0, session.unit), displayUnit), 2)} ${unitLabel(displayUnit)}`}×${fmtN(set.reps ?? 0)}${suffix}`)
           .join(', ')}${compared ? ` · ${matched}/${compared} series registradas coinciden` : ''}${feedbackLabel ? ` · ${feedbackLabel}` : ''}]`
       : '';
     const cue = entry.cue?.trim() ? ` [consejo de rutina: ${entry.cue.trim()}]` : '';
@@ -283,6 +286,9 @@ export function buildContext(params: BuildContextParams): string {
     const names = list.map((ex) => (ex.fav === true ? `★ ${ex.name}` : ex.name));
     out.push(`${group.label} (${list.length}): ${names.join(', ')}`);
   }
+  const holds = usable.filter(ex => ex.tags?.includes('isometrico'));
+  if (holds.length) out.push('Isométricos (segundos por serie, carga adicional): ' +
+    holds.map(ex => `${ex.name} ${ex.repMin}–${ex.repMax} s`).join(' · '));
   const banned = exercises.filter((ex) => !ex.allowed);
   if (banned.length) {
     out.push(
@@ -314,13 +320,14 @@ export function buildContext(params: BuildContextParams): string {
       const pending = total - done;
       const nextIndex = entry.sets.findIndex((set) => !set.done);
       const next = entry.sets[nextIndex];
+      const timed = isTimedEntry(entry);
       const nextSet = next
         ? ` · próxima serie ${nextIndex + 1}: ` +
           (next.weight === ''
             ? 'sin peso anotado'
             : `${fmtN(fromKg(toKg(next.weight, active.unit), settings.units), 2)} ${unitLabel(settings.units)} anotados`) +
-          (next.reps === '' ? ', sin reps anotadas' : `, ${fmtN(next.reps)} reps anotadas`) +
-          (next.target === undefined ? '' : ` (objetivo: ${fmtN(next.target)} reps)`)
+          (timed ? (next.reps === '' ? ', sin duración' : `, ${fmtN(next.reps)} s`) : next.reps === '' ? ', sin reps anotadas' : `, ${fmtN(next.reps)} reps anotadas`) +
+          (next.target === undefined ? '' : ` (objetivo: ${fmtN(next.target)} ${timed ? 's' : 'reps'})`)
         : '';
       const note = sharedWorkoutNote(entry);
       const sharedNote = note ? ` · feedback compartido: ${note}` : '';
@@ -441,6 +448,7 @@ export function buildContext(params: BuildContextParams): string {
     const items = routine.items
       .map((item, idx) => {
         const ss = supersetPosition(routine.items, idx);
+        const hold = holds.find(ex => ex.id === item.exId);
         const weight =
           item.weight !== null && item.weight !== undefined
             ? ` @ ${fmtN(item.weight)} ${unitLabel(settings.units)}`
@@ -448,7 +456,7 @@ export function buildContext(params: BuildContextParams): string {
         const note = item.notes?.trim() ? ` (${item.notes.trim()})` : '';
         return (
           `${nameOf(item.exId)} ${int(item.sets, 3)}x` +
-          `${int(item.repMin, goalReps[0])}-${int(item.repMax, goalReps[1])}` +
+          `${int(item.repMin, hold?.repMin ?? goalReps[0])}-${int(item.repMax, hold?.repMax ?? goalReps[1])}${hold ? ' s' : ''}` +
           `${item.rest ? `@${item.rest}s` : ''}${weight}` +
           `${ss ? ` [SS ${ss.letter}]` : ''}${note}`
         );
@@ -492,20 +500,21 @@ export function buildContext(params: BuildContextParams): string {
             exId: item.exId,
             prescription: {
               sets: int(item.sets, 3),
-              repMin: int(item.repMin, goalReps[0]),
-              repMax: int(item.repMax, goalReps[1]),
+              repMin: int(item.repMin, exercise?.repMin ?? goalReps[0]),
+              repMax: int(item.repMax, exercise?.repMax ?? goalReps[1]),
               ...(item.weight !== undefined ? { weight: item.weight } : {}),
             },
             unit: settings.units,
             increment: settings.increment,
             plates: settings.plates,
             bars: settings.bars,
+            timed: exercise?.tags?.includes('isometrico'),
             ...adaptiveLoadOptions(exercise, settings, equipment),
           });
           const rec = decision.recommendation.sets
             .map(
               (set) =>
-                `${set.weight === null ? 'sin peso fijado' : `${fmtN(set.weight, 2)} ${unitLabel(settings.units)}`}×${fmtN(set.reps)}`,
+                `${set.weight === null ? 'sin peso fijado' : `${fmtN(set.weight, 2)} ${unitLabel(settings.units)}`}×${fmtN(set.reps)}${exercise?.tags?.includes('isometrico') ? ' s' : ''}`,
             )
             .join(', ');
           out.push(`- ${nameOf(item.exId)}: ${rec} · ${decision.basis}`);

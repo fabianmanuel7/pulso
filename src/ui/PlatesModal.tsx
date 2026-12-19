@@ -1,7 +1,8 @@
 import { suggestPlateMode } from '@/domain/plates';
 import { plateInitialWeight, plateTarget } from '@/domain/session';
 import type { ActiveEntry, Unit } from '@/domain/types';
-import { equipment, exercises, rememberPlateMode, settings } from '@/state/store';
+import { COACH_PAIR_PREFIX, pairMount } from '@/features/coach/mounts';
+import { active, equipment, exercises, rememberPlateMode, settings } from '@/state/store';
 import { Modal } from './Modal';
 import { Plates } from './Plates';
 
@@ -22,9 +23,32 @@ export function PlatesModal({ entry, unit, onClose, onUse }: PlatesModalProps) {
     hasAdjustableDumbbells: equipment.value.mancuernas_ajustables === true,
     hasBarbell: equipment.value.barra_olimpica === true,
   });
+  const entries = entry.superset?.startsWith(COACH_PAIR_PREFIX)
+    ? (active.value?.entries.filter((e) => e.superset === entry.superset) ?? [])
+    : [];
+  const items = entries.map((e) => ({
+    exId: e.exId,
+    recommendation: {
+      sets: e.sets.map((set) => ({ weight: set.weight === '' ? null : set.weight })),
+    },
+  }));
+  const plan =
+    items.length === 2
+      ? pairMount(items[0], items[1], {
+          settings: { ...s, units: unit },
+          exercises: exercises.value,
+          equipment: equipment.value,
+        })
+      : null;
+  const position = entries.findIndex((e) => e.exId === entry.exId);
   return (
     <Modal title={`Discos · ${entry.name}`} onClose={onClose}>
       <Plates
+        paired={
+          plan && position >= 0 && plan.mounts.every((m) => m.solution)
+            ? { plan, position }
+            : undefined
+        }
         plates={s.plates}
         bars={s.bars}
         unit={unit}

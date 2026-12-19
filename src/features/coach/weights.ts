@@ -11,13 +11,14 @@
  */
 import { checkedPairs, type MountItem, type MountContext } from './mounts';
 import { norm } from '@/domain/text';
-import { adaptiveLoadOptions } from '@/domain/adaptive';
+import { isTimedEntry, recentFirst } from '@/domain/analytics';
+import { adaptiveLoadOptions, buildAdaptiveDecision } from '@/domain/adaptive';
 import { fmtN } from '@/domain/format';
 import { round } from '@/domain/num';
 import { inventory, solvePlates } from '@/domain/plates';
 import { fromKg, toKg } from '@/domain/units';
 import type { EquipmentMap } from '@/domain/data';
-import type { Exercise, Session, Settings, Unit } from '@/domain/types';
+import type { Exercise, Session, Settings } from '@/domain/types';
 
 export interface CoachWeightSnapshot {
   settings: MountContext['settings'] & Pick<Settings, 'increment'>;
@@ -33,10 +34,13 @@ export interface CoachWeightValidation {
 }
 
 interface ExerciseHistory {
-  /** mayor peso de la última sesión que tuvo series completadas válidas */
+  /** Última carga de trabajo. Un pico aislado no justifica subir todas las series. */
   max: number;
   failed: boolean;
-  at: string;
+  ceiling?: number;
+  plan?: NonNullable<Session['plan']>[number];
+  count: number;
+  minimum: number;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -60,41 +64,66 @@ function resolvedExercise(
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-function histories(sessions: readonly Session[], unit: Unit): Map<string, ExerciseHistory> {
+function histories(snap: CoachWeightSnapshot): Map<string, ExerciseHistory> {
   const out = new Map<string, ExerciseHistory>();
+  const { settings } = snap;
+  const unit = settings.units;
+  const sessions = snap.sessions
+    .filter((s) => s && !s.demo && s.source !== 'demo' && (s.unit === 'kg' || s.unit === 'lb'))
+    .sort(recentFirst);
   for (const session of sessions) {
-    if (!session || (session.unit !== 'kg' && session.unit !== 'lb')) continue;
-    const at = String(session.endedAt || session.startedAt || session.date || '');
     for (const entry of session.entries ?? []) {
-      if (!entry || typeof entry.exId !== 'string' || !entry.exId) continue;
-      const valid = (entry.sets ?? []).filter(
-        (set) =>
-          set.done === true &&
-          typeof set.weight === 'number' &&
-          Number.isFinite(set.weight) &&
-          set.weight > 0,
+      if (!entry?.exId || out.has(entry.exId)) continue;
+      const sets = (entry.sets ?? []).filter((set) => set.done && set.reps > 0);
+      if (!sets.length) continue;
+      const loads = sets.map((set) =>
+        set.weight != null && Number.isFinite(set.weight) && set.weight > 0
+          ? fromKg(toKg(set.weight, session.unit), unit)
+          : 0,
       );
-      if (!valid.length) continue;
-      const previous = out.get(entry.exId);
-      if (previous && previous.at > at) continue;
-      const max = Math.max(...valid.map((set) => fromKg(toKg(set.weight, session.unit), unit)));
+      const max = loads.at(-1) ?? 0;
+      const plan = session.plan?.find((item) => item.exId === entry.exId);
       const failed =
-        entry.adaptation?.feedback === 'difficulty' ||
-        valid.some(
-          (set) => typeof set.rpe === 'number' && Number.isFinite(set.rpe) && set.rpe >= 8.5,
+        !!entry.adaptation?.feedback ||
+        !!session.partial ||
+        isTimedEntry(entry) ||
+        sets.some((set) => (set.rpe ?? 0) >= 8.5) ||
+        loads.some((value) => Math.abs(value - max) >= 0.01) ||
+        !!(
+          plan &&
+          (sets.length < (plan.sets ?? 1) || sets.some((set) => set.reps < (plan.repMax ?? 1)))
         );
-      if (previous?.at === at) {
-        out.set(entry.exId, {
-          max: Math.max(previous.max, max),
-          failed: previous.failed || failed,
-          at,
-        });
-      } else {
-        out.set(entry.exId, { max, failed, at });
-      }
+      // Un último registro sin carga también invalida el ancla antigua.
+      out.set(entry.exId, {
+        max,
+        failed,
+        plan,
+        count: sets.length,
+        minimum: Math.min(...sets.map((set) => set.reps)),
+      });
     }
   }
   return out;
+}
+
+function adaptiveCeiling(exercise: Exercise, snap: CoachWeightSnapshot, evidence: ExerciseHistory) {
+  if (evidence.ceiling !== undefined) return evidence.ceiling;
+  const plan = evidence.plan;
+  if (!plan?.sets || !plan.repMin || !plan.repMax) return Infinity;
+  const { settings } = snap;
+  const decision = buildAdaptiveDecision({
+    sessions: snap.sessions,
+    exId: exercise.id,
+    unit: settings.units,
+    prescription: { sets: plan.sets, repMin: plan.repMin, repMax: plan.repMax },
+    timed: exercise.tags?.includes('isometrico'),
+    increment: settings.increment,
+    plates: settings.plates,
+    bars: settings.bars,
+    ...adaptiveLoadOptions(exercise, settings, snap.equipment),
+  });
+  evidence.ceiling = decision.weight;
+  return evidence.ceiling;
 }
 
 function needsDiscs(exercise: Exercise): boolean {
@@ -110,6 +139,7 @@ function validateWeight(
   exercise: Exercise | undefined,
   history: Map<string, ExerciseHistory>,
   snap: CoachWeightSnapshot,
+  proposal: Record<string, unknown>,
 ): { keep: boolean; weight?: number; reason?: string } {
   if (raw === undefined) return { keep: true };
   if (raw === null) return { keep: true };
@@ -123,8 +153,18 @@ function validateWeight(
   }
   if (!exercise) return { keep: false, reason: 'ejercicio sin referencia fiable' };
   const evidence = history.get(exercise.id);
-  if (!evidence) return { keep: false, reason: 'sin historial fiable' };
+  if (!evidence || !evidence.max) return { keep: false, reason: 'sin historial fiable' };
 
+  // Sin una receta histórica, usar el rango pedido como referencia, nunca
+  // asumir que una sola serie valida el aumento en una sesión completa.
+  const insufficient =
+    !evidence.plan &&
+    ((typeof proposal.sets === 'number' && proposal.sets > evidence.count) ||
+      (typeof proposal.repMax === 'number' && proposal.repMax > evidence.minimum));
+  const ceiling =
+    insufficient || exercise.tags?.includes('isometrico')
+      ? round(evidence.max, 2)
+      : adaptiveCeiling(exercise, snap, evidence);
   let maxAllowed = evidence.max + (evidence.failed ? 0 : Math.max(0, snap.settings.increment || 0));
   if (!exercise.bw && needsDiscs(exercise) && snap.settings.plateModes[exercise.id] !== 'none') {
     if (!inventory(snap.settings.plates).length)
@@ -145,12 +185,16 @@ function validateWeight(
       return { keep: false, reason: 'supera el siguiente escalón respaldado por historial' };
     const solved = solvePlates(raw, opts);
     const weight = display(solved.achieveKg);
-    if (weight > maxAllowed)
+    if (weight > Math.min(maxAllowed, ceiling))
       return { keep: false, reason: 'supera el siguiente escalón respaldado por historial' };
     if (weight <= 0) return { keep: false, reason: 'carga no montable dentro del límite' };
     return { keep: true, weight };
   }
-  if (raw > maxAllowed + 0.1)
+  if (
+    raw > maxAllowed + 0.1 ||
+    raw > ceiling + 0.005 ||
+    (evidence.failed && raw > round(evidence.max, 2))
+  )
     return { keep: false, reason: 'supera el siguiente escalón respaldado por historial' };
   return { keep: true, weight: raw };
 }
@@ -164,7 +208,7 @@ export function validateCoachPayloadWeights(
   payload: unknown,
   snap: CoachWeightSnapshot,
 ): CoachWeightValidation {
-  const history = histories(snap.sessions, snap.settings.units);
+  const history = histories(snap);
   const warnings: string[] = [];
   const warned = new Set<string>();
 
@@ -193,7 +237,7 @@ export function validateCoachPayloadWeights(
     if (!item) return value;
     const exercise = resolvedExercise(item, snap.exercises);
     const copy: Record<string, unknown> = { ...item };
-    const main = validateWeight(item.weight, exercise, history, snap);
+    const main = validateWeight(item.weight, exercise, history, snap, item);
     if (main.keep) {
       adjusted(copy, item.weight, main.weight);
       if (item.weight !== undefined && item.weight !== null) copy.weight = main.weight;
@@ -208,7 +252,7 @@ export function validateCoachPayloadWeights(
       const sets = (recommendation.sets as unknown[]).map((value) => {
         const set = record(value);
         if (!set || set.weight === undefined || set.weight === null) return value;
-        const checked = validateWeight(set.weight, exercise, history, snap);
+        const checked = validateWeight(set.weight, exercise, history, snap, item);
         if (checked.keep) {
           adjusted(copy, set.weight, checked.weight);
           return { ...set, weight: checked.weight };
@@ -223,31 +267,7 @@ export function validateCoachPayloadWeights(
 
   const cleanList = (value: unknown[]): unknown => {
     const cleaned = value.map(cleanExercise);
-    const mounts = cleaned.map((row): MountItem => {
-      const item = record(row);
-      if (!item || typeof item.superset !== 'string' || !item.superset.trim()) return {};
-      const ex = resolvedExercise(item, snap.exercises);
-      const rec = record(item.recommendation);
-      const sets = Array.isArray(rec?.sets)
-        ? rec.sets.map((set: unknown) => ({ weight: record(set)?.weight }))
-        : undefined;
-      return {
-        exId: ex?.id,
-        superset: item.superset.trim(),
-        rest: typeof item.rest === 'number' ? item.rest : undefined,
-        sets: typeof item.sets === 'number' ? item.sets : undefined,
-        weight: typeof item.weight === 'number' ? item.weight : null,
-        ...(rec
-          ? {
-              recommendation: {
-                sets: (sets ?? []).map((set) => ({
-                  weight: typeof set.weight === 'number' ? set.weight : null,
-                })),
-              },
-            }
-          : {}),
-      };
-    });
+    const mounts = cleaned.map((row) => proposalMount(row, snap.exercises));
     const safe = checkedPairs(mounts, snap, () =>
       warnings.push(
         'Se separó una superserie porque no se confirmó un montaje compatible o las superseries están desactivadas.',
@@ -280,4 +300,30 @@ export function validateCoachPayloadWeights(
   };
 
   return { payload: cleanNode(payload), warnings };
+}
+
+export function proposalMount(row: unknown, library: readonly Exercise[]): MountItem {
+  const item = record(row);
+  if (!item || typeof item.superset !== 'string' || !item.superset.trim()) return {};
+  const ex = resolvedExercise(item, library);
+  const rec = record(item.recommendation);
+  const sets = Array.isArray(rec?.sets)
+    ? rec.sets.map((set: unknown) => ({ weight: record(set)?.weight }))
+    : undefined;
+  return {
+    exId: ex?.id,
+    superset: item.superset.trim(),
+    rest: typeof item.rest === 'number' ? item.rest : undefined,
+    sets: typeof item.sets === 'number' ? item.sets : undefined,
+    weight: typeof item.weight === 'number' ? item.weight : null,
+    ...(rec
+      ? {
+          recommendation: {
+            sets: (sets ?? []).map((set) => ({
+              weight: typeof set.weight === 'number' ? set.weight : null,
+            })),
+          },
+        }
+      : {}),
+  };
 }

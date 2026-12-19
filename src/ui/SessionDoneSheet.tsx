@@ -15,6 +15,7 @@
  *   pintan; nada de «+0 kg» ni de huecos vacíos.
  * - Vive en la pila de modales (`ui/Modal.tsx`), no en un diálogo propio.
  */
+import { isTimedEntry } from '@/domain/analytics';
 import { useState } from 'preact/hooks';
 
 import { fmtDur, fmtN, fmtVol } from '@/domain/format';
@@ -314,6 +315,10 @@ export function SessionDoneSheet({
                 const sets = Array.isArray(entry.sets) ? entry.sets : [];
                 const text = sets
                   .map((set) => {
+                    if (isTimedEntry(entry)) {
+                      const load = set.weight ? `${fmtN(set.weight)} ${session.unit} × ` : '';
+                      return `${load}${fmtN(set.reps)} s${set.rpe ? ` (RPE ${fmtN(set.rpe, 1)})` : ''}`;
+                    }
                     const reps = fmtN(set.reps);
                     const load =
                       set.weight === null || set.weight === undefined

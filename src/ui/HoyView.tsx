@@ -270,11 +270,6 @@ function Hero({
                 </span>
                 <span class="tiny muted num">
                   {row.spec}
-                  {exercises.value
-                    .find((ex) => ex.id === plan.items[i].exId)
-                    ?.tags?.includes('isometrico')
-                    ? ' s'
-                    : ''}
                 </span>
               </div>
             ))}

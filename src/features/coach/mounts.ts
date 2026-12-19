@@ -7,8 +7,11 @@ import {
   exerciseBars,
   solvePlates,
   suggestPlateMode,
-  type PlateUsage,
+  type PlateSolution,
+  modeSpec,
+  discLimit,
 } from '@/domain/plates';
+import { redistribute } from './pair-plates';
 import { fromKg } from '@/domain/units';
 import type { Exercise, Settings } from '@/domain/types';
 
@@ -28,11 +31,13 @@ export interface MountItem {
   rest?: number;
 }
 
-interface Mount {
+export interface Mount {
+  name: string;
+  solution: PlateSolution | null;
+  limit: number;
   kind: 'body' | 'kit' | 'iron' | 'olimpica' | 'ez' | 'interior' | 'db';
   outer?: number;
   handles: number;
-  usage: PlateUsage[];
 }
 
 function requiredMount(item: MountItem, ctx: MountContext): Mount | null {
@@ -47,7 +52,8 @@ function requiredMount(item: MountItem, ctx: MountContext): Mount | null {
       sets.some((set) => set.weight !== weight))
   )
     return null;
-  if (ex.bw && (weight == null || weight === 0)) return { kind: 'body', handles: 0, usage: [] };
+  if (ex.bw && (weight == null || weight === 0))
+    return { kind: 'body', name: ex.name, handles: 0, solution: null, limit: 0 };
   if (typeof weight !== 'number' || !Number.isFinite(weight) || weight <= 0) return null;
   const { settings, equipment } = ctx;
   const mode = suggestPlateMode(ex, {
@@ -73,33 +79,93 @@ function requiredMount(item: MountItem, ctx: MountContext): Mount | null {
   const kind = mode === 'bar' ? bar.layout : mode === 'db1' && bars.iron ? 'iron' : 'db';
   const handles =
     kind === 'db' ? (mode === 'db2' ? 2 : 1) : kind === 'kit' || kind === 'interior' ? 2 : 0;
-  return { kind, handles, usage: result.usage, outer: mode === 'bar' ? bar.outer : undefined };
+  return {
+    kind,
+    handles,
+    name: ex.name,
+    solution: result,
+    limit: discLimit(modeSpec(mode), { bars }),
+    outer: mode === 'bar' ? bar.outer : undefined,
+  };
 }
 
-function usedBy(mount: Mount, plate: PlateUsage) {
-  return mount.usage.find((p) => p.srcW === plate.srcW && p.srcUnit === plate.srcUnit)?.used ?? 0;
+export interface PairMount {
+  mounts: [Mount, Mount];
+  shared: boolean;
+  alternative: boolean;
+}
+
+function withSolution(
+  mount: Mount,
+  solution: PlateSolution,
+  item: MountItem,
+  ctx: MountContext,
+): Mount {
+  if (solution.mode !== 'bar') return { ...mount, solution };
+  const bars = exerciseBars(
+    ctx.settings.bars,
+    ctx.exercises.find((e) => e.id === item.exId),
+  );
+  const { layout, outer } = barMount(barType(bars), solution.discsPerHole, bars, mount.name);
+  return { ...mount, solution, kind: layout, outer };
+}
+
+export function pairMount(
+  first: MountItem,
+  second: MountItem,
+  ctx: MountContext,
+): PairMount | null {
+  if (!ctx.settings.supersets || first.exId === second.exId) return null;
+  const a = requiredMount(first, ctx),
+    b = requiredMount(second, ctx);
+  if (!a || !b) return null;
+  const plan: PairMount = { mounts: [a, b], shared: false, alternative: false };
+  const x = a.solution,
+    y = b.solution;
+  if (!x || !y) return plan;
+  if (a.kind === b.kind) {
+    if (a.outer === b.outer && x.achieveKg === y.achieveKg) {
+      if (
+        x.perHole.length === y.perHole.length &&
+        x.perHole.every((p, i) => {
+          const q = y.perHole[i];
+          return p.n === q.n && p.srcW === q.srcW && p.srcUnit === q.srcUnit;
+        })
+      )
+        return { ...plan, shared: true };
+      // Si una mancuerna sola elegiría otros discos, tomar una del par.
+      if (a.kind === 'db' && x.places !== y.places) {
+        const pair = x.places === 4 ? x : y;
+        const single = x.places === 2 ? x : y;
+        const shared = {
+          ...single,
+          perHole: pair.perHole,
+          discsPerHole: pair.discsPerHole,
+          discsTotal: pair.discsTotal / 2,
+          usage: pair.usage.map((p) => ({ ...p, used: p.used / 2 })),
+        };
+        return {
+          shared: true,
+          alternative: true,
+          mounts: x === single ? [{ ...a, solution: shared }, b] : [a, { ...b, solution: shared }],
+        };
+      }
+    }
+    if (a.kind !== 'db') return null;
+  }
+  if (a.handles + b.handles > 2) return null;
+  const joint = redistribute(x, y, [a.limit, b.limit], ctx.settings.plates);
+  if (!joint) return null;
+  if (joint[0] === x) return plan;
+  return {
+    mounts: [withSolution(a, joint[0], first, ctx), withSolution(b, joint[1], second, ctx)],
+    shared: false,
+    alternative: true,
+  };
 }
 
 export function canPreassemble(first: MountItem, second: MountItem, ctx: MountContext): boolean {
-  if (!ctx.settings.supersets || first.exId === second.exId) return false;
-  const a = requiredMount(first, ctx),
-    b = requiredMount(second, ctx);
-  if (!a || !b) return false;
-  if (a.kind === 'body' || b.kind === 'body') return true;
-  if (a.kind === b.kind) {
-    // Una sola mancuerna también se puede tomar del par ya montado.
-    const copiesA = a.kind === 'db' ? a.handles : 1;
-    const copiesB = b.kind === 'db' ? b.handles : 1;
-    if (
-      a.outer === b.outer &&
-      a.usage.length === b.usage.length &&
-      a.usage.every((p) => p.used / copiesA === usedBy(b, p) / copiesB)
-    )
-      return true;
-    if (a.kind !== 'db') return false;
-  }
-  if (a.handles + b.handles > 2) return false;
-  return a.usage.every((p) => p.used + usedBy(b, p) <= p.have);
+  return pairMount(first, second, ctx) !== null;
 }
 
 export const COACH_PAIR_PREFIX = 'coach-';
@@ -137,23 +203,39 @@ export function checkedPairs<T extends MountItem>(
 /** Como máximo un bloque local, entre grupos distintos, sin reordenar el plan. */
 export function proposePair<T extends MountItem>(items: T[], ctx: MountContext): T[] {
   if (!ctx.settings.supersets) return items;
+  let selected = -1,
+    best = Infinity;
   for (let i = 0; i + 1 < items.length; i++) {
     const a = items[i],
       b = items[i + 1];
     if (
+      a.superset ||
+      b.superset ||
       a.sets !== b.sets ||
       ctx.exercises.find((ex) => ex.id === a.exId)?.group ===
         ctx.exercises.find((ex) => ex.id === b.exId)?.group
     )
       continue;
-    if (!canPreassemble(a, b, ctx)) continue;
-    return items.map((item, j) =>
-      j === i
-        ? { ...item, superset: 'A', rest: 20 }
-        : j === i + 1
-          ? { ...item, superset: 'A' }
-          : item,
-    );
+    const plan = pairMount(a, b, ctx);
+    if (!plan) continue;
+    // Primero un solo montaje físico, después dos independientes. Desempate
+    // por discos necesarios sin tocar el orden ni las series de la sesión.
+    const counts = plan.mounts.map((m) => m.solution?.discsTotal ?? 0);
+    const score =
+      (plan.shared ? Math.max(...counts) : counts[0] + counts[1]) +
+      (plan.shared || plan.mounts.some((m) => !m.solution) ? 0 : 1000) +
+      (plan.alternative ? 100 : 0);
+    if (score < best) {
+      best = score;
+      selected = i;
+    }
   }
-  return items;
+  if (selected < 0) return items;
+  return items.map((item, j) =>
+    j === selected
+      ? { ...item, superset: 'A', rest: 20 }
+      : j === selected + 1
+        ? { ...item, superset: 'A' }
+        : item,
+  );
 }

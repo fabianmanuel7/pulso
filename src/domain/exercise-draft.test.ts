@@ -157,3 +157,11 @@ describe('toExercise', () => {
     });
   });
 });
+
+it('conserva la unidad y el rango de un ejercicio isométrico propio', () => {
+  const result = toExercise({ ...emptyDraft(), name: 'Pausa en pared', timed: true, repMin: 90, repMax: 150 }, { taken: [] });
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  expect(result.value.tags).toContain('isometrico');
+  expect(draftFrom(result.value)).toMatchObject({ timed: true, repMin: 90, repMax: 150 });
+});

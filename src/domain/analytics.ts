@@ -30,6 +30,7 @@ import type { Exercise, Session, SessionEntry, SetLog, Unit } from './types';
 /** Punto de la serie histórica de un ejercicio (lo que se dibuja en Progreso). */
 export interface ExercisePoint {
   iso: string;
+  seconds?: number;
   /** mejor 1RM estimado de esa sesión */
   e1rm: number;
   /** peso de la serie con mejor 1RM */
@@ -127,6 +128,12 @@ export function e1rm(kg: unknown, reps: unknown): number {
 /** Plancha ya usaba segundos antes de que se guardase la unidad de la serie. */
 export function isTimedEntry(entry: Pick<SessionEntry, 'exId' | 'timed'>): boolean {
   return entry.timed ?? entry.exId === 'plancha';
+}
+
+/** Primero la sesión más reciente, también si se entrenó dos veces ese día. */
+export function recentFirst(a: Session, b: Session): number {
+  return sessionDate(b).localeCompare(sessionDate(a)) ||
+    (Date.parse(b.endedAt || b.startedAt) || 0) - (Date.parse(a.endedAt || a.startedAt) || 0);
 }
 
 /* ---------- por sesión ---------- */
@@ -324,13 +331,14 @@ export function prs(sessions: readonly Session[]): Record<string, PersonalRecord
 
 /** Serie cronológica (de la más antigua a la más reciente) de un ejercicio. */
 export function exerciseSeries(sessions: readonly Session[], exId: string): ExercisePoint[] {
-  const ordered = [...sessions].sort((a, b) => (sessionDate(a) < sessionDate(b) ? -1 : 1));
+  const ordered = [...sessions].sort((a, b) => recentFirst(b, a));
   const points: ExercisePoint[] = [];
   for (const session of ordered) {
     let best = 0;
     let top = 0;
     let reps = 0;
     let volume = 0;
+    let seconds = 0;
     let n = 0;
     for (const entry of session.entries) {
       if (entry.exId !== exId) continue;
@@ -338,6 +346,7 @@ export function exerciseSeries(sessions: readonly Session[], exId: string): Exer
         if (!set.done) continue;
         const kg = setKg(set, session.unit);
         if (isTimedEntry(entry)) {
+          seconds += num(set.reps);
           if (set.reps > reps) {
             top = kg;
             reps = set.reps;
@@ -355,7 +364,7 @@ export function exerciseSeries(sessions: readonly Session[], exId: string): Exer
         n++;
       }
     }
-    if (n) points.push({ iso: sessionDate(session), e1rm: best, top, reps, volume, sets: n });
+    if (n) points.push({ iso: sessionDate(session), e1rm: best, top, reps, volume, sets: n, ...(seconds ? { seconds } : {}) });
   }
   return points;
 }
@@ -365,7 +374,7 @@ export function lastEntry(
   sessions: readonly Session[],
   exId: string,
 ): { session: Session; entry: SessionEntry } | null {
-  const ordered = [...sessions].sort((a, b) => (sessionDate(a) < sessionDate(b) ? 1 : -1));
+  const ordered = [...sessions].sort(recentFirst);
   for (const session of ordered) {
     const entry = session.entries.find((e) => e.exId === exId);
     if (entry) return { session, entry };

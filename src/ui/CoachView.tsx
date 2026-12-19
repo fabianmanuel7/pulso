@@ -47,6 +47,7 @@ import { equipLabel, findExerciseByName, groupLabel } from '@/domain/data';
 import { fmtN } from '@/domain/format';
 import { unresolvedNames } from '@/domain/match';
 import { int, round } from '@/domain/num';
+import { ProposalPair } from './PairInfo';
 import { supersetGroups } from '@/domain/supersets';
 import { norm } from '@/domain/text';
 import type { PlanItem } from '@/domain/types';
@@ -626,7 +627,7 @@ function PayloadCard({
 }) {
   if (!isPlain(payload)) return null;
   const days = Array.isArray(payload.days) ? payload.days.filter(isPlain) : [];
-  const exercises = Array.isArray(payload.exercises)
+  const exercises: unknown[] = Array.isArray(payload.exercises)
     ? payload.exercises
     : Array.isArray(payload.items)
       ? payload.items
@@ -717,6 +718,15 @@ function PayloadCard({
           );
         })}
       </ul>
+      {pairs.map(({ letter, indices }) => indices.length === 2 && (
+        <ProposalPair
+          key={letter}
+          letter={letter}
+          unit={unit}
+          first={exercises[indices[0]]}
+          second={exercises[indices[1]]}
+        />
+      ))}
       {explanation && (
         <details class="coach-why">
           <summary>Por qué esta propuesta</summary>

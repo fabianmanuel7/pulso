@@ -120,11 +120,13 @@ function swap(action: Record<string, unknown>): ActionPreview | null {
     used.add(from.id);
     const index = routine.items.findIndex((item) => item.exId === from.id);
     const { sets, repMin, repMax, rest, superset } = items[index];
-    items[index] = { exId: to.id, sets, repMin, repMax, rest, superset, weight: null, notes: '' };
+    const sameUnit = !!from.tags?.includes('isometrico') === !!to.tags?.includes('isometrico');
+    items[index] = { exId: to.id, sets, repMin: sameUnit ? repMin : to.repMin,
+      repMax: sameUnit ? repMax : to.repMax, rest, superset, weight: null, notes: '' };
     lines.push(`${from.name} → ${to.name}`);
   }
   lines.push(
-    'Se conservan series, repeticiones, descansos y superseries. Se quitan carga y consejo de cada ejercicio sustituido.',
+    'Se conservan series, descansos y superseries. Si cambia la unidad, se usa el rango del nuevo ejercicio. Se quitan carga y consejo de cada ejercicio sustituido.',
   );
   return {
     lines,

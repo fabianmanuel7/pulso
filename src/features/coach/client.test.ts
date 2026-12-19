@@ -174,9 +174,9 @@ describe('buildBody', () => {
     expect(
       thinkingOf(opts({ model: 'gemini-4-hydrogen', thinkingLevel: 'minimal' })),
     ).toEqual({ thinkingLevel: 'low' });
-    /* sin modelo explícito se aplica el por defecto, que también es Hydrogen */
+    /* Helium admite minimal sin adaptación. */
     expect(thinkingOf(opts({ model: undefined, thinkingLevel: 'minimal' }))).toEqual({
-      thinkingLevel: 'low',
+      thinkingLevel: 'minimal',
     });
     /* los modelos de respaldo sí aceptan minimal */
     expect(thinkingOf(opts({ model: 'gemini-3.8-flash', thinkingLevel: 'minimal' }))).toEqual({
@@ -295,6 +295,19 @@ describe('generate · éxito', () => {
     expect(body.contents).toEqual([{ role: 'user', parts: [{ text: '¿Qué hago hoy?' }] }]);
     expect(body.contents.every((c) => c.parts.every((p) => p.text.trim() !== ''))).toBe(true);
   });
+
+  it.each(['minimal', 'low', 'medium', 'high', 'xhigh'] as const)(
+    'enruta Helium con nivel %s, JSON y sin exponer la clave',
+    async (thinkingLevel) => {
+      const f = makeFetch(reply());
+      await generate(opts({ model: 'gemini-helium', thinkingLevel, json: true }), f);
+      expect(sentUrl(f)).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent');
+      expect(sentBody(f).generationConfig).toMatchObject({
+        thinkingConfig: { thinkingLevel },
+        responseMimeType: 'application/json',
+      });
+    },
+  );
 
   it('sin modelo usa el por defecto de la app', async () => {
     const f = makeFetch(reply());

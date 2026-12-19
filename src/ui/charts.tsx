@@ -593,7 +593,12 @@ export function ProgressCharts({ groupExtra, prExtra }: ProgressChartsProps = {}
   const pts = activeId ? exerciseSeries(list, activeId) : [];
   const first = pts[0];
   const last = pts[pts.length - 1];
-  const deltaPct = first?.e1rm ? Math.round(((last.e1rm - first.e1rm) / first.e1rm) * 100) : 0;
+  const timed = pts.some(point => point.seconds !== undefined);
+  const longest = timed ? pts.reduce((a, b) => a.reps >= b.reps ? a : b) : undefined;
+  const comparable = !timed || pts.every(point => Math.abs(point.top - first.top) < 0.01);
+  const deltaPct = timed && first?.reps
+    ? Math.round(((last.reps - first.reps) / first.reps) * 100)
+    : first?.e1rm ? Math.round(((last.e1rm - first.e1rm) / first.e1rm) * 100) : 0;
   const activePr = activeId ? prs(list)[activeId] : undefined;
 
   /* --- récords, día de la semana y consistencia --- */
@@ -721,7 +726,7 @@ export function ProgressCharts({ groupExtra, prExtra }: ProgressChartsProps = {}
             title={`Progresión · ${active ? active.name : activeId}`}
             help="prog.e1rm"
             right={
-              first ? (
+              first && comparable ? (
                 <span class={deltaPct >= 0 ? 'ok' : 'danger'}>
                   {deltaPct > 0 ? '+' : ''}
                   {deltaPct}% desde {dateLabel(first.iso, 'medium')}
@@ -768,42 +773,42 @@ export function ProgressCharts({ groupExtra, prExtra }: ProgressChartsProps = {}
               <LineChart
                 series={[
                   {
-                    name: '1RM est.',
+                    name: timed ? 'Mejor serie' : '1RM est.',
                     color: active ? groupColor(active.group) : 'var(--accent)',
-                    points: pts.map((p) => ({ label: dateLabel(p.iso, 'short'), value: p.e1rm })),
+                    points: pts.map((p) => ({ label: dateLabel(p.iso, 'short'), value: timed ? p.reps : p.e1rm })),
                   },
                 ]}
-                format="w"
+                format={timed ? 'seconds' : 'w'}
                 height={170}
-                ariaLabel={`1RM estimado de ${active ? active.name : activeId}`}
+                ariaLabel={`${timed ? 'Duración en segundos' : '1RM estimado'} de ${active ? active.name : activeId}`}
               />
               <div class="grid c3 mt-s">
                 <Kpi
-                  label="1RM est. actual"
-                  value={fmtN(last.e1rm)}
-                  delta={`${fmtN(last.top)} × ${fmtN(last.reps)}`}
+                  label={timed ? 'Última sesión' : '1RM est. actual'}
+                  value={timed ? `${last.reps} s` : fmtN(last.e1rm)}
+                  delta={timed ? 'mejor serie' : `${fmtN(last.top)} × ${fmtN(last.reps)}`}
                 />
                 <Kpi
                   label="Récord"
-                  value={fmtN(activePr ? activePr.e1rm : 0)}
-                  delta={activePr ? dateLabel(activePr.date, 'medium') : '—'}
+                  value={longest ? `${longest.reps} s` : fmtN(activePr ? activePr.e1rm : 0)}
+                  delta={longest ? dateLabel(longest.iso, 'medium') : activePr ? dateLabel(activePr.date, 'medium') : '—'}
                 />
                 <Kpi
                   label="Sesiones"
                   value={fmtN(pts.length, 0)}
-                  delta={`${fmtVol(sum(pts, (p) => p.volume))} kg acumulados`}
+                  delta={timed ? `${fmtN(sum(pts, p => p.seconds ?? 0))} s en total` : `${fmtVol(sum(pts, (p) => p.volume))} kg acumulados`}
                 />
               </div>
               <div class="mt-s">
                 <BarChart
                   data={pts.slice(-12).map((p) => ({
                     label: dateLabel(p.iso, 'short'),
-                    value: p.volume,
+                    value: p.seconds ?? p.volume,
                   }))}
-                  format="vol"
+                  format={timed ? 'seconds' : 'vol'}
                   height={120}
                   color="var(--info)"
-                  ariaLabel="Volumen por sesión del ejercicio"
+                  ariaLabel={timed ? 'Tiempo total por sesión' : 'Volumen por sesión del ejercicio'}
                 />
               </div>
             </>

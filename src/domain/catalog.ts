@@ -224,13 +224,11 @@ export const THEMES: readonly OptionItem[] = [
 ];
 
 /* ---------- modelos del coach ---------- */
-/**
- * Modelos que soporta la app: `gemini-4-hydrogen` es el recomendado y los dos
- * Gemini 3 se conservan como respaldo. Los 2.5 quedan fuera porque usaban
- * `thinkingBudget` en vez de `thinkingLevel`.
- */
+/** Identificador de generateContent para perfiles nuevos o sin modelo configurado. */
+export const DEFAULT_COACH_MODEL = 'gemini-helium';
 export const AI_MODELS: readonly ModelOption[] = [
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', hint: 'más capaz y rápido · recomendado' },
+  { id: DEFAULT_COACH_MODEL, label: 'Gemini Helium', hint: 'recomendado' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', hint: 'razonamiento avanzado' },
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', hint: 'respaldo estable' },
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', hint: 'rápido y económico' },
 ];

@@ -28,6 +28,7 @@
  *   del prompt, que era más caro y se leía como una instrucción más.
  * - El costo se mide con `deps.now` (inyectable), no con `Date.now()` suelto.
  */
+import { HOLD_SECONDS_MAX } from '@/domain/prescription';
 import { weeklySeries } from '@/domain/analytics';
 import {
   firstString,
@@ -370,7 +371,7 @@ export function resolveCoachItems(
       repMax: ex.repMax,
       rest: ex.rest,
       weight: null,
-    });
+    }, ex.tags?.includes('isometrico'));
     const item: CoachResolvedItem = {
       exId: ex.id,
       sets: normalized.prescription.sets,
@@ -1266,13 +1267,15 @@ export function applyImportedSessions(
           continue;
         }
 
+        const timed = match.ex.tags?.includes('isometrico');
+        const limit = timed ? HOLD_SECONDS_MAX : 99;
         const sets: SetLog[] = [];
         if (Array.isArray(item.sets)) {
           for (const set of item.sets) {
             if (!isPlainRecord(set)) continue;
             sets.push({
               weight: toWeight(set.weight),
-              reps: clamp(int(set.reps, 8), 1, 99),
+              reps: clamp(int(timed ? set.seconds ?? set.reps : set.reps, timed ? match.ex.repMin : 8), 1, limit),
               rpe: set.rpe != null ? clamp(num(set.rpe), 1, 10) : null,
               done: true,
             });
@@ -1280,7 +1283,7 @@ export function applyImportedSessions(
         } else if (typeof item.sets === 'number') {
           /* formato compacto: `sets: 3, reps: 8, weight: 20` */
           const count = clamp(int(item.sets, 3), 1, 12);
-          const reps = clamp(int(item.reps ?? item.repMin, 8), 1, 99);
+          const reps = clamp(int((timed ? item.seconds : null) ?? item.reps ?? item.repMin, timed ? match.ex.repMin : 8), 1, limit);
           const weight = toWeight(item.weight);
           const rpe = item.rpe != null ? clamp(num(item.rpe), 1, 10) : null;
           for (let i = 0; i < count; i++) sets.push({ weight, reps, rpe, done: true });
@@ -1289,6 +1292,7 @@ export function applyImportedSessions(
 
         entries.push({
           exId: match.ex.id,
+          ...(timed ? { timed: true } : {}),
           name: match.ex.name,
           group: match.ex.group,
           notes: firstString(item, ['notes']),

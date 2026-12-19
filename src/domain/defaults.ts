@@ -1,4 +1,5 @@
 /** Valores por defecto de ajustes e inventario. */
+import { DEFAULT_COACH_MODEL } from './catalog';
 import type { BarWeights, PlateStock, Settings } from './types';
 
 /**
@@ -43,7 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   plateModes: {},
   ai: {
     apiKey: '',
-    model: 'gemini-4-hydrogen',
+    model: DEFAULT_COACH_MODEL,
     thinkingLevel: 'low',
     includeThoughts: true,
     maxTokens: 4096,

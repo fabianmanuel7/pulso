@@ -166,3 +166,30 @@ it('comprueba el escalón tras ajustar a discos y rechaza exceder el inventario'
     items: [{ exId: 'press', weight: 9.77 }, { exId: 'press' }, { exId: 'press' }],
   });
 });
+
+it('una serie pesada aislada o un rango incompleto no autorizan progresar', () => {
+  const s = session('jalon', 40);
+  const payload = { exercises: [{ exId: 'jalon', weight: 42.5 }] };
+  const validate = () => validateCoachPayloadWeights(payload, snapshot({ sessions: [s] })).payload;
+  s.plan = [{ exId: 'jalon', sets: 3, repMin: 8, repMax: 12 }];
+  s.entries[0].sets = [50, 40, 40].map(weight => ({ weight, reps: 12, done: true }));
+  expect(validate()).toEqual({ exercises: [{ exId: 'jalon' }] });
+  s.entries[0].sets[0] = { weight: 40, reps: 10, done: true };
+  expect(validate()).toEqual({ exercises: [{ exId: 'jalon' }] });
+  s.entries[0].sets[0].reps = 12;
+  expect(validate()).toEqual(payload);
+  s.entries[0].adaptation = { feedback: 'time', recommended: { sets: [] } };
+  expect(validate()).toEqual({ exercises: [{ exId: 'jalon' }] });
+});
+
+it('no autoriza aumentar el lastre por completar una plancha larga', () => {
+  const snap = snapshot({ exercises: [{ ...bodyweight, id: 'plancha', tags: ['isometrico'] }], sessions: [session('plancha', 5)] });
+  const payload = { exercises: [{ exId: 'plancha', weight: 7.5 }] };
+  expect(validateCoachPayloadWeights(payload, snap).payload).toEqual({ exercises: [{ exId: 'plancha' }] });
+});
+
+it('en registros libres evita recomendar tres series más pesadas por una sola serie anterior', () => {
+  const item = { exId: 'jalon', sets: 3, repMin: 6, repMax: 8 };
+  const out = validateCoachPayloadWeights({ exercises: [{ ...item, weight: 42.5 }] }, snapshot());
+  expect(out.payload).toEqual({ exercises: [item] });
+});

@@ -1,3 +1,4 @@
+import { HOLD_SECONDS_MAX } from '@/domain/prescription';
 import { useEffect, useState } from 'preact/hooks';
 
 import { resolveExercise } from '@/domain/data';
@@ -57,6 +58,7 @@ export function SessionCheckIn({ title, items, onAccept, allowLight }: Props) {
     try {
       const userText = sessionCheckInPrompt(checkIn, items, (id) =>
         resolveExercise(exercises.value, id)?.name ?? id, settings.value.units,
+        (id) => id === 'plancha' || !!exercises.value.find(ex => ex.id === id)?.tags?.includes('isometrico'),
       );
       const outcome = await runCoachTask('suggest', {
         userText,
@@ -109,7 +111,9 @@ export function SessionCheckIn({ title, items, onAccept, allowLight }: Props) {
     setDraft((current) =>
       current?.map((item, i) => {
         if (i !== index) return item;
-        const next = { ...item, [field]: Math.max(1, Math.min(30, Math.round(number))) };
+        const timed = exercises.value.find(ex => ex.id === item.exId)?.tags?.includes('isometrico');
+        const limit = field === 'sets' ? 12 : timed ? HOLD_SECONDS_MAX : 30;
+        const next = { ...item, [field]: Math.max(1, Math.min(limit, Math.round(number))) };
         const count = next.sets ?? 3;
         const min = next.repMin ?? 8;
         const max = Math.max(min, next.repMax ?? min);
@@ -168,19 +172,21 @@ export function SessionCheckIn({ title, items, onAccept, allowLight }: Props) {
             <div class="card flush">
               <div class="list">
                 {draft.map((item, index) => {
-                  const name = resolveExercise(exercises.value, item.exId)?.name ?? item.exId;
+                  const ex = resolveExercise(exercises.value, item.exId);
+                  const name = ex?.name ?? item.exId;
+                  const timed = exercises.value.find(e => e.id === item.exId)?.tags?.includes('isometrico');
                   return <div class="list-item" key={`${item.exId}-${index}`}>
                     <div class="li-main"><div class="li-title">{name}</div>
                       <div class="tiny muted mt-s">
                         {(item.recommendation?.sets ?? Array.from({ length: item.sets ?? 3 }, (_, i) => ({ weight: item.weight ?? null, reps: item.targetReps?.[i] ?? Math.round(((item.repMin ?? 8) + (item.repMax ?? 12)) / 2) })))
-                          .map((set) => `${set.weight === null ? 'sin carga' : `${fmtN(set.weight, 2)} ${unitLabel(settings.value.units)}`} × ${fmtN(set.reps)}`)
+                          .map((set) => `${set.weight === null ? 'sin carga' : `${fmtN(set.weight, 2)} ${unitLabel(settings.value.units)}`} × ${fmtN(set.reps)}${timed ? ' s' : ''}`)
                           .join(' · ')}
                       </div>
                       {item.basis ? <div class="tiny muted">{`Gemini · ${visibleBasis(item.basis)}`}</div> : null}
                       <div class="row wrap mt-s" style="gap:7px">
-                        <label class="tiny">Series <input class="input num" aria-label={`${name}: series`} type="number" min="1" max="30" value={item.sets ?? 3} onInput={(e) => edit(index, 'sets', e.currentTarget.value)} /></label>
-                        <label class="tiny">Reps mín. <input class="input num" aria-label={`${name}: repeticiones mínimas`} type="number" min="1" max="30" value={item.repMin ?? 8} onInput={(e) => edit(index, 'repMin', e.currentTarget.value)} /></label>
-                        <label class="tiny">Reps máx. <input class="input num" aria-label={`${name}: repeticiones máximas`} type="number" min="1" max="30" value={item.repMax ?? 12} onInput={(e) => edit(index, 'repMax', e.currentTarget.value)} /></label>
+                        <label class="tiny">Series <input class="input num" aria-label={`${name}: series`} type="number" min="1" max="12" value={item.sets ?? 3} onInput={(e) => edit(index, 'sets', e.currentTarget.value)} /></label>
+                        <label class="tiny">{timed ? 'Seg. mín.' : 'Reps mín.'} <input class="input num" aria-label={`${name}: ${timed ? 'segundos mínimos' : 'repeticiones mínimas'}`} type="number" min="1" max={timed ? HOLD_SECONDS_MAX : 30} value={item.repMin ?? 8} onInput={(e) => edit(index, 'repMin', e.currentTarget.value)} /></label>
+                        <label class="tiny">{timed ? 'Seg. máx.' : 'Reps máx.'} <input class="input num" aria-label={`${name}: ${timed ? 'segundos máximos' : 'repeticiones máximas'}`} type="number" min="1" max={timed ? HOLD_SECONDS_MAX : 30} value={item.repMax ?? 12} onInput={(e) => edit(index, 'repMax', e.currentTarget.value)} /></label>
                       </div>
                     </div>
                   </div>;

@@ -324,7 +324,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'entreno',
     title: 'Peso sugerido y progresión',
     paras: [
-      'La sugerencia parte de la rutina y de sesiones anteriores con el mismo plan. Si completaste todas las series al máximo de reps con la misma carga y sin esfuerzo alto, puede proponer un aumento. Si faltan datos comparables, usa el historial disponible o mantiene la carga prescrita.',
+      'Pulso revisa tu última sesión. Si llegaste al máximo de reps en todas las series con el mismo peso y sin esfuerzo alto, busca el siguiente peso que puedas montar. Si aún te faltan reps, puede sugerir una más en la serie más corta.',
       'Tras dos intentos completos por debajo del mínimo y con esfuerzo alto, puede bajar un escalón. Un salto que resulte difícil puede consolidar la carga anterior. La sugerencia no cambia la rutina; puedes editarla para esta sesión.',
     ],
     see: ['glossary.1rm', 'opt.increment', 'entreno.drag'],
@@ -345,7 +345,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Ver o cambiar el descanso del ejercicio',
     paras: [
       'El descanso asignado a este ejercicio, en segundos. Puedes cambiarlo desde el menú ⋯ del ejercicio.',
-      'En Plancha puedes ajustar el peso y los segundos. Toca «Iniciar» para contar el tiempo. Puedes cambiar de pestaña en Pulso y volver al reloj. Marca la serie al terminar. Para quitar una serie, pulsa la × de su fila y confirma.',
+      'En Plancha y otros isométricos puedes ajustar el peso y los segundos. Al crear un ejercicio propio, elige «Segundos» para usar este reloj. Toca «Iniciar» para contar el tiempo. Puedes cambiar de pestaña en Pulso y volver al reloj. Marca la serie al terminar. Para quitar una serie, pulsa la × de su fila y confirma.',
       'Con 0 no se programa descanso; si el valor no está definido, se usa el descanso general. «Descanso por ejercicio» en Ajustes → Entrenamiento solo muestra u oculta este dato durante la sesión; no cambia el temporizador.',
     ],
     see: ['opt.autoRest', 'glossary.rest'],
@@ -546,7 +546,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     paras: [
       'Al empezar una conversación puedes elegir «Sugerir entreno» o «Plan semanal». Para ver todas las acciones, abre «Opciones» y elige Entrenar, Planificar o Analizar.',
       '«Sugerir entreno» conserva la propuesta en el chat para empezar esa sesión exacta o guardarla como rutina; «Romper un récord» te dice cómo atacar tu mejor marca y «Revisar volumen» mira si entrenas demasiado o muy poco.',
-      'Activa «Superseries» en Ajustes → Entrenamiento para alternar dos ejercicios sin cambiar discos entre ellos. Por ejemplo, puedes hacer remo con barra y plancha. Si necesitas los mismos mangos para montar dos equipos distintos, Pulso separa los ejercicios.',
+      'Activa «Superseries» en Ajustes → Entrenamiento para alternar dos ejercicios sin cambiar discos entre ellos. Por ejemplo, puedes hacer remo con barra y plancha. Pulso busca cómo repartir los discos entre los dos ejercicios. Si faltan discos o mangos, los separa.',
       'Si has escrito algo en la caja de la conversación antes de pulsar, ese texto viaja con la acción como contexto (para concretar más) y la caja se queda vacía. Con la caja vacía el chip manda su pregunta de siempre.',
     ],
     see: ['coach.what', 'coach.sees', 'tab.coach'],
@@ -781,7 +781,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'ajustes',
     title: 'Modelo',
     paras: [
-      'Qué versión de Gemini usa el coach. Se cambia en Ajustes → Coach e inteligencia artificial → Avanzado. Hay tres: «Gemini 4 Hydrogen», el más capaz y el que viene marcado; «Gemini 3.8 Flash», respaldo estable; y «Gemini 3.5 Flash-Lite», rápido y económico para el día a día.',
+      'En Ajustes → Coach e inteligencia artificial → Avanzado → Modelo puedes elegir Gemini Helium, Gemini 4 Hydrogen, Gemini 3.8 Flash o Gemini 3.5 Flash-Lite. Los perfiles nuevos usan Helium. Cada perfil conserva su selección.',
     ],
     see: ['opt.thinkingLevel', 'coach.apiKey'],
   },

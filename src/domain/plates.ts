@@ -275,7 +275,7 @@ export function endCapacity(bars?: BarWeights | null): number {
   return Math.min(20, Math.max(1, int(bars?.capacity, 4)));
 }
 
-function discLimit(spec: PlateModeSpec, opts: SolveOpts): number {
+export function discLimit(spec: PlateModeSpec, opts: SolveOpts): number {
   if (!opts.bars && !opts.barKey) return Infinity;
   const key = opts.barKey ?? barType(opts.bars);
   if (spec.key === 'bar' && (key === 'olimpica' || key === 'ez')) return Infinity;

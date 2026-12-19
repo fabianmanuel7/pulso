@@ -13,6 +13,7 @@
  *   semilla por defecto!), se sustituye por uno con `uid('ex')`. El id NUNCA se
  *   regenera al editar: rutinas y sesiones lo referencian.
  */
+import { HOLD_SECONDS_MAX } from './prescription';
 import { clamp, int, uid } from './num';
 import { slug } from './text';
 import type { Exercise, ExerciseType } from './types';
@@ -28,6 +29,7 @@ export interface ExerciseDraft {
   repMin: number;
   repMax: number;
   allowed: boolean;
+  timed?: boolean;
 }
 
 export type DraftResult = { ok: true; value: ExerciseDraft } | { ok: false; error: string };
@@ -59,6 +61,7 @@ export function draftFrom(ex: Exercise | null | undefined): ExerciseDraft {
     rest: ex.rest,
     repMin: ex.repMin,
     repMax: ex.repMax,
+    ...(ex.tags?.includes('isometrico') ? { timed: true } : {}),
     allowed: ex.allowed !== false,
   };
 }
@@ -73,8 +76,9 @@ export function validateDraft(draft: ExerciseDraft): DraftResult {
   const name = String(draft.name ?? '').trim();
   if (!name) return { ok: false, error: 'El nombre es obligatorio' };
 
-  const repMin = clamp(int(draft.repMin, 8), 1, 100);
-  const repMax = Math.max(clamp(int(draft.repMax, 12), 1, 100), repMin);
+  const limit = draft.timed ? HOLD_SECONDS_MAX : 100;
+  const repMin = clamp(int(draft.repMin, 8), 1, limit);
+  const repMax = Math.max(clamp(int(draft.repMax, 12), 1, limit), repMin);
 
   return {
     ok: true,
@@ -87,6 +91,7 @@ export function validateDraft(draft: ExerciseDraft): DraftResult {
       rest: clamp(int(draft.rest, 90), 0, 600),
       repMin,
       repMax,
+      ...(draft.timed ? { timed: true } : {}),
       allowed: draft.allowed !== false,
     },
   };
@@ -122,7 +127,7 @@ export function toExercise(draft: ExerciseDraft, opts: BuildOptions): BuildResul
   const checked = validateDraft(draft);
   if (!checked.ok) return checked;
 
-  const value = checked.value;
+  const { timed, ...value } = checked.value;
   return {
     ok: true,
     value: {
@@ -130,7 +135,7 @@ export function toExercise(draft: ExerciseDraft, opts: BuildOptions): BuildResul
       id: opts.currentId || idFor(value.name, opts.taken),
       custom: true,
       bw: !value.equip,
-      tags: [],
+      tags: timed ? ['isometrico'] : [],
       tips: '',
     },
   };

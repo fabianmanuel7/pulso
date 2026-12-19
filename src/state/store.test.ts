@@ -1035,7 +1035,17 @@ describe('migración v4/v5 de ai', () => {
 
   it('un modelo que ya no está soportado vuelve al de fábrica', () => {
     rawState(3, { model: 'gemini-2.5-pro' });
-    expect(store.readState().settings.ai.model).toBe('gemini-4-hydrogen');
+    expect(store.readState().settings.ai.model).toBe('gemini-helium');
+  });
+
+  it('ofrece Helium de fábrica y conserva la elección explícita en los perfiles actuales', () => {
+    expect(store.defaultState().settings.ai.model).toBe('gemini-helium');
+    for (const model of ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']) {
+      rawState(store.STATE_VERSION, { model });
+      expect(store.readState().settings.ai.model).toBe(model);
+    }
+    rawState(store.STATE_VERSION, { model: 'desconocido' });
+    expect(store.readState().settings.ai.model).toBe('gemini-helium');
   });
 
   it('un modelo soportado se respeta', () => {

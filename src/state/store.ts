@@ -156,12 +156,9 @@ export function readProfileState(profileId: string): AppState {
     if (!AI_MODELS.some((option) => option.id === aiMigrated['model'])) {
       aiMigrated['model'] = DEFAULT_SETTINGS.ai.model;
     } else if (version < 5 && aiMigrated['model'] === 'gemini-3.8-flash') {
-      aiMigrated['model'] = DEFAULT_SETTINGS.ai.model;
+      aiMigrated['model'] = 'gemini-4-hydrogen';
     }
-    const settingsMigrated =
-      version < 5
-        ? { ...storedSettings, ai: aiMigrated as unknown as Settings['ai'] }
-        : storedSettings;
+    const settingsMigrated = { ...storedSettings, ai: aiMigrated as unknown as Settings['ai'] };
     /* v6: fuera `countWarmups`, `quickFinish` y `ai.autoApply`. Igual que en
        v4/v5, `delete` sobre copias del objeto migrado: `withDefaults` deja las
        claves heredadas en el objeto crudo y hay que quitarlas para que no

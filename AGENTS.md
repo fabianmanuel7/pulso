@@ -180,8 +180,9 @@ calculadora; en máquinas, peso corporal o inventario desconocido usa el increme
 dos intentos completos bajo el mínimo a la misma carga y con RPE alto o dificultad reportada. Registra
 el origen de cada salto; tras dos fallos del mismo salto consolida la carga anterior. Reintenta al bajar
 el RPE a iguales carga/reps o después de dos sesiones completas al tope en el origen. El feedback de
-falta de tiempo no cuenta como intento completo. Históricos sin snapshot conservan el respaldo de
-`suggestWeight()` sin convertirse en fallos adaptativos. **Sin historial ni carga prescrita el peso
+falta de tiempo no cuenta como intento completo. Los registros sin snapshot usan `suggestWeight()`
+con los límites del plan actual. Prioriza la última sesión real y excluye las demostraciones.
+En propuestas de Gemini, `weights.ts` limita la subida con la misma decisión adaptativa. **Sin historial ni carga prescrita el peso
 queda vacío**, no 0. La decisión se guarda en `ActiveEntry.adaptation` y no modifica la rutina. Al terminar se guardan solo las
 series marcadas, se calcula el RPE medio y el día queda `done` en el calendario.
 
@@ -192,7 +193,8 @@ series marcadas, se calcula el RPE medio y el día queda `done` en el calendario
   10 reps en 1 de 4 series previstas»), una repetición anterior, o la falta de historial. Se muestra bajo
   el nombre del ejercicio en el detalle de la recomendación. Evita duplicar el texto en la tarjeta.
 - **Series por tiempo**. El campo `reps` guarda segundos en ejercicios isométricos. Usa `isTimedEntry`
-  para reconocerlos incluso en Plancha antigua. Conserva el lastre editable y evita tratar segundos
+  para reconocerlos incluso en Plancha antigua. En ejercicios nuevos, la etiqueta `isometrico`
+  fija la unidad. Respeta `HOLD_SECONDS_MAX` y progresa hasta 5 s en una serie por sesión. Conserva el lastre editable y evita tratar segundos
   como repeticiones en volumen y 1RM. `ui/hold-session.ts` conserva el reloj en memoria entre vistas
   y respeta los ajustes de sonido y vibración. Terminar la cuenta no marca la serie.
 - **Repetir exacto**: repetir desde Hoy o Progreso reconstruye series una por una con sus pesos y reps;
@@ -203,6 +205,7 @@ series marcadas, se calcula el RPE medio y el día queda `done` en el calendario
   primero marcan la transición. En propuestas del Coach, comprueba con `src/features/coach/mounts.ts`
   que ambas cargas se puedan dejar montadas al mismo tiempo. La barra del kit ocupa los dos
   mangos ajustables. El mango de hierro es independiente y comparte el inventario de discos.
+  `pair-plates.ts` busca un reparto simultáneo sin cambiar los pesos y `PairInfo.tsx` lo explica.
   Al separar un par, restaura el descanso normal. Respeta las rutinas manuales y la repetición exacta.
 - **Modo súper simple** (`settings.simpleWorkoutMode`, apagado de fábrica): Ajustes → Entrenamiento lo
   guarda por perfil. `App.tsx` aplica la vista focal cuando hay sesión activa en Hoy y `SessionCard.tsx`
@@ -273,9 +276,9 @@ planificador **sin key**, `memory.ts` guarda lo que el usuario pide recordar.
   Las preferencias que propone Gemini requieren confirmación. Respeta los permisos de memoria e historial
   del perfil. Las sugerencias en vivo y las sustituciones se revisan antes de cambiar el entrenamiento.
 
-- **Modelos** en `AI_MODELS` (`src/domain/catalog.ts`). `gemini-4-hydrogen` es el predeterminado
-  desde la migración v5. `gemini-3.8-flash` y `gemini-3.5-flash-lite` están disponibles como respaldo.
-  El selector usa ese catálogo local.
+- **Modelos** en `AI_MODELS` (`src/domain/catalog.ts`). `DEFAULT_COACH_MODEL` selecciona
+  `gemini-helium` en perfiles nuevos. Conserva los modelos compatibles ya elegidos, incluido
+  `gemini-4-hydrogen` de la migración v5. Solo Hydrogen necesita la adaptación de `minimal`.
 - **`thinkingConfig`** admite `thinkingLevel` (`auto`, `minimal`, `low`, `medium`, `high`, `xhigh`)
   e `includeThoughts`. `client.ts` adapta `minimal` a `low` en Hydrogen. La espera automática depende
   del nivel, se puede configurar en segundos y admite cancelación. La migración v4

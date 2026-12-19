@@ -775,3 +775,17 @@ it('limita los patrones a datos del perfil compartidos y omite notas privadas', 
   expect(hidden).not.toContain('Patrones personales');
   expect(hidden).toContain('Sin sesiones registradas todavía.');
 });
+
+it('distingue los segundos del lastre en el historial, la memoria y el rango enviado al Coach', () => {
+  const hold = ejercicio('plancha', 'Plancha', 'core', { tags: ['isometrico'], bw: true, repMin: 30, repMax: 120 });
+  const plan = [{ exId: hold.id, repMin: 30, repMax: 120, sets: 2, weight: 5 }];
+  const text = context({
+    exercises: [hold], routines: [{ ...RUTINA, items: plan }],
+    sessions: [{ ...SESION, entries: [{ exId: hold.id, name: 'Plancha', sets: [45, 40].map(reps => ({ weight: 5, reps, done: true })) }], plan }],
+  });
+  expect(text).toContain('Plancha 30–120 s');
+  expect(text).toContain('5 kg×45 s');
+  expect(text).toContain('último total 85 s');
+  expect(text).not.toContain('mejor e1RM');
+  expect(text).not.toContain('425 kg');
+});

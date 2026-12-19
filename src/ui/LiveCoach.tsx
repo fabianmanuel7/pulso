@@ -40,8 +40,7 @@ export function LiveCoach({ index }: { index: number }) {
   if (
     !entry ||
     !session ||
-    !available() ||
-    exercises.value.find((ex) => ex.id === entry.exId)?.tags?.includes('isometrico')
+    !available()
   )
     return null;
   const opportunity = liveOpportunity(session, index, material());
@@ -162,7 +161,7 @@ function Proposal({
               : advice.weight === 0
                 ? 'Peso corporal'
                 : advice.weight + ' ' + unit}{' '}
-            × {advice.reps} reps
+            × {advice.reps} {opportunity.timed ? 's' : 'reps'}
             {advice.extraRest && restAvailable ? ' · +' + advice.extraRest + ' s de descanso' : ''}
           </strong>
           <div>{advice.reason}</div>
@@ -202,7 +201,7 @@ function Proposal({
               </label>
             )}
             <label>
-              Reps (1–{opportunity.maxReps})
+              {opportunity.timed ? 'Segundos' : 'Reps'} (1–{opportunity.maxReps})
               <input
                 class="input"
                 required

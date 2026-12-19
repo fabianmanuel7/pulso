@@ -223,10 +223,15 @@ export function toSuggestion(raw: unknown, library: readonly Exercise[]): Routin
       : name
         ? resolveName(name, library)
         : { id: exId, name: exId, matched: false };
+    const exercise = byId ?? library.find(ex => ex.id === resolved.id);
+    const timed = exercise?.tags?.includes('isometrico');
     const normalized = normalizeCoachRoutineItem(
       entry,
       resolved.name,
-      { sets: 3, repMin: 8, repMax: 12, rest: 90, weight: null },
+      timed && exercise
+        ? { sets: exercise.sets, repMin: exercise.repMin, repMax: exercise.repMax, rest: exercise.rest, weight: null }
+        : { sets: 3, repMin: 8, repMax: 12, rest: 90, weight: null },
+      timed,
     );
     exercises.push({
       ...(resolved.id || exId ? { exId: resolved.id || exId } : {}),
@@ -347,6 +352,8 @@ export function generateAuto(
 
   const prescribed = draft.items.map((item) => {
     const ex = findExercise(input.exercises, item.exId);
+    if (ex?.tags?.includes('isometrico'))
+      return { exId: ex.id, sets: ex.sets, repMin: ex.repMin, repMax: ex.repMax, rest: ex.rest };
     const compound = ex ? ex.type === 'compuesto' : true;
     return {
       exId: item.exId,

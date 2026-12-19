@@ -22,6 +22,7 @@
  * - **Desmarcar** una serie cancela el descanso en curso.
  * - El RPE no se arrastra: es un dato de esa serie, no una prescripción.
  */
+import { HOLD_SECONDS_MAX } from './prescription';
 import { isTimedEntry, type Suggestion } from './analytics';
 import { findExercise } from './data';
 import { today } from './dates';
@@ -170,6 +171,7 @@ export function prefill(entry: ActiveEntry, suggestion: Suggestion): ActiveEntry
     if (next.reps === '' || next.reps === null || next.reps === undefined) {
       next.reps = suggestion.targetReps?.[index] ?? (suggestion.reps || entry.repMin);
     }
+    if (suggestion.targetReps?.[index] != null) next.target = suggestion.targetReps[index];
     next.done = !!next.done;
     return next;
   });
@@ -302,7 +304,7 @@ function fromPlanItem(entry: ActiveEntry, item: ResolvedPlanItem, unit: Unit): A
           suggested: !replay && set.weight !== null,
         };
       })
-    : entry.sets.map((set) => ({ ...set, reps }));
+    : entry.sets.map((set) => ({ ...set, reps: item.reps ?? set.target ?? reps }));
   return {
     ...entry,
     sets,
@@ -666,7 +668,7 @@ export function propagateSet(
  */
 /** Reps y peso a los que se acota lo que se escribe en una serie. */
 const REPS_MAX = 99;
-export const HOLD_SECONDS_MAX = 3600;
+export { HOLD_SECONDS_MAX } from './prescription';
 const WEIGHT_MAX = 999;
 
 /**

@@ -33,8 +33,8 @@ const EXERCISE: ResponseSchema = {
       description: 'Nombre EXACTO de la lista permitida, o uno nuevo marcado con isNew',
     },
     sets: { type: 'INTEGER', description: 'Series del ejercicio' },
-    repMin: { type: 'INTEGER', description: 'Repeticiones mínimas' },
-    repMax: { type: 'INTEGER', description: 'Repeticiones máximas' },
+    repMin: { type: 'INTEGER', description: 'Mínimo de repeticiones o segundos si es isométrico' },
+    repMax: { type: 'INTEGER', description: 'Máximo de repeticiones o segundos si es isométrico' },
     basis: { type: 'STRING', description: 'Explicación breve del peso y el objetivo de repeticiones.' },
     targetReps: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'Un objetivo por serie dentro del rango indicado.' },
     weight: {

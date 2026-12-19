@@ -472,14 +472,15 @@ function DayDetail({ iso, onClose }: { iso: string; onClose: () => void }) {
           <div class="cal-items">
             {routine.items.map((item, i) => {
               const ex = resolveExercise(exercises.value, item.exId);
+              const saved = exercises.value.find(e => e.id === item.exId);
               return (
                 <div key={`${item.exId}-${i}`} class="kv">
                   <span class="k ellipsis">
                     {i + 1}. {ex?.name ?? item.exId}
                   </span>
                   <span class="v num tiny">
-                    {fmtN(item.sets ?? 3, 0)} × {fmtN(item.repMin ?? 8, 0)}-
-                    {fmtN(item.repMax ?? 12, 0)}
+                    {fmtN(item.sets ?? 3, 0)} × {fmtN(item.repMin ?? saved?.repMin ?? 8, 0)}-
+                    {fmtN(item.repMax ?? saved?.repMax ?? 12, 0)}{saved?.tags?.includes('isometrico') ? ' s' : ''}
                   </span>
                 </div>
               );
@@ -506,7 +507,7 @@ function DayDetail({ iso, onClose }: { iso: string; onClose: () => void }) {
                     {i + 1}. {name}
                   </span>
                   <span class="v num tiny">
-                    {fmtN(sets, 0)} × {reps}
+                    {fmtN(sets, 0)} × {reps}{exercises.value.find(e => e.id === exId)?.tags?.includes('isometrico') ? ' s' : ''}
                     {weight}
                   </span>
                 </div>

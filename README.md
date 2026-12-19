@@ -102,7 +102,7 @@ pantalla completa y funciona offline).
 - La bienvenida permite elegir objetivo, días, unidades y material y previsualizar una primera rutina.
   Si Hoy ya tiene un plan propio o un descanso, la propuesta se guarda en Rutinas.
 - Tocar el título de la rutina despliega los ejercicios antes de iniciar la sesión. La duración estimada
-  suma 40 segundos por serie y las pausas previstas, sin calentamiento ni desplazamientos.
+  usa los segundos previstos en isométricos, 40 segundos por serie en los demás ejercicios y las pausas previstas.
 - Pulsa **Empezar entrenamiento** para registrar las series. **Descansar hoy** en el menú conserva
   el plan y permite restaurarlo desde Hoy o Calendario. Toca una fecha de la semana para abrir su detalle.
 - **Modo gimnasio** activa el modo súper simple del perfil. En sus opciones puedes volver a la
@@ -121,7 +121,9 @@ pantalla completa y funciona offline).
 - **Modo súper simple** (_Ajustes → Entrenamiento_). Destaca la serie que toca, deja peso, repeticiones y el
   botón de registro a mano y mantiene visible el progreso. **Ver rutina** abre la vista completa sin
   perder lo registrado ni cambiar el ajuste. El modo se guarda por perfil y viene apagado de fábrica.
-- **Series por tiempo**. En Plancha puedes registrar el peso adicional y los segundos. El reloj de la serie
+- **Series por tiempo**. Al crear un ejercicio personalizado, elige **Segundos (isométrico)** para medirlo como Plancha.
+  Puedes registrar hasta 3600 segundos y editar el lastre. Pulso puede sugerir hasta 5 segundos más en
+  una serie sin aumentar el lastre. El reloj de la serie
   sigue activo al cambiar de pestaña dentro de Pulso. Al terminar avisa según tus ajustes de sonido y
   vibración. Marca la serie para guardarla e iniciar el descanso. Cambiar los segundos o recargar la
   página reinicia la cuenta. En la tabla, la × permite eliminar una serie con confirmación cuando hay varias.
@@ -240,7 +242,11 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   y plancha. Si la barra usa los dos mangos del kit, no quedan libres para un curl con
   dos mancuernas. Una mancuerna de hierro independiente sí puede acompañar a la barra
   si eliges ese mango para el ejercicio y quedan suficientes discos de cada medida.
-  Si Pulso no puede comprobar el montaje, conserva los ejercicios por separado.
+  Pulso busca un reparto de discos para montar ambas cargas a la vez y lo muestra en el detalle.
+  Si no puede comprobar el montaje, conserva los ejercicios por separado.
+- **Progresión**. La última sesión real tiene prioridad sobre marcas antiguas. Al completar todas las
+  series al tope del rango con la misma carga y sin esfuerzo alto, Pulso busca el siguiente peso
+  que puedas montar. Antes de subir el peso puede sugerir una repetición más en la serie más corta.
 - **En Hoy**, Pulso busca señales en los registros del perfil. Por ejemplo, tres sesiones
   comparables sin cambios, dos bajadas seguidas de rendimiento o una pausa de dos semanas.
   Puedes ocultar el aviso durante el día o pedirle a Gemini que valore qué hacer. Los datos
@@ -280,8 +286,8 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 - Propone el **descanso por ejercicio** (compuestos 180-240 s, auxiliares 90-120 s, aislamientos
   60-75 s), que puedes ajustar a mano durante la sesión, en la rutina o en tus ejercicios.
 - En Ajustes → Coach e inteligencia artificial quedan a la vista la **API key**, su estado y la prueba de conexión. En
-  **Avanzado** se configuran el modelo (`gemini-4-hydrogen`, recomendado, o `gemini-3.8-flash` y
-  `gemini-3.5-flash-lite` como respaldo), el **thinking level** (`auto|minimal|low|medium|high|xhigh`),
+  **Avanzado** se configuran el modelo (`gemini-helium` por defecto en perfiles nuevos, `gemini-4-hydrogen`,
+  `gemini-3.8-flash` o `gemini-3.5-flash-lite`), el **thinking level** (`auto|minimal|low|medium|high|xhigh`),
   el resumen de razonamiento (`includeThoughts`), el máximo de tokens, la espera y el system prompt.
   No hay `temperature` ni `thinkingBudget`: Gemini 3 las ignora o no las usa. Hydrogen convierte
   `minimal` en `low` porque rechaza ese nivel.
@@ -377,7 +383,7 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 
 - Endpoint: `POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent`
   (la key va en la cabecera `x-goog-api-key`, nunca en la URL).
-- Modelos soportados: `gemini-4-hydrogen` (recomendado), `gemini-3.8-flash` y `gemini-3.5-flash-lite`
+- Los perfiles conservan su modelo compatible. Se admiten `gemini-helium`, `gemini-4-hydrogen`, `gemini-3.8-flash` y `gemini-3.5-flash-lite`
   (respaldo). No hay descubrimiento remoto de modelos ni soporte para los 2.5 (usaban `thinkingBudget`).
 - `generationConfig.thinkingConfig.thinkingLevel`: `auto | minimal | low | medium | high | xhigh`.
   Hydrogen no acepta `minimal` (HTTP 400): se envía `low` en su lugar.

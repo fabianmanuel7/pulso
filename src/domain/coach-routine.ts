@@ -83,6 +83,7 @@ export function normalizeCoachRoutineItem(
   entry: CoachRoutineEntry,
   name: string,
   fallback: Prescription,
+  timed = false,
 ): CoachRoutineItem {
   const clean = sanitizePrescription(
     {
@@ -93,6 +94,7 @@ export function normalizeCoachRoutineItem(
       weight: toWeight(entry.weight),
     },
     fallback,
+    timed,
   );
   return {
     name,

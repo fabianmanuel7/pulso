@@ -137,3 +137,24 @@ describe('Coach durante la sesión', () => {
     expect(parse(session, { weight: 35 }, material)).toBeNull();
   });
 });
+
+it('interpreta la fatiga isométrica en segundos incluso sin peso y sin recortar a 100', () => {
+  const s = fixture();
+  const e = s.entries[0];
+  e.timed = true;
+  e.repMin = 120;
+  e.repMax = 180;
+  e.sets.forEach((set, i) => { set.weight = ''; set.reps = i === 1 ? 110 : 120; });
+  const opportunity = liveOpportunity(s, 0)!;
+  expect(opportunity.trigger).toContain('110 s');
+  expect(opportunity.prompt).toContain('segundos enteros');
+  expect(opportunity.maxReps).toBe(110);
+  expect(parse(s, { weight: null, reps: 105 })?.reps).toBe(105);
+  expect(parse(s, { weight: 2, reps: 105 })).toBeNull();
+});
+
+it('evita cambiar el montaje de una superserie para aliviar la fatiga', () => {
+  const s = fixture();
+  s.entries[0].superset = 'coach-A';
+  expect(liveOpportunity(s, 0)?.weights).toEqual([40]);
+});

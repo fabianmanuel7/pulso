@@ -9,6 +9,7 @@
  * Nota: los ajustes SIN `onInput` se guardan al perder el foco (su `onChange` de
  * Preact es el evento `change` del navegador), igual que hacía antes.
  */
+import { HOLD_SECONDS_MAX } from '@/domain/prescription';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import { EQUIPMENT } from '@/domain/catalog';
@@ -1379,11 +1380,27 @@ function ExerciseEditor({ current, onClose }: { current: Exercise | null; onClos
             Si el ejercicio requiere material, quedará excluido cuando no lo tengas activo.
           </span>
         </label>
+        {!current && (
+          <label class="field">
+            <span class="label">Medir cada serie en</span>
+            <select
+              class="select"
+              value={draft.timed ? 'seconds' : 'reps'}
+              onChange={(e) => {
+                const timed = e.currentTarget.value === 'seconds';
+                setDraft(prev => ({ ...prev, timed, repMin: timed ? 30 : 8, repMax: timed ? 60 : 12 }));
+              }}
+            >
+              <option value="reps">Repeticiones</option>
+              <option value="seconds">Segundos (isométrico)</option>
+            </select>
+          </label>
+        )}
         <div class="grid c2">
           {numRow('Series', 'sets', { min: 1, max: 12 })}
           {numRow('Descanso (s)', 'rest', { min: 0, max: 600, step: 15 })}
-          {numRow('Rep min', 'repMin', { min: 1, max: 100 })}
-          {numRow('Rep max', 'repMax', { min: 1, max: 100 })}
+          {numRow(draft.timed ? 'Segundos mín.' : 'Rep min', 'repMin', { min: 1, max: draft.timed ? HOLD_SECONDS_MAX : 100 })}
+          {numRow(draft.timed ? 'Segundos máx.' : 'Rep max', 'repMax', { min: 1, max: draft.timed ? HOLD_SECONDS_MAX : 100 })}
         </div>
         <label class="field">
           <span class="label">Notas técnicas / ejecución</span>
@@ -1461,7 +1478,7 @@ function ExerciseRow({
           {ex.bw ? <span class="badge">PC</span> : null}
         </div>
         <div class="li-sub">
-          {groupLabel(ex.group)} · {ex.type} · {ex.sets}×{ex.repMin}-{ex.repMax} · {ex.rest}s
+          {groupLabel(ex.group)} · {ex.type} · {ex.sets}×{ex.repMin}-{ex.repMax}{ex.tags?.includes('isometrico') ? ' s' : ''} · {ex.rest}s
           {missing.length ? (
             <>
               {' · '}
@@ -1526,11 +1543,7 @@ function SecCoach() {
   const key = ai.apiKey ?? '';
   const masked = key ? `${key.slice(0, 6)}…${key.slice(-4)}` : '';
 
-  /* La app solo soporta los modelos de `AI_MODELS` (Hydrogen y dos Gemini 3 de
-     respaldo). El selector ya no consulta `GET /models`: la lista es corta y
-     fija, y un modelo fuera de ella (un 2.5, un alias) no habla el
-     `thinkingLevel` que manda el coach. Si alguien tenía guardado otro, la
-     migración lo devuelve al de fábrica. */
+  /* Catálogo local disponible también sin conexión ni clave. */
   const models: ModelOption[] = [...AI_MODELS];
 
   /* «Probar conexión»: spinner mientras va y, si falla, el modal con las
@@ -1655,7 +1668,7 @@ function SecCoach() {
             value={ai.model}
             options={models.map((m) => ({
               value: m.id,
-              label: m.hint ? `${m.label} — ${m.hint}` : m.label,
+              label: m.label,
             }))}
             onChange={(v) => setSettingsPath('ai.model', v)}
           />

@@ -924,7 +924,8 @@ describe('añadir series con una unidad de sesión distinta del perfil', () => {
     store.writeState({ ...store.readState(), sessions: [last] });
     store.refresh();
     session.startFreeSession();
-    store.patchSettings({ units: 'lb', increment: 5 });
+    // Aislar el incremento libre. Con discos, manda el siguiente montaje.
+    store.patchSettings({ units: 'lb', increment: 5, plateModes: { [ex]: 'none' } });
     session.addExercises([ex]);
     expect(store.readState().active?.entries[0].sets[0].weight).toBeCloseTo(27.27, 2);
   });

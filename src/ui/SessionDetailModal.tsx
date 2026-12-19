@@ -14,6 +14,7 @@
  *   `views-train.js:375`), porque el inicio en ese caso devolvería la
  *   sesión que ya estaba y parecería que no hacía nada.
  */
+import { isTimedEntry } from '@/domain/analytics';
 import { go } from '@/app/router';
 import { durationOf, sessionDate, setsOf, volumeOf } from '@/domain/analytics';
 import { resolveExercise } from '@/domain/data';
@@ -130,7 +131,7 @@ export function SessionDetailModal({ id, onClose }: { id: string; onClose: () =>
           {session.entries.map((entry, i) => {
             const current = exercises.value.find((item) => item.id === entry.exId);
             const ex = current ?? resolveExercise([], entry.exId);
-            const timed = current?.tags?.includes('isometrico');
+            const timed = isTimedEntry(entry) || current?.tags?.includes('isometrico');
             const sets = Array.isArray(entry.sets) ? entry.sets : [];
             const lines = sets.map((set, setIndex) => {
               const reps = fmtN(set.reps) + (timed ? ' s' : ' rep');

@@ -323,3 +323,19 @@ describe('queryHistory · reciente y evolucion', () => {
     expect(text).not.toContain('Sentadilla');
   });
 });
+
+it('las fichas y consultas de Plancha muestran tiempo y lastre, sin 1RM', () => {
+  const entry = (seconds: number): SessionEntry => ({
+    exId: 'plancha', name: 'Plancha', sets: [serie(5, seconds), serie(5, 30)],
+  });
+  const logs = [sesion('2026-09-22', [entry(40)]), sesion('2026-09-23', [entry(45)])];
+  const text = consolidatedHistory(logs).join(' ');
+  expect(text).toContain('5 kg × 45 s');
+  expect(text).not.toMatch(/1RM/);
+  for (const kind of ['reciente', 'full', 'evolucion'] as const) {
+    const out = queryHistory(logs, { exercise: 'Plancha', kind });
+    expect(out).toContain('total 75 s');
+    expect(out).not.toMatch(/1RM|reps/);
+    if (kind === 'evolucion') expect(out).toContain('+5 s');
+  }
+});
