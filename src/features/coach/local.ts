@@ -17,7 +17,7 @@
  * - **`source: 'local'`** (antes): al guardar, `apply…` lo traduce a
  *   `generador`, que es como antes etiquetaba la rutina nacida aquí.
  */
-import { proposePair } from './mounts';
+import { orderForMounts, proposePair } from './mounts';
 import { daysSince, groupSets, lastTrained, sessionsSince } from '@/domain/analytics';
 import { GOAL_REPS, GOAL_SETS, GROUPS, goalLabel, groupKeysInUse, groupLabel, isAvailable } from '@/domain/data';
 import { addDays, startOfWeek } from '@/domain/dates';
@@ -167,7 +167,7 @@ function focusOf(items: readonly PlanExercise[]): string {
  */
 export function localSuggest(params: LocalParams): SuggestJSON {
   const { settings, exercises, equipment, sessions, todayIso, suggest } = params;
-  const input: PlanInput = { settings, exercises, equipment, sessions };
+  const input: PlanInput = { settings, exercises, equipment, sessions, todayIso };
   const richOpts = suggest ? { suggest } : {};
   const targetSets = GOAL_SETS[settings.goal] || 4;
 
@@ -304,7 +304,7 @@ export function localSuggest(params: LocalParams): SuggestJSON {
     notes:
       `Generado en tu dispositivo con tus datos de los últimos 7 días ` +
       `(${goalLabel(settings.goal)}, ${goalReps[0]}-${goalReps[1]} reps).`,
-    exercises: proposePair(toSuggestExercises(items),input),
+    exercises: proposePair(orderForMounts(toSuggestExercises(items), input), input),
   };
 }
 
@@ -322,7 +322,7 @@ export function localSuggest(params: LocalParams): SuggestJSON {
  */
 export function localWeek(params: LocalWeekParams): PlanJSON {
   const { settings, exercises, equipment, sessions, todayIso, suggest } = params;
-  const input: PlanInput = { settings, exercises, equipment, sessions };
+  const input: PlanInput = { settings, exercises, equipment, sessions, todayIso };
   const richOpts = suggest ? { suggest } : {};
 
   const from = params.from ?? startOfWeek(todayIso);
@@ -358,7 +358,7 @@ export function localWeek(params: LocalWeekParams): PlanJSON {
       type: tpl.id === 'mobility' ? 'movilidad' : tpl.id === 'hiit' ? 'cardio' : 'entreno',
       title: tpl.name,
       focus: focusOf(items),
-      exercises: proposePair(toSuggestExercises(items),input),
+      exercises: proposePair(orderForMounts(toSuggestExercises(items), input), input),
       template: tpl.id,
     };
   });

@@ -39,7 +39,8 @@ self.addEventListener('install', function (e) {
       await caches.delete(SHELL_CACHE);
       throw error;
     }
-    await self.skipWaiting();
+    // Las pestañas abiertas aún pueden pedir módulos de su propio build.
+    // Activa la actualización al cerrarlas, sin interrumpir una sesión.
   })());
 });
 

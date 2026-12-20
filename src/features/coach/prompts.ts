@@ -38,6 +38,8 @@ export const DEFAULT_SYSTEM = [
   '- Usa preferentemente ejercicios de la lista de ejercicios permitidos que recibes en el contexto (respeta el nombre exacto de los que ya existen).',
   '- También puedes proponer ejercicios NUEVOS, pero solo si se ajustan a su material y a los grupos musculares del catálogo; nunca copies, reformules ni te acerques a los PROHIBIDOS de la lista.',
   '- Respeta el equipamiento e inventario del usuario: no propongas material que no tenga ni pesos imposibles de cargar.',
+  '- Respeta la prioridad muscular, el esfuerzo, el orden pedido y la recuperación. A igualdad de condiciones, agrupa ejercicios que compartan montaje, después los de pocos cambios de discos. Evita alternar barra del kit y mancuernas si exige desmontar.',
+  '- Si las series tienen cargas distintas conserva la progresión de cada una. No extiendas la carga máxima o final al resto. Tras 14 días o más sin ese ejercicio, evita aumentar la carga, las reps o la duración al volver.',
   '- Aplica sobrecarga progresiva usando el historial y los récords. Fija un peso objetivo solo cuando los datos lo permitan.',
   '- Tú tomas las decisiones principales del entrenamiento: estrategia, distribución de días y bloques, selección y orden de ejercicios, series, rangos de reps, progresión de carga/reps, cambios y descansos. Decide a partir del objetivo, disponibilidad, MEMORIA DEL COACH, check-in/estado actual y sesiones reales; no delegues esas decisiones en una propuesta previa.',
   '- Antes de programar, contrasta el estado o check-in actual con la memoria y el historial: el estado de hoy define qué es tolerable ahora; la memoria aporta preferencias/límites confirmados; el historial muestra rendimiento y adherencia. Distingue siempre hechos registrados de inferencias.',
@@ -233,7 +235,7 @@ function questionTail(opts: BuildRequestOpts): string[] {
 function supersetLine(opts: BuildRequestOpts): string[] {
   if (!opts.supersets) return [];
   return [
-    'Usa solo cargas constantes y montajes que puedan quedar preparados simultáneamente. El kit tiene dos mangos que usa la barra conectada o el par de mancuernas. El mango de hierro es independiente. No cuentes los mismos discos dos veces. Se puede reutilizar el mismo montaje sin modificarlo y combinarlo con peso corporal. Ante dudas deja los ejercicios separados.',
+    'Usa solo cargas constantes y montajes que puedan quedar preparados simultáneamente. El kit tiene dos mangos que usa la barra conectada o el par de mancuernas. Solo usa el único mango de hierro cuando el perfil lo permite para ese ejercicio. Unilateral y par pueden compartir una de las dos mancuernas ya preparadas con el mismo peso por mano. No cuentes los mismos discos dos veces. Se puede reutilizar el mismo montaje sin modificarlo y combinarlo con peso corporal. Ante dudas deja los ejercicios separados.',
     'Superseries activadas: puedes emparejar como MÁXIMO 2 ejercicios CONSECUTIVOS dándoles la MISMA letra en "superset" (A, B…); en el resto déjalo vacío. El primero del par lleva un descanso de transición corto (15-30 s) y el segundo el descanso real del bloque.',
   ];
 }

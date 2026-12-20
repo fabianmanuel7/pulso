@@ -34,6 +34,7 @@ import type { Exercise, RoutineTemplate, Session, Settings, Unit } from './types
  * Todo lo que el planificador necesita, por parámetro.
  */
 export interface PlanInput {
+  todayIso?: string;
   /** ajustes: unidad, incremento, objetivo y días/semana */
   settings: Settings;
   /** biblioteca ya fusionada (incluye los ejercicios propios del usuario) */
@@ -290,6 +291,7 @@ function defaultSuggest(input: PlanInput): SuggestFn {
   return (exId, reps, sets, prescription) => {
     const ex = findExercise(input.exercises, exId);
     const out = buildAdaptiveDecision({
+      todayIso: input.todayIso,
       sessions: input.sessions,
       exId,
       prescription: {

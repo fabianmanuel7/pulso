@@ -789,3 +789,17 @@ it('distingue los segundos del lastre en el historial, la memoria y el rango env
   expect(text).not.toContain('mejor e1RM');
   expect(text).not.toContain('425 kg');
 });
+
+it('explica a Gemini qué ejercicios compiten por los dos mangos y cuáles admiten hierro', () => {
+  const text = context({
+    exercises: [
+      ejercicio('row', 'Remo con barra', 'espalda', { equip: 'barra_olimpica' }),
+      ejercicio('db', 'Curl martillo', 'biceps', { equip: 'mancuernas_ajustables' }),
+      ejercicio('single', 'Pull Over', 'pecho', { equip: 'mancuernas_ajustables' }),
+    ],
+    settings: { ...AJUSTES, bars: { ...AJUSTES.bars, spareIron: true } },
+  });
+  expect(text).toContain('barra del kit, dos mangos: Remo con barra');
+  expect(text).toContain('par del kit, dos mangos: Curl martillo');
+  expect(text).toContain('un mango del kit o el de hierro: Pull Over');
+});

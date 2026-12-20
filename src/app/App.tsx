@@ -2,6 +2,7 @@
  * Shell de la app: barra superior, **vista por pestaña** (rutas por hash, `router.ts`)
  * y la barra de abajo. Cada pestaña monta su vista.
  */
+import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { closeMoreMenu, go, moreMenuOpen, openMoreMenu, route, selectMoreDestination, startRouter, TABS, type Tab } from '@/app/router';
@@ -22,20 +23,15 @@ import { consistency } from '@/state/consistency';
 import { startSyncAuto } from '@/state/sync';
 import { activeProfile, activeProfileId, profileInitial } from '@/state/profiles';
 import { meta, routines, sessions, settings, storageAvailable } from '@/state/store';
-import { CalendarView } from '@/ui/CalendarView';
-import { CoachView } from '@/ui/CoachView';
 import { HoyView } from '@/ui/HoyView';
 import { openHelp } from '@/ui/HelpModal';
 import { Icon } from '@/ui/Icon';
 import { Modal } from '@/ui/Modal';
 import { Onboarding } from '@/ui/Onboarding';
 import { ProfileSheet } from '@/ui/ProfileSheet';
-import { ProgressView } from '@/ui/ProgressView';
-import { RoutinesView } from '@/ui/RoutinesView';
 import { RestDock, SessionCard, SessionDock } from '@/ui/SessionCard';
 import { SessionDoneSheet } from '@/ui/SessionDoneSheet';
 import { sessionDoneSummary } from '@/ui/session-done-helpers';
-import { SettingsView } from '@/ui/SettingsView';
 import { WeeklyStreak } from '@/ui/WeeklyStreak';
 import { toast } from '@/ui/toast';
 
@@ -202,6 +198,27 @@ export function sessionDockMode(
   return { showSession, floatingDock: !showSession && running };
 }
 
+// Mantén la sesión, los avisos y la navegación fuera de la espera de una vista.
+function UnavailableView() {
+  return <div class="card" role="alert">No se pudo cargar esta pantalla. Comprueba la conexión y vuelve a abrir Pulso.</div>;
+}
+
+const CalendarView = lazy(() => import('@/ui/CalendarView').then(
+  (module) => module.CalendarView, () => UnavailableView,
+));
+const SettingsView = lazy(() => import('@/ui/SettingsView').then(
+  (module) => module.SettingsView, () => UnavailableView,
+));
+const ProgressView = lazy(() => import('@/ui/ProgressView').then(
+  (module) => module.ProgressView, () => UnavailableView,
+));
+const RoutinesView = lazy(() => import('@/ui/RoutinesView').then(
+  (module) => module.RoutinesView, () => UnavailableView,
+));
+const CoachView = lazy(() => import('@/ui/CoachView').then(
+  (module) => module.CoachView, () => UnavailableView,
+));
+
 /** El contenido de la pestaña activa. */
 function CurrentView({ tab }: { tab: Tab }) {
   switch (tab.key) {
@@ -340,7 +357,11 @@ export function App() {
 
         {showSession ? <SessionCard /> : null}
 
-        {!focusedWorkout ? <CurrentView tab={current} /> : null}
+        {!focusedWorkout && (
+          <Suspense key={current.key} fallback={<div class="tiny muted" role="status">Cargando…</div>}>
+            <CurrentView tab={current} />
+          </Suspense>
+        )}
 
         {floatingDock ? (
           rest.value.running ? (

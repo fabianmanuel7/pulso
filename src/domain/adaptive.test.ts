@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { adaptiveLoadOptions, buildAdaptiveDecision } from './adaptive';
+import { BARS_DEFAULT, PLATES_DEFAULT } from './defaults';
 import type { Exercise, Session, SessionEntry, SetLog } from './types';
 import { fromKg } from './units';
 
@@ -224,7 +225,7 @@ describe('progresión adaptativa', () => {
       session('2026-09-02', [12, 12, 12, 12], 40, undefined, { ...prescription, repMax: 15 }),
     ]));
     expect(out.weight).toBe(42.5);
-    expect(out.basis).toContain('histórico sin snapshot comparable');
+    expect(out.basis).not.toMatch(/snapshot|adaptativo/);
   });
 });
 
@@ -289,4 +290,60 @@ it('en entrenamiento libre suma una repetición solo a la serie más débil', ()
   const out = buildAdaptiveDecision(options([free]));
   expect(out.weight).toBe(20);
   expect(out.targetReps).toEqual([12, 11, 10, 10]);
+});
+
+describe('progresión con material y pausas', () => {
+  it('salta las centésimas del inventario mixto y prefiere 12,8 kg por mano', () => {
+    const last = session('2026-12-01', [12, 12, 12, 12], 12);
+    const opts = options([last], { mode: 'db2', bars: BARS_DEFAULT, plates: PLATES_DEFAULT });
+    expect(buildAdaptiveDecision(opts).weight).toBe(12.8);
+    delete last.plan;
+    expect(buildAdaptiveDecision(opts).weight).toBe(12.8);
+  });
+
+  it('prefiere el reparto próximo con menos discos y no duplica una carga de 5 kg', () => {
+    const last = session('2026-12-01', [12, 12, 12, 12], 5);
+    const opts = options([last], {
+      mode: 'db2',
+      handleKg: 0,
+      plates: [{ w: 2.5, discs: 8, unit: 'kg', on: true }],
+    });
+    expect(buildAdaptiveDecision(opts).weight).toBe(5);
+    const plates = [2.5, 0.25, 2.78].map((w) => ({ w, unit: 'kg' as const, discs: 4, on: true }));
+    expect(buildAdaptiveDecision({ ...opts, plates }).weight).toBe(5.56);
+  });
+
+  it('respeta la posición de las cargas variables, incluso con series omitidas o en libras', () => {
+    const last = session('2026-12-01', [10, 9, 8, 12]);
+    last.entries[0].sets = [set(20, 10), set(22, 9), set(25, 8), set(27, 12)];
+    const d = buildAdaptiveDecision(options([last]));
+    expect(d.targetReps).toEqual([10, 9, 9, 12]);
+    expect(d.recommendation.sets.map((s) => s.weight)).toEqual([20, 22, 25, 27]);
+    expect(d.weight).toBe(20);
+    delete last.plan;
+    last.entries[0].sets = [
+      { ...set(25, 8), setIndex: 2 },
+      { ...set(20, 10), setIndex: 0 },
+    ];
+    const free = buildAdaptiveDecision(options([last], { unit: 'lb' }));
+    expect(free.recommendation.sets.map((s) => s.weight)).toEqual([44.09, null, 55.12, null]);
+    expect(free.targetSetIndex).toBeUndefined();
+  });
+
+  it('frena tras 14 días aunque se haya entrenado otro ejercicio entre tanto', () => {
+    const old = session('2026-12-01', [12, 12, 12, 12]);
+    const recent = session('2026-12-14', [8, 8, 8, 8]);
+    recent.entries[0].exId = 'otro';
+    const decide = (todayIso: string) =>
+      buildAdaptiveDecision(options([recent, old], { todayIso }));
+    expect(decide('2026-12-14').weight).toBe(22.5);
+    expect(decide('2026-12-15').weight).toBe(20);
+    delete old.plan;
+    expect(decide('2026-12-15').weight).toBe(20);
+    old.entries[0].sets[3].reps = 9;
+    expect(decide('2026-12-15').targetReps).toEqual([12, 12, 12, 9]);
+    const timed = buildAdaptiveDecision(options([old], { todayIso: '2026-12-15', timed: true }));
+    expect(timed.targetReps).toEqual([12, 12, 12, 9]);
+    expect(timed.basis).not.toMatch(/snapshot|adaptativo|reps/);
+  });
 });

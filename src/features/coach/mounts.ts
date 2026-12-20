@@ -119,6 +119,37 @@ export function pairMount(
   const a = requiredMount(first, ctx),
     b = requiredMount(second, ctx);
   if (!a || !b) return null;
+  const preferred = combine(a, b, first, second, ctx);
+  if (preferred || !ctx.settings.bars.spareIron) return preferred;
+  // El hierro es un único mango extra. Nunca sustituye un ajuste manual ni
+  // cambia los kilos para hacer encajar la pareja.
+  for (const [i, mount] of [a, b].entries()) {
+    const item = i === 0 ? first : second;
+    if (
+      !item.exId ||
+      mount.kind !== 'db' ||
+      mount.handles !== 1 ||
+      ctx.settings.bars.byExercise?.[item.exId]?.iron !== undefined
+    )
+      continue;
+    const iron = requiredMount(item, {
+      ...ctx,
+      settings: { ...ctx.settings, bars: { ...ctx.settings.bars, iron: true } },
+    });
+    if (iron?.kind !== 'iron') continue;
+    const joined = combine(i === 0 ? iron : a, i === 1 ? iron : b, first, second, ctx);
+    if (joined) return joined;
+  }
+  return null;
+}
+
+function combine(
+  a: Mount,
+  b: Mount,
+  first: MountItem,
+  second: MountItem,
+  ctx: MountContext,
+): PairMount | null {
   const plan: PairMount = { mounts: [a, b], shared: false, alternative: false };
   const x = a.solution,
     y = b.solution;
@@ -168,7 +199,7 @@ export function canPreassemble(first: MountItem, second: MountItem, ctx: MountCo
   return pairMount(first, second, ctx) !== null;
 }
 
-export const COACH_PAIR_PREFIX = 'coach-';
+export { COACH_PAIR_PREFIX } from '@/domain/supersets';
 
 /** Mantiene el orden y la prescripción. Una transición breve no sirve de descanso normal. */
 export function checkedPairs<T extends MountItem>(
@@ -238,4 +269,64 @@ export function proposePair<T extends MountItem>(items: T[], ctx: MountContext):
         ? { ...item, superset: 'A' }
         : item,
   );
+}
+
+/** Solo para borradores locales. El primer movimiento, los bloques ya
+ * preparados y la prioridad de compuestos/aislados se conservan. */
+export function orderForMounts<T extends MountItem>(items: T[], ctx: MountContext): T[] {
+  if (items.length < 3) return items;
+  const rows = items.map((item) => ({
+    item,
+    ex: ctx.exercises.find((ex) => ex.id === item.exId),
+    mount: item.superset ? null : requiredMount(item, ctx),
+  }));
+  type Row = (typeof rows)[number];
+  function cost(a: Row | undefined, b: Row | undefined): number {
+    const x = a?.mount,
+      y = b?.mount;
+    if (!x?.solution || !y?.solution) return 0;
+    // Una reconversión del kit cuesta más que cambiar un disco por lado.
+    if (x.kind !== y.kind) return x.handles && y.handles ? 8 : 4;
+    const u = x.solution.usage,
+      v = y.solution.usage;
+    const common = u.reduce(
+      (n, p) =>
+        n +
+        Math.min(p.used, v.find((q) => q.srcUnit === p.srcUnit && q.srcW === p.srcW)?.used ?? 0),
+      0,
+    );
+    const moves = x.solution.discsTotal + y.solution.discsTotal - 2 * common;
+    return Math.min(4, moves) + (x.outer === y.outer ? 0 : 1);
+  }
+  for (let i = 1; i + 1 < rows.length; i++) {
+    const prev = rows[i - 1],
+      a = rows[i],
+      b = rows[i + 1],
+      next = rows[i + 2];
+    if (
+      !a.mount?.solution ||
+      !b.mount?.solution ||
+      !a.ex ||
+      !b.ex ||
+      a.ex.type !== b.ex.type ||
+      a.ex.fav !== b.ex.fav ||
+      !['compuesto', 'aislado'].includes(a.ex.type) ||
+      a.ex.group === 'core' ||
+      b.ex.group === 'core'
+    )
+      continue;
+    // No juntar dos grupos que estaban separados ni adelantar un ejercicio
+    // sobre otro del mismo grupo que ya se eligió como prioritario.
+    if (
+      a.ex.group === b.ex.group ||
+      prev.ex?.group === b.ex.group ||
+      next?.ex?.group === a.ex.group
+    )
+      continue;
+    if (cost(prev, b) + cost(a, next) < cost(prev, a) + cost(b, next)) {
+      rows[i] = b;
+      rows[i + 1] = a;
+    }
+  }
+  return rows.map((row) => row.item);
 }

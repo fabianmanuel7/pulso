@@ -1,3 +1,4 @@
+import { supersetPosition } from '@/domain/supersets';
 import type { PlanItem, RoutineItem, Unit } from '@/domain/types';
 
 export interface SessionCheckIn {
@@ -16,12 +17,17 @@ export function sessionCheckInPrompt(
   timed: (id: string) => boolean = id => id === 'plancha',
 ): string {
   const plan = items
-    .map((item) => {
+    .map((item, index) => {
       const id = item.exId ?? '';
       const label = item.name || nameOf(id) || id || 'Ejercicio';
-      const load = item.weight == null ? '' : `, carga prevista ${item.weight} ${item.sourceUnit ?? unit}`;
+      const pair = supersetPosition(items, index);
+      const block = pair ? `, superserie ${pair.letter} (${pair.position}/${pair.size})` : '';
+      const loads = item.recommendation?.sets.map(set => set.weight) ?? [];
+      const load = new Set(loads).size > 1
+        ? `, cargas por serie ${loads.map(w => w ?? 'sin fijar').join('/')} ${item.sourceUnit ?? unit}`
+        : item.weight == null ? '' : `, carga prevista ${item.weight} ${item.sourceUnit ?? unit}`;
       const targets = item.targetReps?.length ? `, objetivos ${item.targetReps.join('/')}` : '';
-      return `- ${label}: ${item.sets ?? 3} series, ${item.repMin ?? (timed(id) ? 30 : 8)}-${item.repMax ?? (timed(id) ? 60 : 12)} ${timed(id) ? 'segundos' : 'repeticiones'}, descanso ${item.rest ?? 90} s${load}${targets}`;
+      return `- ${label}: ${item.sets ?? 3} series, ${item.repMin ?? (timed(id) ? 30 : 8)}-${item.repMax ?? (timed(id) ? 60 : 12)} ${timed(id) ? 'segundos' : 'repeticiones'}, descanso ${item.rest ?? 90} s${load}${targets}${block}`;
     })
     .join('\n');
   return [

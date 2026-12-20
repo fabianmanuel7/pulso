@@ -22,6 +22,8 @@ export interface BarWeights {
   barType?: BarType;
   byExercise?: Record<string, { barType?: BarType; iron?: boolean }>;
   iron?: boolean;
+  /** Permite reservar un único mango independiente al planificar parejas. */
+  spareIron?: boolean;
   hierro?: number;
   conector?: number;
   capacity?: number;
@@ -290,6 +292,8 @@ export interface ActiveSet {
 
 /** Un ejercicio de la sesión en curso. */
 export interface ActiveEntry {
+  /** Conserva los montajes originales al repetir una sesión exacta. */
+  exactRepeat?: boolean;
   exId: string;
   /** Las reps se registraron en segundos, incluso si la guía deja de estar disponible. */
   timed?: boolean;

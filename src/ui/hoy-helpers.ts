@@ -21,6 +21,7 @@ import { sessionDate, volumeOf } from '@/domain/analytics';
 import { dow, weekDates } from '@/domain/dates';
 import { fmtN } from '@/domain/format';
 import { int, num } from '@/domain/num';
+import { WEIGHT_MAX } from '@/domain/prescription';
 
 import type { Exercise, PlanItem, Session } from '@/domain/types';
 import type { Routine, ScheduleDay } from '@/state/store';
@@ -102,8 +103,21 @@ function dayItems(day: ScheduleDay | null | undefined): PlanLine[] {
       weight === undefined || weight === null || weight === '' ? Number.NaN : num(weight, NaN);
     const reps = Number.isFinite(num(entry.reps, Number.NaN)) ? num(entry.reps) : undefined;
     const targets = entry.targetReps;
-    const validTargets = Array.isArray(targets) && targets.length === int(entry.sets,3) &&
-      targets.every(n => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= int(entry.repMax,12));
+    const validTargets =
+      (day?.source === 'ia' || day?.source === 'local') &&
+      Array.isArray(targets) &&
+      targets.length === int(entry.sets, 3) &&
+      targets.every(
+        (n) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= int(entry.repMax, 12),
+      );
+    const weightOk = (value: unknown): value is number =>
+      typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= WEIGHT_MAX;
+    const saved = isPlain(entry.recommendation) ? entry.recommendation : {};
+    const series: unknown[] = Array.isArray(saved.sets) ? saved.sets : [];
+    const confirmed = validTargets && series.length === targets.length && series.every(
+      (set, index): set is { weight: number | null; reps: number } => isPlain(set) && set.reps === targets[index] &&
+        (set.weight === null || weightOk(set.weight)),
+    );
     const notes = typeof entry.notes === 'string' ? entry.notes : undefined;
     const superset =
       typeof entry.superset === 'string' && entry.superset.trim()
@@ -121,11 +135,22 @@ function dayItems(day: ScheduleDay | null | undefined): PlanLine[] {
       ...(reps === undefined ? {} : { reps }),
       ...(notes === undefined ? {} : { notes }),
       ...(typeof entry.basis === 'string' ? {basis:entry.basis} : {}),
-      ...(validTargets && day?.source === 'ia' ? {
-        targetReps: targets.slice(),
-        recommendation:{sets:targets.map((reps:number) => ({reps,weight:Number.isFinite(parsedWeight)?parsedWeight:null}))},
-        ...(entry.sourceUnit === 'kg' || entry.sourceUnit === 'lb' ? {sourceUnit:entry.sourceUnit} : {}),
-      } : {}),
+      ...(validTargets
+        ? {
+            targetReps: targets.slice(),
+            recommendation: {
+              sets: targets.map((reps: number, index: number) => ({
+                reps,
+                weight: confirmed ? series[index].weight : weightOk(parsedWeight) ? parsedWeight : null,
+              })),
+              ...(confirmed && weightOk(saved.fromWeight) ? { fromWeight: saved.fromWeight } : {}),
+              ...(confirmed && typeof saved.jump === 'boolean' ? { jump: saved.jump } : {}),
+            },
+            ...(entry.sourceUnit === 'kg' || entry.sourceUnit === 'lb'
+              ? { sourceUnit: entry.sourceUnit }
+              : {}),
+          }
+        : {}),
       ...(superset ? { superset } : {}),
     });
   }

@@ -164,12 +164,13 @@ export function newEntry(opts: NewEntryOptions): ActiveEntry {
 export function prefill(entry: ActiveEntry, suggestion: Suggestion): ActiveEntry {
   const sets = entry.sets.map((set, index) => {
     const next = { ...set };
+    const perSet = suggestion.recommendation?.sets[index];
     if (next.weight === '' || next.weight === null || next.weight === undefined) {
-      next.weight = suggestion.weight ? suggestion.weight : '';
-      next.suggested = suggestion.weight > 0;
+      next.weight = perSet ? (perSet.weight ?? '') : (suggestion.weight || '');
+      next.suggested = next.weight !== '' && next.weight > 0;
     }
     if (next.reps === '' || next.reps === null || next.reps === undefined) {
-      next.reps = suggestion.targetReps?.[index] ?? (suggestion.reps || entry.repMin);
+      next.reps = suggestion.targetReps?.[index] ?? perSet?.reps ?? (suggestion.reps || entry.repMin);
     }
     if (suggestion.targetReps?.[index] != null) next.target = suggestion.targetReps[index];
     next.done = !!next.done;
@@ -325,9 +326,7 @@ function fromPlanItem(entry: ActiveEntry, item: ResolvedPlanItem, unit: Unit): A
           },
         }
       : item.recommendation
-        ? { adaptation: { recommended: item.sourceUnit && item.sourceUnit !== unit
-          ? {...item.recommendation, sets:sets.map(set => ({weight:set.weight === '' ? null : set.weight, reps:int(set.reps,reps)}))}
-          : item.recommendation } }
+        ? { adaptation: { recommended: item.recommendation } }
         : {}),
     ...(item.basis
       ? { basis: item.basis }
@@ -421,7 +420,32 @@ export function startSession(opts: StartOptions): ActiveSession {
     entries = opts.exIds.map((exId) => make({ exId, library: opts.exercises }));
   } else if (opts.plan?.length) {
     const resolved = resolvePlan(opts.plan, opts.exercises);
-    const resolvedItems = resolved.items;
+    const unit = opts.unit ?? 'kg';
+    const resolvedItems = resolved.items.map((item) => {
+      const source = item.sourceUnit;
+      if (!source || source === unit || item.repeatSets) return item;
+      const convert = (weight: number) => round(fromKg(toKg(weight, source), unit), 2);
+      const recommendation = item.recommendation;
+      return {
+        ...item,
+        sourceUnit: unit,
+        ...(item.weight == null ? {} : { weight: convert(item.weight) }),
+        ...(recommendation
+          ? {
+              recommendation: {
+                ...recommendation,
+                ...(recommendation.fromWeight == null
+                  ? {}
+                  : { fromWeight: convert(recommendation.fromWeight) }),
+                sets: recommendation.sets.map(({ weight, reps }) => ({
+                  weight: weight === null ? null : convert(weight),
+                  reps,
+                })),
+              },
+            }
+          : {}),
+      };
+    });
     plan = resolvedItems.map((item) => {
       const snapshot = { ...item };
       delete snapshot.repeatSets;
@@ -881,7 +905,7 @@ export function entriesFromRoutine(
       ...entry,
       sets: entry.sets.map((set, index) => ({
         ...set,
-        reps: suggestion.targetReps?.[index] ?? reps,
+        reps: suggestion.targetReps?.[index] ?? suggestion.recommendation?.sets[index]?.reps ?? reps,
         ...(fixedWeight && !suggestion.recommendation ? { weight, suggested: false } : {}),
       })),
       notes: '',

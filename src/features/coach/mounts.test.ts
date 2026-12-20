@@ -4,6 +4,7 @@ import { seedExercises } from '@/domain/seed';
 import { barMount, barType, exerciseBars } from '@/domain/plates';
 import { localSuggest, localWeek } from './local';
 import {
+  orderForMounts,
   pairMount,
   canPreassemble,
   checkedPairs,
@@ -218,5 +219,44 @@ describe('superseries con todo preparado', () => {
         .some((e) => e.superset),
     ).toBe(false);
     expect(localSuggest(opts).exercises.some((e) => e.superset)).toBe(false);
+  });
+});
+
+describe('equipo disponible y cambios de montaje', () => {
+  it('reserva el único mango independiente si se autorizó y respeta una selección manual', () => {
+    const ctx = context();
+    ctx.settings.bars.spareIron = true;
+    const joined = pairMount(row, one, ctx);
+    expect(joined?.mounts.map((m) => m.kind)).toEqual(['kit', 'iron']);
+    expect(pairMount(one, row, ctx)?.mounts.map((m) => m.kind)).toEqual(['iron', 'kit']);
+    expect(pairMount(row, curl, ctx)).toBeNull();
+    expect(pairMount({ ...row, weight: 24 }, one, ctx)).toBeNull();
+    expect(pairMount(curl, { ...one, weight: 12 }, ctx)?.shared).toBe(true);
+    ctx.settings.bars.byExercise = { [one.exId]: { iron: false } };
+    expect(pairMount(row, one, ctx)).toBeNull();
+  });
+  it('no sustituye el agarre si cambia el peso ni usa discos desactivados', () => {
+    const ctx = context();
+    ctx.settings.bars.spareIron = true;
+    ctx.settings.bars.hierro = 0.73;
+    expect(pairMount(row, one, ctx)).toBeNull();
+    ctx.settings.bars.hierro = 0;
+    ctx.equipment.discos = false;
+    expect(pairMount(row, one, ctx)).toBeNull();
+  });
+  it('acerca dos barras iguales sin cambiar la prioridad ni juntar un grupo fatigado', () => {
+    const ctx = context();
+    const orig = [row, curl, press];
+    ctx.exercises = ctx.exercises.map((e) =>
+      e.id === curl.exId ? { ...e, type: 'compuesto' } : e,
+    );
+    expect(orderForMounts(orig, ctx)).toEqual([row, press, curl]);
+    expect(orig).toEqual([row, curl, press]);
+    ctx.exercises = ctx.exercises.map((e) =>
+      e.id === press.exId ? { ...e, group: 'espalda' } : e,
+    );
+    expect(orderForMounts(orig, ctx)).toEqual(orig);
+    expect(orderForMounts(orig, context())).toEqual(orig);
+    expect(orderForMounts([row, ...group(curl, press)], ctx)).toEqual([row, ...group(curl, press)]);
   });
 });

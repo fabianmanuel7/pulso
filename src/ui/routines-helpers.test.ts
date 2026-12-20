@@ -348,6 +348,16 @@ describe('templateSummary', () => {
 });
 
 describe('generateAuto', () => {
+  it('no fija la última carga ni la mínima de una pirámide como peso de toda la plantilla', () => {
+    const trained = trainedSession(LIBRARY.map(ex => ex.id));
+    for (const entry of trained.entries) {
+      entry.sets = [9.77, 9.77, 12, 12].map(weight => ({ weight, reps: 10, done: true }));
+    }
+    const out = generateAuto(planInput({ sessions: [trained], todayIso: '2026-09-21' }), 'push')!;
+    expect(out.items.length).toBeGreaterThan(0);
+    expect(autoRoutineItems(out.items).every(item => item.weight === null)).toBe(true);
+  });
+
   it('genera la plantilla completa con material y números del objetivo', () => {
     const out = generateAuto(planInput(), 'push');
     expect(out).not.toBeNull();

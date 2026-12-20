@@ -1143,7 +1143,7 @@ export function RoutinesView({ profileId }: { profileId: string }) {
   function runGenerate(templateId: string, rotate: number): void {
     setGenOpen(false);
     const draft = generateAuto(
-      { settings: settings.value, exercises: library, equipment: equip, sessions: sessions.value },
+      { settings: settings.value, exercises: library, equipment: equip, sessions: sessions.value, todayIso: today() },
       templateId,
       rotate,
     );

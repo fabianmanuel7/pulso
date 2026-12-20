@@ -39,6 +39,7 @@ vi.stubGlobal('localStorage', {
 });
 
 const session = await import('./session');
+const { livePair } = await import('./pairs');
 const store = await import('./store');
 
 /** Un ejercicio real de la biblioteca semilla (el orden puede cambiar). */
@@ -916,8 +917,8 @@ describe('añadir series con una unidad de sesión distinta del perfil', () => {
     const ex = firstId();
     const last: Session = {
       id: 'qa-incremento-lb-pasa-a-kg',
-      date: '2026-11-30',
-      startedAt: '2026-11-30T10:00:00Z',
+      date: today(),
+      startedAt: `${today()}T10:00:00Z`,
       unit: 'kg',
       entries: [{ exId: ex, sets: Array.from({ length: 4 }, () => ({ weight: 25, reps: 15, done: true })) }],
     };
@@ -1131,4 +1132,75 @@ it('permite registrar 120 segundos en Plancha sin cambiar el límite de las repe
   session.editSet(1, 0, 'reps', 120);
   expect(session.active.value?.entries[0].sets.map((set) => set.reps)).toEqual([120, 120]);
   expect(session.active.value?.entries[1].sets[0].reps).toBe(99);
+});
+
+describe('superseries del Coach durante la sesión', () => {
+  function pair() {
+    session.stopRestTimer();
+    return session.startFromPlan([
+      { exId: 'curl-martillo', sets: 3, weight: 12, superset: 'coach-live', rest: 20 },
+      { exId: 'press-de-piso-con-mancuernas', sets: 3, weight: 12, superset: 'coach-live', rest: 90 },
+    ]);
+  }
+
+  it('reutiliza el par y al elegir otra carga conserva lo registrado y restaura el descanso', () => {
+    const live = pair();
+    expect(live.entries[0].superset).toBe('coach-live');
+    session.toggleSetAt(0, 0, true);
+    expect(session.rest.value.running).toBe(false);
+    session.applyPlateWeight(0, 12.8);
+    const saved = store.readState().active!;
+    expect(saved.entries[0].sets.map(set => set.weight)).toEqual([12, 12.8, 12.8]);
+    expect(saved.entries[1].sets.map(set => set.weight)).toEqual([12, 12, 12]);
+    expect(saved.entries.every(e => !e.superset)).toBe(true);
+    expect(saved.plan?.every(item => !item.superset)).toBe(true);
+    expect(saved.entries[0].restSec).toBeGreaterThan(30);
+    expect(live.entries[0].superset).toBe('coach-live');
+  });
+
+  it('permite corregir una edición a mano y comprueba la compatibilidad al marcar', () => {
+    pair();
+    session.editSet(0, 0, 'weight', 12.8);
+    session.editSet(0, 0, 'weight', 12);
+    session.toggleSetAt(0, 0, true);
+    expect(session.active.value?.entries[0].superset).toBe('coach-live');
+    session.editSet(1, 0, 'weight', 9.77);
+    session.toggleSetAt(1, 0, true);
+    expect(session.active.value?.entries.every(e => !e.superset)).toBe(true);
+    expect(session.active.value?.entries[1].sets[0].done).toBe(true);
+    session.stopRestTimer();
+  });
+
+  it('comprueba el inventario actual aunque cambie con la sesión abierta', () => {
+    pair();
+    store.patchSettings({ plates: [] });
+    session.toggleSetAt(0, 0, true);
+    expect(session.active.value?.entries.every(e => !e.superset)).toBe(true);
+    expect(session.rest.value.total).toBeGreaterThan(30);
+    session.stopRestTimer();
+  });
+
+  it('conserva el mango de hierro para B hasta cerrar la última ronda', () => {
+    const pull = store.exercises.value.find(ex => ex.name === 'Pull Over')!;
+    store.patchSettings({ bars: { ...store.settings.value.bars, spareIron: true } });
+    const live = session.startFromPlan([
+      { exId: 'remo-con-barra', sets: 1, weight: 18, superset: 'coach-last', rest: 20 },
+      { exId: pull.id, sets: 1, weight: 6, superset: 'coach-last', rest: 90 },
+    ]);
+    expect(livePair(live, 1)?.resolve()?.mounts[1].kind).toBe('iron');
+    session.toggleSetAt(0, 0, true);
+    const last = livePair(session.active.value!, 1);
+    expect(last?.resolve()?.mounts[1].kind).toBe('iron');
+    expect(last?.resolve(6, 'db1', { ...store.settings.value.bars, spareIron: false })).toBeNull();
+    session.toggleSetAt(1, 0, true);
+    expect(livePair(session.active.value!, 1)).toBeNull();
+    expect(session.active.value?.entries[0].superset).toBe('coach-last');
+  });
+
+  it('separa solo el bloque elegido, sin cambiar cargas', () => {
+    const live = pair();
+    session.separatePair(1);
+    expect(session.active.value?.entries[0].superset).toBeUndefined();
+    expect(session.active.value?.entries.map(e => e.sets)).toEqual(live.entries.map(e => e.sets));
+  });
 });

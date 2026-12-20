@@ -40,7 +40,7 @@ import {
 import { addDays, dow, dowLong, label as dateLabel, startOfWeek, today } from '@/domain/dates';
 import { fmtDur, fmtN, fmtVol } from '@/domain/format';
 import { int, num, sum } from '@/domain/num';
-import { endCapacity, maxLoadable } from '@/domain/plates';
+import { endCapacity, exerciseBars, maxLoadable, suggestPlateMode } from '@/domain/plates';
 import { supersetPosition } from '@/domain/supersets';
 import { adaptiveLoadOptions, buildAdaptiveDecision } from '@/domain/adaptive';
 import { fromKg, toKg, unitLabel } from '@/domain/units';
@@ -266,14 +266,30 @@ export function buildContext(params: BuildContextParams): string {
   /* ---------- ejercicios ---------- */
   out.push('=== EJERCICIOS PERMITIDOS (usa estos nombres exactos) ===');
   const usable = exercises.filter((ex) => ex.allowed && isAvailable(ex, equipment));
-  const mounts = usable.flatMap((ex) => {
-    const override = settings.bars.byExercise?.[ex.id];
-    const mode = settings.plateModes[ex.id];
-    if (!mode && !override) return [];
-    const handle = override?.iron === undefined ? '' : override.iron ? 'hierro' : 'kit';
-    return [`${ex.name} (${[mode, override?.barType, handle].filter(Boolean).join(', ')})`];
-  });
-  if (mounts.length) out.push(`Montajes guardados (db1 = una, db2 = dos, kit = exteriores, interior = ambas zonas): ${mounts.join(' · ')}`);
+  const mounts = new Map<string, string[]>();
+  for (const ex of usable) {
+    if (ex.bw || !/mancuernas_ajustables|barra_olimpica|barra_ez/.test(ex.equip)) continue;
+    const mode = suggestPlateMode(ex, { saved: settings.plateModes[ex.id] });
+    const bars = exerciseBars(settings.bars, ex);
+    let label: string;
+    if (mode === 'bar') {
+      const layout = bars.barType;
+      label = layout === 'olimpica' || layout === 'ez' ? layout : 'barra del kit, dos mangos';
+      if (layout === 'kit') label += ', solo exteriores';
+      if (layout === 'interior') label += ', interior y exterior';
+    } else if (mode === 'db2') {
+      label = 'par del kit, dos mangos';
+    } else if (mode === 'db1') {
+      const automatic = bars.spareIron && bars.byExercise?.[ex.id]?.iron === undefined;
+      label = bars.iron ? 'mango de hierro' : automatic ? 'un mango del kit o el de hierro' : 'un mango del kit';
+    } else {
+      label = 'sin discos';
+    }
+    const names = mounts.get(label) ?? [];
+    names.push(ex.name);
+    mounts.set(label, names);
+  }
+  for (const [kind, names] of mounts) out.push(`Montaje · ${kind}: ${names.join(', ')}`);
   /* los ★ primero dentro de cada grupo (estables: el resto sigue el orden del
      catálogo) y marcados con «★ », que es como los pide la petición */
   const byFav = (a: Exercise, b: Exercise): number =>
@@ -496,6 +512,7 @@ export function buildContext(params: BuildContextParams): string {
         for (const item of routine.items.slice(0, 8)) {
           const exercise = exercises.find((candidate) => candidate.id === item.exId);
           const decision = buildAdaptiveDecision({
+            todayIso,
             sessions,
             exId: item.exId,
             prescription: {

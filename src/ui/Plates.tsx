@@ -13,8 +13,9 @@ import {
 } from '@/domain/plates';
 import type { BarType, BarWeights, PlateModeKey, PlateStock, Unit } from '@/domain/types';
 import { fromKg, unitIncrement } from '@/domain/units';
-import { patchSettings, settings } from '@/state/store';
+import { active, patchSettings, settings } from '@/state/store';
 import type { PairMount } from '@/features/coach/mounts';
+import { mountKey, plateChanges, plateLabel as label } from './plate-changes';
 import { PairInfo } from './PairInfo';
 import { LoadView } from './LoadView';
 import '@/styles/plates.css';
@@ -31,11 +32,20 @@ export interface PlatesProps {
   onModeChange?: (mode: PlateModeKey) => void;
   onUse?: (weight: number) => void;
   series?: number;
-  paired?: { plan: PairMount; position: number };
+  paired?: {
+    position: number;
+    resolve: (weight: number, mode: PlateModeKey, profileBars?: BarWeights) => PairMount | null;
+  };
 }
 
-function label(p: Pick<PlateGroup, 'srcW' | 'srcUnit'>) {
-  return fmtN(p.srcW, 2) + ' ' + p.srcUnit;
+type MountOverride = Pick<BarWeights, 'barType' | 'iron'>;
+
+function withOverride(bars: BarWeights, id: string | undefined, update: MountOverride) {
+  if (!id) return { ...bars, ...update };
+  const { byExercise } = bars;
+  const override = { ...byExercise?.[id], ...update };
+  if (override.iron === undefined) delete override.iron;
+  return { ...bars, byExercise: { ...byExercise, [id]: override } };
 }
 
 function describe(list: string[]) {
@@ -45,19 +55,9 @@ function describe(list: string[]) {
   );
 }
 
-function changes(now: string[], before: string[]) {
-  return [...new Set([...before, ...now])]
-    .map((w) => {
-      const delta = now.filter((x) => x === w).length - before.filter((x) => x === w).length;
-      return delta ? (delta > 0 ? 'Añade ' : 'Quita ') + Math.abs(delta) + ' × ' + w : '';
-    })
-    .filter(Boolean)
-    .join(' · ');
-}
-
 export function Plates({
   plates,
-  bars: profileBars,
+  bars: savedBars,
   unit,
   initialTarget = '',
   initialMode,
@@ -71,6 +71,12 @@ export function Plates({
 }: PlatesProps) {
   const [mode, setMode] = useState<PlateModeKey>(initialMode ?? 'db2');
   const [target, setTarget] = useState(() => inputNum(initialTarget));
+  // Probar otra herramienta no debe separar la pareja si cierras sin aplicar.
+  const [draft, setDraft] = useState<MountOverride>();
+  const profileBars = useMemo(
+    () => (draft ? withOverride(savedBars, exerciseId, draft) : savedBars),
+    [savedBars, exerciseId, draft],
+  );
   const bars = useMemo(
     () =>
       exerciseBars(
@@ -83,61 +89,71 @@ export function Plates({
   );
   const barKey = barType(bars);
   const pair = mode === 'db2',
-    bar = mode === 'bar',
-    iron = mode === 'db1' && !!bars.iron;
+    bar = mode === 'bar';
 
   const valid = target !== '' && Number(target) >= 0;
-  const planned = paired?.plan.mounts[paired.position].solution;
-  const usingPair =
-    planned && planned.mode === mode && valid && Number(target) === Number(initialTarget);
-  const res = useMemo(
-    () =>
-      usingPair
-        ? planned
-        : solvePlates(valid ? Number(target) : 0, { plates, bars, mode, unit, barKey }),
-    [usingPair, planned, valid, target, plates, bars, mode, unit, barKey],
+  const value = (kg: number) => round(fromKg(kg, unit), 2);
+  const individual = useMemo(
+    () => solvePlates(valid ? Number(target) : 0, { plates, bars, mode, unit, barKey }),
+    [valid, target, plates, bars, mode, unit, barKey],
   );
+  const proposed = value(individual.achieveKg);
+  const plan = valid && paired ? paired.resolve(proposed, mode, profileBars) : null;
+  const planned = paired && plan?.mounts[paired.position];
+  const res = planned?.solution ?? individual;
+  const canAuto = !!exerciseId && !!profileBars.spareIron;
+  const auto = canAuto && profileBars.byExercise?.[exerciseId]?.iron == null;
+  const iron = mode === 'db1' && (!!bars.iron || (auto && planned?.kind === 'iron'));
+  const separate = paired && valid && !plan;
+  const alternative = separate
+    ? individual.nearbyKg
+        .filter((kg) => kg > 0 && value(kg) !== proposed)
+        .sort((a, b) => Math.abs(a - individual.achieveKg) - Math.abs(b - individual.achieveKg))
+        .find((kg) => paired.resolve(value(kg), mode, profileBars))
+    : undefined;
   const previous = settings.value.lastMount;
   const { layout, outer: outerCount } = barMount(barKey, res.discsPerHole, bars, exerciseName);
   const connected = bar && (layout === 'kit' || layout === 'interior');
   const split = bar && layout === 'interior';
-  const value = (kg: number) => round(fromKg(kg, unit), 2);
   const amount = (kg: number) => fmtN(value(kg), 2) + ' ' + unit;
   const discs = res.perHole.flatMap((p) => Array<PlateGroup>(p.n).fill(p));
   const cut = split ? outerCount : discs.length;
   const outer = discs.slice(0, cut),
     inner = discs.slice(cut);
   const mount = {
-    key: bar ? layout : iron ? 'iron' : mode,
+    key: mountKey(
+      series == null ? undefined : active.value?.id,
+      bar
+        ? layout
+        : iron
+          ? 'iron'
+          : mode === 'db1' && plan && !plan.shared
+            ? 'db1:' + exerciseId
+            : mode,
+      res.handleKg,
+      bars,
+      plates,
+    ),
     outer: outer.map(label),
     inner: inner.map(label),
   };
+  const changes = valid ? plateChanges(mount, previous) : null;
   const diff = value(res.achieveKg) - Number(target);
   const actual = value(res.achieveKg);
-  const changeBars = (update: Pick<BarWeights, 'barType' | 'iron'>) => {
-    const byExercise = profileBars.byExercise;
-    patchSettings({
-      bars: exerciseId
-        ? {
-            ...profileBars,
-            byExercise: { ...byExercise, [exerciseId]: { ...byExercise?.[exerciseId], ...update } },
-          }
-        : { ...profileBars, ...update },
-    });
+  const changeBars = (update: MountOverride) => {
+    if (paired) setDraft((current) => ({ ...current, ...update }));
+    else patchSettings({ bars: withOverride(savedBars, exerciseId, update) });
   };
   const choose = (kg: number) => setTarget(inputNum(value(kg)));
   const step = (dir: number) => {
-    const next = dir > 0 ? res.aboveKg : res.belowKg;
+    const next = dir > 0 ? individual.aboveKg : individual.belowKg;
     if (res.noPlates)
       setTarget(inputNum(Math.max(0, round(Number(target) + dir * unitIncrement(unit), 2))));
     else if (next !== null) choose(next);
   };
   const canUse = valid && (actual > 0 || res.noPlates) && series !== 0;
   function zone(name: string, key: 'inner' | 'outer') {
-    const change =
-      previous?.key === mount.key && Array.isArray(previous[key])
-        ? changes(mount[key], previous[key])
-        : '';
+    const change = changes?.[key];
     return (
       <div class="pc-zone">
         <small>{name}</small>
@@ -156,7 +172,7 @@ export function Plates({
             aria-pressed={key === mode}
             onClick={() => {
               setMode(key);
-              onModeChange?.(key);
+              if (!paired) onModeChange?.(key);
             }}
           >
             {PLATE_MODES[key].label}
@@ -182,9 +198,15 @@ export function Plates({
           <select
             class="select"
             aria-label="Mango"
-            value={iron ? 'iron' : 'kit'}
-            onChange={(e) => changeBars({ iron: e.currentTarget.value === 'iron' })}
+            value={auto ? 'auto' : iron ? 'iron' : 'kit'}
+            onChange={(e) => {
+              const choice = e.currentTarget.value;
+              changeBars({ iron: choice === 'auto' ? undefined : choice === 'iron' });
+            }}
           >
+            {canAuto && (
+              <option value="auto">Automático{auto ? (iron ? ' · Hierro' : ' · Kit') : ''}</option>
+            )}
             <option value="kit">Kit ajustable</option>
             <option value="iron">Hierro</option>
           </select>
@@ -226,7 +248,7 @@ export function Plates({
           <button
             type="button"
             aria-label="Peso anterior"
-            disabled={res.noPlates ? !(Number(target) > 0) : res.belowKg === null}
+            disabled={res.noPlates ? !(Number(target) > 0) : individual.belowKg === null}
             onClick={() => step(-1)}
           >
             −
@@ -237,7 +259,7 @@ export function Plates({
           <button
             type="button"
             aria-label="Peso siguiente"
-            disabled={!res.noPlates && res.aboveKg === null}
+            disabled={!res.noPlates && individual.aboveKg === null}
             onClick={() => step(1)}
           >
             +
@@ -277,7 +299,7 @@ export function Plates({
               <small class="accent">
                 {!valid
                   ? 'Sin objetivo'
-                  : res.exact
+                  : individual.exact
                     ? 'Objetivo exacto'
                     : Math.abs(diff) < 0.005
                       ? 'Aproximado'
@@ -288,24 +310,24 @@ export function Plates({
                         ' del objetivo'}
               </small>
             </div>
-            {paired &&
-              (usingPair ? (
-                <PairInfo plan={paired.plan} unit={unit} />
-              ) : (
-                <small>
-                  Objetivo individual. Vuelve a la carga inicial para ver ambos montajes.
-                </small>
-              ))}
+            {plan?.mounts.every((m) => m.solution) && <PairInfo plan={plan} unit={unit} />}
             <LoadView {...{ pair, bar, connected, iron, inner, outer }} />
+            {changes && (
+              <small>
+                {changes.outer || changes.inner
+                  ? 'Desde el último montaje aplicado' + (pair ? ' · Repite en los 4 extremos' : '')
+                  : 'Mismos discos que en el último montaje aplicado'}
+              </small>
+            )}
             {zone(
-              split
+              split || changes?.inner
                 ? 'Exterior de cada lado'
                 : bar
                   ? 'En cada lado de la barra'
                   : 'En cada extremo',
               'outer',
             )}
-            {split && zone('Interior de cada lado', 'inner')}
+            {(split || changes?.inner) && zone('Interior de cada lado', 'inner')}
             <small>
               {res.discsTotal} discos en total · {amount(res.sideKg)} por {bar ? 'lado' : 'extremo'}{' '}
               · Máx. {amount(res.maxKg)}
@@ -319,7 +341,7 @@ export function Plates({
             </small>
           </div>
           <div class="pc-choices">
-            {res.nearbyKg
+            {individual.nearbyKg
               .filter((kg) => kg > 0)
               .map((kg) => (
                 <button
@@ -335,6 +357,22 @@ export function Plates({
           {res.maxKg === 0 && <small>Revisa el inventario en Ajustes → Discos.</small>}
         </>
       )}
+      {separate && series !== 0 && (
+        <div class="pc-card">
+          <strong class="warn" style="display:block" role="status">
+            Este peso requiere desmontar la superserie.
+          </strong>
+          {alternative !== undefined && (
+            <button type="button" class="btn mt-s" onClick={() => choose(alternative)}>
+              Mantener la superserie con {amount(alternative)}
+              {pair ? ' por mano' : ''}
+            </button>
+          )}
+        </div>
+      )}
+      {paired && series !== 0 && (
+        <small>Se aplica a todas las series pendientes de este ejercicio.</small>
+      )}
       {onUse && (
         <button
           type="button"
@@ -342,7 +380,11 @@ export function Plates({
           class="btn primary"
           onClick={() => {
             if (!canUse) return;
-            if (!res.noPlates) patchSettings({ lastMount: mount });
+            if (paired && mode !== initialMode) onModeChange?.(mode);
+            patchSettings({
+              ...(profileBars !== savedBars ? { bars: profileBars } : {}),
+              lastMount: res.noPlates ? undefined : mount,
+            });
             onUse(actual);
           }}
         >
@@ -351,7 +393,7 @@ export function Plates({
             : (series ? 'Usar ' : 'Tomar como referencia ') +
               (valid ? amount(res.achieveKg) : '') +
               (pair ? ' por mano' : '') +
-              (series ? ' · Serie ' + series : '')}
+              (separate ? ' y separar' : paired ? '' : series ? ' · Serie ' + series : '')}
         </button>
       )}
       {!res.noPlates && (

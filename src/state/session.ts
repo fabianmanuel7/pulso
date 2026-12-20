@@ -89,6 +89,7 @@ import {
 import { notifyEnd, pageNotify, requestNotifyPermission } from '@/platform/notify';
 import { postToSW } from '@/platform/sw';
 import { toast } from '@/ui/toast';
+import { checkLivePair, livePair, splitLivePair } from './pairs';
 import {
   active,
   commitWorkout,
@@ -192,6 +193,7 @@ const suggestForStart = (
   const repMin = prescription?.repMin ?? (reps ? Math.min(reps, ex?.repMin ?? reps) : ex?.repMin ?? 8);
   const repMax = prescription?.repMax ?? (reps ? Math.max(reps, ex?.repMax ?? reps) : ex?.repMax ?? 12);
   return buildAdaptiveDecision({
+    todayIso: today(),
     sessions: sessions.value,
     exId,
     prescription: {
@@ -331,7 +333,11 @@ export function startFromPlan(
     unit: settings.value.units,
     ...(opts.onUnresolved ? { onUnresolved: opts.onUnresolved } : {}),
   });
-  if (!items.some((item) => item.repeatSets)) {
+  if (items.some((item) => item.repeatSets)) {
+    for (const entry of created.entries) {
+      if (entry.superset?.startsWith(COACH_PAIR_PREFIX)) entry.exactRepeat = true;
+    }
+  } else {
     recheckCoachPairs(created.entries, created.unit, created.plan);
   }
   setActive(created);
@@ -466,7 +472,10 @@ export function replaceExerciseAt(index: number, exId: string): boolean {
   } else {
     entries[index] = replacement;
   }
-  if (!setActive({ ...current, entries }, current.id)) return false;
+  const changed = { ...current, entries };
+  const checked = checkLivePair(changed, index);
+  if (!setActive(checked, current.id)) return false;
+  if (checked !== changed) notifySplit();
   if (completed.length) justAdded.value = index + 1;
   return true;
 }
@@ -492,14 +501,30 @@ export function addRoutineToSession(routineId: string): number | null {
   return addEntries(entries);
 }
 
-/** Aplica únicamente a la primera pendiente, sin arrastre. */
+function notifySplit() {
+  toast('Superserie separada. Estos ejercicios requieren cambiar el montaje.', { kind: 'warn' });
+}
+
+export function separatePair(index: number): void {
+  update(session => splitLivePair(session, index));
+}
+
+/** En una superserie del Coach la carga es común a todas las series pendientes.
+ * En los demás ejercicios se mantiene la edición individual. */
 export function applyPlateWeight(entryIndex: number, weight: number): void {
   update((session) => {
     const entry = session.entries[entryIndex];
     if (!entry) return session;
     const setIndex = plateTarget(entry);
     if (setIndex < 0) return session;
-    return setSet(session, entryIndex, setIndex, { weight, suggested: false });
+    if (!livePair(session, entryIndex))
+      return setSet(session, entryIndex, setIndex, { weight, suggested: false });
+    const entries = session.entries.slice();
+    entries[entryIndex] = {
+      ...entry,
+      sets: entry.sets.map(set => set.done ? set : { ...set, weight, suggested: false }),
+    };
+    return checkLivePair({ ...session, entries }, entryIndex);
   });
 }
 
@@ -624,7 +649,11 @@ export function renameSession(name: string): void {
 export function toggleSetAt(index: number, setIndex: number, on?: boolean): void {
   const current = active.value;
   if (!current) return;
-  const result = toggleSet(current, index, setIndex, {
+  // El teclado puede pasar por un valor intermedio. Espera a confirmar la serie
+  // antes de separar un par y calcular si corresponde saltar el descanso.
+  const marking = on ?? !current.entries[index]?.sets[setIndex]?.done;
+  const checked = marking ? checkLivePair(current, index) : current;
+  const result = toggleSet(checked, index, setIndex, {
     on,
     autoRest: settings.value.autoRest,
     restDefault: settings.value.restDefault,
@@ -633,6 +662,7 @@ export function toggleSetAt(index: number, setIndex: number, on?: boolean): void
   });
   if (!result) return;
   if (!setActive(result.session, current.id)) return;
+  if (checked !== current) notifySplit();
   ensureAudio();
   if (result.rest.action === 'start') {
     const entry = result.session.entries[index];

@@ -324,7 +324,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'entreno',
     title: 'Peso sugerido y progresión',
     paras: [
-      'Pulso revisa tu última sesión. Si llegaste al máximo de reps en todas las series con el mismo peso y sin esfuerzo alto, busca el siguiente peso que puedas montar. Si aún te faltan reps, puede sugerir una más en la serie más corta.',
+      'Pulso usa el peso de cada serie de tu última sesión. Tras 14 días sin hacer ese ejercicio, propone retomar sin subir. Si llegaste al máximo de reps en todas las series con el mismo peso y sin esfuerzo alto, busca el siguiente peso que puedas montar. Si aún te faltan reps, puede sugerir una más en la serie más corta.',
       'Tras dos intentos completos por debajo del mínimo y con esfuerzo alto, puede bajar un escalón. Un salto que resulte difícil puede consolidar la carga anterior. La sugerencia no cambia la rutina; puedes editarla para esta sesión.',
     ],
     see: ['glossary.1rm', 'opt.increment', 'entreno.drag'],
@@ -356,7 +356,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Cómo montar los discos',
     paras: [
       'Con dos mancuernas, indica lo que levantas en cada mano. El dibujo repite la carga en los cuatro extremos. Para una barra, indica el peso total.',
-      'Pulso busca la combinación más cercana con tus discos de kg y lb. Usa − y + para recorrer otros pesos. Al pulsar «Usar» se aplica la carga que ves a la primera serie pendiente.',
+      'Pulso busca la combinación más cercana con tus discos de kg y lb. Usa − y + para recorrer otros pesos. «Usar» cambia la primera serie pendiente. En una superserie del Coach con ambos ejercicios pendientes cambia todas las series que faltan de ese ejercicio.',
       'En «Barra», elige «Automático» para ver dónde van los discos según el ejercicio y la carga. Los interiores van junto al conector y los exteriores junto a los cierres. Puedes fijar el reparto para ese ejercicio.',
     ],
     see: ['opt.plates', 'opt.material'],
@@ -546,7 +546,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     paras: [
       'Al empezar una conversación puedes elegir «Sugerir entreno» o «Plan semanal». Para ver todas las acciones, abre «Opciones» y elige Entrenar, Planificar o Analizar.',
       '«Sugerir entreno» conserva la propuesta en el chat para empezar esa sesión exacta o guardarla como rutina; «Romper un récord» te dice cómo atacar tu mejor marca y «Revisar volumen» mira si entrenas demasiado o muy poco.',
-      'Activa «Superseries» en Ajustes → Entrenamiento para alternar dos ejercicios sin cambiar discos entre ellos. Por ejemplo, puedes hacer remo con barra y plancha. Pulso busca cómo repartir los discos entre los dos ejercicios. Si faltan discos o mangos, los separa.',
+      'Activa «Superseries» en Ajustes → Entrenamiento para alternar dos ejercicios sin cambiar discos entre ellos. Por ejemplo, puedes hacer remo con barra y plancha. Pulso busca cómo repartir los discos entre los dos ejercicios. Si faltan discos o mangos, los separa. Si tienes un mango de hierro extra, actívalo en Material y equipamiento → Discos → Montajes.',
       'Si has escrito algo en la caja de la conversación antes de pulsar, ese texto viaja con la acción como contexto (para concretar más) y la caja se queda vacía. Con la caja vacía el chip manda su pregunta de siempre.',
     ],
     see: ['coach.what', 'coach.sees', 'tab.coach'],
@@ -693,7 +693,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'ajustes',
     title: 'Tamaño del salto de peso',
     paras: [
-      'Define cuánto intenta subir la carga cuando completas todas las series al máximo de repeticiones, con el mismo peso y sin esfuerzo alto. Si hay discos configurados, Pulso propone el siguiente peso que puedes montar.',
+      'Define cuánto intenta subir la carga cuando completas todas las series al máximo de repeticiones, con el mismo peso y sin esfuerzo alto. Con discos, Pulso evita cambios de apenas unos gramos y saltos de más del 25 %.',
       'Tras intentos difíciles o incompletos, Pulso puede mantener o bajar la carga y volver a intentar más adelante. Este ajuste cambia el tamaño del salto, no garantiza que suba en cada sesión.',
     ],
     see: ['glossary.increment', 'entreno.suggested'],
@@ -931,7 +931,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     id: 'glossary.increment',
     section: 'glosario',
     title: 'Salto de carga',
-    paras: ['Tamaño del aumento que se intenta cuando completas todas las series al máximo de repeticiones y con esfuerzo razonable. Si hay discos configurados, se usa el siguiente peso montable.'],
+    paras: ['Tamaño del aumento que se intenta cuando completas todas las series al máximo de repeticiones y con esfuerzo razonable. Con discos, se busca un aumento que puedas montar y que evite cambios de apenas unos gramos.'],
     see: ['opt.increment', 'entreno.suggested'],
   },
   'glossary.equipment': {

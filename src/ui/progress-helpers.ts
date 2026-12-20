@@ -19,7 +19,6 @@ import {
   daysSince,
   durationOf,
   e1rm,
-  exerciseSeries,
   isTimedEntry,
   lastTrained,
   prs,
@@ -361,6 +360,56 @@ function exerciseHistory(sessions: readonly Session[], exId: string): ExerciseSe
   return rows.map(({ snapshot }) => snapshot);
 }
 
+function sameLoad(
+  a: number | null, unitA: Session['unit'], b: number | null, unitB: Session['unit'], bodyweight: boolean,
+) {
+  if (a === null || b === null) return bodyweight && !a && !b;
+  if (!a || !b) return a === b;
+  return Math.abs(toKg(a, unitA) - toKg(b, unitB)) < 0.01;
+}
+
+type SetRow = {
+  key: string;
+  set: ExerciseComparisonSet;
+  previous?: ExerciseComparisonSet;
+  latest?: ExerciseComparisonSet;
+  delta?: number;
+  ambiguous?: boolean;
+};
+
+export function comparisonRows({ latest, previous }: ExerciseComparisonPair, bodyweight: boolean): SetRow[] {
+  const rows = new Map<string, SetRow>();
+  const add = (sets: ExerciseComparisonSet[], side: 'previous' | 'latest') => {
+    const duplicates = new Map<string, number>();
+    for (const set of sets) {
+      const position = `${set.occurrence}:${set.setIndex}`;
+      const ordinal = duplicates.get(position) ?? 0;
+      duplicates.set(position, ordinal + 1);
+      const key = `${position}:${ordinal}`;
+      const row = rows.get(key) ?? { key, set };
+      row[side] = set;
+      if (ordinal > 0) {
+        const first = rows.get(position + ':0');
+        if (first) first.ambiguous = true;
+        row.ambiguous = true;
+      }
+      rows.set(key, row);
+    }
+  };
+  add(previous?.sets ?? [], 'previous');
+  add(latest.sets, 'latest');
+  if (previous) {
+    for (const row of rows.values()) {
+      if (row.ambiguous || !row.previous || !row.latest) continue;
+      if (sameLoad(row.latest.weight, latest.unit, row.previous.weight, previous.unit, bodyweight))
+        row.delta = row.latest.reps - row.previous.reps;
+    }
+  }
+  return [...rows.values()].sort((a, b) =>
+    a.set.occurrence - b.set.occurrence || a.set.setIndex - b.set.setIndex,
+  );
+}
+
 function repDeltas(
   latest: ExerciseSessionReps, previous: ExerciseSessionReps, bodyweight: boolean,
 ): number[] | null {
@@ -371,12 +420,7 @@ function repDeltas(
     const priorSet = latest.sets[index - 1];
     if (!old || set.occurrence !== old.occurrence || set.setIndex !== old.setIndex ||
       (priorSet?.occurrence === set.occurrence && priorSet.setIndex === set.setIndex)) return null;
-    if (set.weight === null || old.weight === null) {
-      // No external load is meaningful for known bodyweight exercises only.
-      if (!bodyweight || (set.weight ?? 0) !== 0 || (old.weight ?? 0) !== 0) return null;
-    } else if (Math.abs(toKg(set.weight, latest.unit) - toKg(old.weight, previous.unit)) >= 0.01) {
-      return null;
-    }
+    if (!sameLoad(set.weight, latest.unit, old.weight, previous.unit, bodyweight)) return null;
     deltas.push(set.reps - old.reps);
   }
   return deltas;
@@ -499,102 +543,36 @@ export function exerciseProgressSummary(
   sessions: readonly Session[],
   exId: string,
   timed = false,
+  bodyweight = false,
 ): ExerciseProgressSummary | null {
-  if (
-    timed ||
-    sessions.some((session) =>
-      session.entries.some((entry) => entry.exId === exId && isTimedEntry(entry)),
-    )
-  ) {
-    const rows = exerciseHistory(sessions, exId)
-      .reverse()
-      .map((row) => {
-        const longest = row.sets.reduce((a, b) => (b.reps > a.reps ? b : a));
-        const weight = longest.weight === null ? null : toKg(longest.weight, row.unit);
-        return { date: row.date, weight, reps: longest.reps };
-      });
-    const last = rows[rows.length - 1];
-    if (!last) return null;
-    const best = rows.reduce((a, b) => (b.reps > a.reps ? b : a));
-    return {
-      date: last.date,
-      latest: { weight: last.weight, reps: last.reps },
-      best: { ...best, e1rm: 0 },
-      trend: [],
-      repsTrend: rows.map(({ date, reps }) => ({ date, reps })),
-    };
-  }
-  const points = exerciseSeries(sessions, exId);
-  if (!points.length) return null;
-  const matching = sessions
-    .filter((session) =>
-      session.entries.some(
-        (entry) => entry.exId === exId && entry.sets.some((set) => set.done && set.reps > 0),
-      ),
-    )
-    .sort((a, b) => {
-      const ta = Date.parse(a.endedAt ?? a.startedAt);
-      const tb = Date.parse(b.endedAt ?? b.startedAt);
-      return (
-        (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0) ||
-        sessionDate(b).localeCompare(sessionDate(a)) ||
-        b.id.localeCompare(a.id)
-      );
-    });
-  const lastSession = matching[0];
-  if (!lastSession) return null;
-  const latestEntries = lastSession.entries.filter((entry) => entry.exId === exId);
-  const latestDone = latestEntries.flatMap((entry) =>
-    entry.sets.filter((set) => set.done && set.reps > 0),
+  const history = exerciseHistory(sessions, exId);
+  const latest = history[0];
+  if (!latest) return null;
+  // La carga añadida no representa el peso total movilizado. En ejercicios
+  // corporales y por tiempo seguimos la carga de la mejor serie más reciente.
+  const fixedLoad = bodyweight || timed || sessions.some((session) =>
+    session.entries.some((entry) => entry.exId === exId && isTimedEntry(entry)),
   );
-  if (!latestDone.length) return null;
-  const bestSet = (sets: typeof latestDone, unit: Session['unit']) =>
-    sets.reduce((best, set) => {
-      const e = e1rm(setKg(set, unit), set.reps);
-      const bestE = e1rm(setKg(best, unit), best.reps);
-      return e > bestE || (e === bestE && e === 0 && set.reps > best.reps) ? set : best;
-    });
-  const lastBest = bestSet(latestDone, lastSession.unit);
-  const allDone = sessions.flatMap((session) =>
-    session.entries
-      .filter((entry) => entry.exId === exId)
-      .flatMap((entry) =>
-        entry.sets.filter((set) => set.done && set.reps > 0).map((set) => ({ session, set })),
-      ),
-  );
-  const best = allDone.reduce(
-    (bestSoFar, current) => {
-      const e = e1rm(setKg(current.set, current.session.unit), current.set.reps);
-      return e > bestSoFar.e1rm ||
-        (e === bestSoFar.e1rm && e === 0 && current.set.reps > bestSoFar.reps)
-        ? {
-            weight: current.set.weight == null ? null : setKg(current.set, current.session.unit),
-            reps: current.set.reps,
-            e1rm: e,
-            date: sessionDate(current.session),
-          }
-        : bestSoFar;
-    },
-    { weight: null as number | null, reps: 0, e1rm: 0, date: '' },
-  );
+  const reference = latest.sets.reduce((a, b) => b.reps > a.reps ? b : a);
+  const better = <T extends { e1rm: number; reps: number }>(a: T, b: T) =>
+    b.e1rm > a.e1rm || (!a.e1rm && b.reps > a.reps) ? b : a;
+  const points = history.reverse().flatMap((row) => {
+    const sets = row.sets.filter((set) => !fixedLoad ||
+      sameLoad(set.weight, row.unit, reference.weight, latest.unit, bodyweight) ||
+      (row === latest && set === reference));
+    if (!sets.length) return [];
+    const best = sets.map((set) => {
+      const weight = set.weight == null ? null : toKg(set.weight, row.unit);
+      return { date: row.date, weight, reps: set.reps, e1rm: fixedLoad ? 0 : e1rm(weight ?? 0, set.reps) };
+    }).reduce(better);
+    return [best];
+  });
+  const last = points[points.length - 1];
   return {
-    date: sessionDate(lastSession),
-    latest: {
-      weight: lastBest.weight == null ? null : setKg(lastBest, lastSession.unit),
-      reps: lastBest.reps,
-    },
-    best,
-    trend: points.map((point) => ({ date: point.iso, e1rm: point.e1rm })),
-    repsTrend: sessions
-      .map((session) => {
-        const reps = session.entries
-          .filter((entry) => entry.exId === exId)
-          .flatMap((entry) => entry.sets)
-          .filter((set) => set.done && set.reps > 0)
-          .reduce((bestReps, set) => Math.max(bestReps, set.reps), 0);
-        return { date: sessionDate(session), reps };
-      })
-      .filter((point) => point.reps > 0)
-      .sort((a, b) => a.date.localeCompare(b.date)),
+    date: last.date,
+    latest: { weight: last.weight, reps: last.reps },
+    best: points.reduce(better),
+    trend: fixedLoad ? [] : points.map(({ date, e1rm }) => ({ date, e1rm })),
+    repsTrend: points.map(({ date, reps }) => ({ date, reps })),
   };
 }

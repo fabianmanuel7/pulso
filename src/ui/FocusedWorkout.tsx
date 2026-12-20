@@ -33,6 +33,7 @@ import { HoldTimer } from './HoldTimer';
 import { timedBasis } from './hold-clock';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
+import { LivePair } from './LivePair';
 import { keepManualRestFocus } from './rest-controls-focus';
 import { LiveCoach } from './LiveCoach';
 import {
@@ -281,6 +282,7 @@ function FocusEntry({
             {entry.restSec ?? settings.value.restDefault} s
           </p>
         ) : null}
+        {group && <LivePair index={step.entryIndex} onPlates={() => setChoice('plates')} />}
         <form id={FOCUS_FORM} onSubmit={mark} noValidate>
           {timed ? (
             <>

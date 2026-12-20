@@ -575,6 +575,11 @@ function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb'): Component
   const repMin = int(item.repMin, 0);
   const repMax = int(item.repMax, 0);
   const weight = decimalNumber(item.weight);
+  const rec = isPlain(item.recommendation) ? item.recommendation : null;
+  const loads = Array.isArray(rec?.sets) && rec.sets.length === sets && sets <= 12
+    ? rec.sets.map((set: unknown) => isPlain(set) ? decimalNumber(set.weight) : null)
+    : [];
+  const variable = new Set(loads).size > 1;
   const ex =
     exercises.value.find((e) => e.id === item.exId) ?? findExerciseByName(exercises.value, title);
   const caption = ex && loadCaption(ex);
@@ -596,8 +601,14 @@ function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb'): Component
             {ex?.tags?.includes('isometrico') ? ' s' : ''}
           </div>
         ) : null}
+        {variable && (
+          <div class="tiny muted">
+            {loads.map(load => load == null ? '—' : fmtN(load, 2)).join(' · ')} {unit}
+            {caption ? ' ' + caption : ''}
+          </div>
+        )}
       </div>
-      {weight !== null && (
+      {!variable && weight !== null && (
         <div class="coach-load">
           <strong>
             {fmtN(weight)} {unit}

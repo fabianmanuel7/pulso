@@ -172,7 +172,7 @@ pantalla completa y funciona offline).
   prescritas, el RPE apuntado y tu incremento configurado. Solo sube si se completan las series previstas
   con las reps objetivo y un esfuerzo razonable; si no, mantiene la carga. Los pesos se comparan en kg,
   aunque cada sesión conserve su unidad. La explicación aparece bajo el ejercicio. Sin historial, el campo
-  queda **vacío**; si la carga varió, usa una referencia realmente levantada.
+  queda **vacío**. Si usaste cargas distintas, recuerda el peso de cada serie por separado.
 - **RPE por serie opcional** (_Ajustes → Entrenamiento_). Añade una columna en la vista habitual para
   apuntar el esfuerzo de cada serie (1-10). Se guarda con la sesión y aparece en el detalle.
 - **Calculadora de discos** en Hoy → Herramientas o desde un ejercicio. En «2 mancuernas»
@@ -186,7 +186,9 @@ pantalla completa y funciona offline).
 - Los discos en **kg y lb** comparten inventario. Cada medida conserva su unidad original.
   Pulso busca la combinación simétrica más cercana al objetivo. En caso de empate elige la
   más ligera. Los botones − y + recorren los montajes disponibles. Al aplicar una carga se
-  actualiza la primera serie pendiente sin cambiar las series terminadas.
+  actualiza la primera serie pendiente. Si ambos ejercicios de una superserie del Coach siguen
+  pendientes, se actualizan todas las series pendientes del ejercicio elegido. Las series terminadas
+  se conservan. Con un montaje anterior compatible, verás qué quitar o añadir en cada extremo.
 - Configura en **Ajustes → Material y equipamiento → Discos** el peso de cada mango vacío y
   la capacidad por extremo. El número de discos es una estimación del espacio disponible.
   Comprueba el grosor, el espacio para los cierres y el límite de carga del fabricante.
@@ -241,12 +243,18 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   que puedas dejar preparados de antemano. Por ejemplo, puedes alternar remo con barra
   y plancha. Si la barra usa los dos mangos del kit, no quedan libres para un curl con
   dos mancuernas. Una mancuerna de hierro independiente sí puede acompañar a la barra
-  si eliges ese mango para el ejercicio y quedan suficientes discos de cada medida.
-  Pulso busca un reparto de discos para montar ambas cargas a la vez y lo muestra en el detalle.
-  Si no puede comprobar el montaje, conserva los ejercicios por separado.
+  si quedan suficientes discos de cada medida. Para que Pulso pueda elegir ese mango, activa
+  **Mango de hierro extra para superseries** en Ajustes → Material y equipamiento → Discos → Montajes.
+  También puedes fijar el mango de un ejercicio desde su calculadora.
+  Pulso busca un reparto conjunto y alterna las tarjetas al marcar cada serie. Si cambias el peso,
+  revisa el montaje. Cuando no encaja, puedes corregir la carga o separar los ejercicios y
+  recuperar el descanso normal. Los pares manuales y las repeticiones exactas se respetan.
 - **Progresión**. La última sesión real tiene prioridad sobre marcas antiguas. Al completar todas las
   series al tope del rango con la misma carga y sin esfuerzo alto, Pulso busca el siguiente peso
-  que puedas montar. Antes de subir el peso puede sugerir una repetición más en la serie más corta.
+  que puedas montar. Con discos, el aumento mínimo es el 1 % de la carga, acotado entre 100 y 500 g.
+  Entre opciones cercanas favorece la de menos discos y evita saltos de más del 25 %. Antes de subir
+  el peso puede sugerir una repetición más en la serie más corta. Tras 14 días sin ese ejercicio,
+  recomienda retomar sin aumentar la exigencia. Puedes ajustar la carga en la sesión.
 - **En Hoy**, Pulso busca señales en los registros del perfil. Por ejemplo, tres sesiones
   comparables sin cambios, dos bajadas seguidas de rendimiento o una pausa de dos semanas.
   Puedes ocultar el aviso durante el día o pedirle a Gemini que valore qué hacer. Los datos
@@ -314,9 +322,10 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
   ejercicios. La meta semanal cuenta días distintos de entrenamiento.
 - KPIs: volumen total y semanal (con % vs semana previa), sesiones, series, tiempo, racha actual y mejor racha.
 - **Ejercicios** abre la comparación de las dos últimas sesiones, con fechas, repeticiones por
-  serie y la curva de 1RM estimado. Solo se muestra una diferencia de reps cuando coinciden las series
-  registradas y la carga. Si cambian, se muestran los datos de ambas sesiones sin sugerir una mejora.
-  En Plancha se comparan segundos y el gráfico muestra la mejor duración por sesión. El lastre
+  serie y la curva de 1RM estimado. Las diferencias se calculan por posición y carga. Si solo coinciden
+  algunas series, verás una comparación parcial sin sumar totales de sesiones distintas.
+  En ejercicios por tiempo o con peso corporal, la evolución compara la misma carga adicional.
+  En Plancha se muestran los segundos. El lastre
   queda registrado y los segundos se excluyen del cálculo del volumen y del 1RM.
 - **Resumen** reúne sesiones, series y volumen de la semana.
   **Ver estadísticas y récords** muestra las marcas recientes, la tabla completa y los gráficos con sus filtros.
@@ -336,6 +345,8 @@ serie de una sesión confirmada se conservan para compararlos con lo que se hizo
 - **Funciona sin conexión** después de una primera visita en línea: el build incluye en el _service worker_
   (`public/sw.js`) la lista y los hashes del HTML, CSS, JS e iconos. Si falta algún archivo de una
   actualización, conserva la versión anterior hasta que la nueva se descargue y verifique.
+  Cierra las pestañas de Pulso y vuelve a abrir la app para usar la nueva versión. Las pantallas
+  secundarias se cargan al abrirlas y quedan disponibles sin conexión una vez instalada la caché.
   Las imágenes de las guías se guardan al abrirlas, no en la primera visita; la IA y la sincronización requieren red.
 - Las notificaciones de fin de descanso siguen funcionando con la app en segundo plano o el móvil bloqueado
   (requiere servirla por `http/https` y, en iOS, tenerla instalada).

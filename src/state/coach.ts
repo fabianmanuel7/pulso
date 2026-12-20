@@ -61,7 +61,7 @@ import { GeminiError, generate, thinkingTimeoutMs } from '@/features/coach/clien
 import type { ChatMsg, GenOpts, GenResult } from '@/features/coach/client';
 import { actionContext, captureAction, currentFocus, type ActionPreview } from './coach-actions';
 import { activeProfileId } from './profiles';
-import { validateCoachPayloadWeights } from '@/features/coach/weights';
+import { coachSeriesLimits, validateCoachPayloadWeights } from '@/features/coach/weights';
 import { buildContext } from '@/features/coach/context';
 import { queryHistory } from '@/features/coach/history';
 import type { HistoryQuery } from '@/features/coach/history';
@@ -294,12 +294,21 @@ function dayIsoOf(value: unknown): string {
  */
 export function resolveCoachItems(
   list: unknown,
-  opts: { preserveAdaptive?: boolean; gemini?: boolean } = {},
+  opts: { preserveAdaptive?: boolean; gemini?: boolean; todayIso?: string } = {},
 ): {
   items: CoachResolvedItem[];
   unresolved: UnresolvedName[];
 } {
   if (!Array.isArray(list)) return { items: [], unresolved: [] };
+  const limits = opts.gemini
+    ? coachSeriesLimits({
+        settings: settings.value,
+        sessions: sessions.value,
+        equipment: equipment.value,
+        exercises: exercises.value,
+        todayIso: opts.todayIso ?? today(),
+      })
+    : null;
   const items: CoachResolvedItem[] = [];
   const unresolved: UnresolvedName[] = [];
   for (const raw of list) {
@@ -442,13 +451,27 @@ export function resolveCoachItems(
     if (opts.gemini) {
       // Se construye el snapshot desde la prescripción saneada, nunca desde
       // un objeto recommendation arbitrario enviado por el modelo.
-      const {sets, repMin, repMax, weight} = normalized.prescription;
+      const { sets, repMin, repMax, weight } = normalized.prescription;
       const targets = raw.targetReps;
-      item.targetReps = Array.isArray(targets) && targets.length === sets &&
-        targets.every(n => typeof n === 'number' && Number.isInteger(n) && n >= repMin && n <= repMax)
-          ? targets.slice() : Array<number>(sets).fill(Math.round((repMin + repMax) / 2));
-      item.recommendation = {sets: item.targetReps.map(reps => ({weight, reps}))};
-      item.basis = basis ? `Gemini · ${trunc(basis.replace(/^Gemini · /, ''), 240)}` : 'Objetivo propuesto por Gemini';
+      item.targetReps =
+        Array.isArray(targets) &&
+        targets.length === sets &&
+        targets.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= repMin && n <= repMax)
+          ? targets.slice()
+          : Array<number>(sets).fill(Math.round((repMin + repMax) / 2));
+      const limited = limits?.(ex, { ...normalized.prescription, targetReps: item.targetReps });
+      if (limited) {
+        Object.assign(item, limited);
+        const loads = limited.recommendation.sets.map((set) => set.weight);
+        item.weight = loads.every((load) => load === loads[0]) ? loads[0] : null;
+      } else {
+        item.recommendation = { sets: item.targetReps.map((reps) => ({ weight, reps })) };
+      }
+      item.basis =
+        limited?.basis ??
+        (basis
+          ? `Gemini · ${trunc(basis.replace(/^Gemini · /, ''), 240)}`
+          : 'Objetivo propuesto por Gemini');
     }
     items.push(item);
   }
@@ -811,8 +834,8 @@ export async function runCoachTask(
   if (opts.reuse && cached && t0 >= cached.at && t0 - cached.at < 15 * 60_000) {
     // El inventario o las cargas recientes pueden cambiar aun si el usuario
     // ha excluido su historial del contexto enviado a Gemini.
-    const checked = validateCoachPayloadWeights(cached.outcome.payload, snap);
-    if (!checked.warnings.length) {
+    const checked = validateCoachPayloadWeights(cached.outcome.payload, { ...snap, todayIso });
+    if (!checked.warnings.length && JSON.stringify(checked.payload) === JSON.stringify(cached.outcome.payload)) {
       return { ...structuredClone(cached.outcome), cached: true, ms: 0, usage: undefined };
     }
     recentProposals.delete(cacheKey);
@@ -981,7 +1004,7 @@ export async function runCoachTask(
     return localOutcome(buildLocal(task, snap, todayIso, from), clock() - t0, cause);
   }
 
-  const checked = validateCoachPayloadWeights(rawPayload ?? routinePayload, snap);
+  const checked = validateCoachPayloadWeights(rawPayload ?? routinePayload, { ...snap, todayIso });
   // La procedencia la establece el cliente. Una etiqueta del modelo nunca
   // transforma la propuesta en un resultado local de confianza.
   if (isPlainRecord(checked.payload) && rawPayload) checked.payload.source = 'ia';
@@ -1035,7 +1058,9 @@ export interface SuggestionOutcome {
 export function applySuggestionAsRoutine(sug: unknown): SuggestionOutcome {
   const proposal = readCoachRoutineProposal(sug);
   if (!proposal) return { routine: null, unresolved: [] };
-  const { items, unresolved } = resolveCoachItems(proposal.entries);
+  const { items, unresolved } = resolveCoachItems(proposal.entries, {
+    preserveAdaptive: proposal.source === 'local',
+  });
   const isUpdate = isPlainRecord(sug) && firstString(sug, ['action']) === 'update';
   /* No guardar parcialmente una propuesta con ejercicios que esperan la
      decisión explícita de crear o descartar. Tampoco se actualiza una rutina
@@ -1053,6 +1078,8 @@ export function applySuggestionAsRoutine(sug: unknown): SuggestionOutcome {
   const notes = joinNotes(proposal.notes, proposal.rationale.join(' '));
   const routineItems: RoutineItem[] = items.map((item) => {
     const clean = { ...item };
+    // Una rutina fija una única carga. Las series variables se recalculan al comenzar.
+    if (new Set(item.recommendation?.sets.map((set) => set.weight)).size > 1) clean.weight = null;
     delete clean.basis;
     delete clean.targetReps;
     delete clean.recommendation;
@@ -1154,7 +1181,7 @@ export function applyWeek(
     }
 
     const list = Array.isArray(raw.exercises) ? raw.exercises : raw.items;
-    const { items, unresolved } = resolveCoachItems(list, {gemini: source === 'ia', preserveAdaptive: source === 'local'});
+    const { items, unresolved } = resolveCoachItems(list, {gemini: source === 'ia', preserveAdaptive: source === 'local', todayIso});
     out.unresolved.push(...unresolved);
     const routineId = firstString(raw, ['routineId']);
     const linkedRoutine = routineId ? routines.value.find((candidate) => candidate.id === routineId) : null;
@@ -1199,7 +1226,7 @@ export function applyWeek(
       patch.routineId = linkedRoutine.id;
       out.routines++;
     } else if (items.length) {
-      patch.plan = source === 'ia' ? items.map(item => ({...item,sourceUnit:settings.value.units})) : items;
+      patch.plan = items.map((item) => ({ ...item, sourceUnit: settings.value.units }));
       patch.routineId = undefined;
     } else if (linkedItems.length) {
       patch.plan = linkedItems;

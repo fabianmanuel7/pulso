@@ -23,7 +23,7 @@ import { MuscleFigure } from './MuscleFigure';
 import {
   currentWeekSummary,
   compareExerciseSessions,
-  type ExerciseComparisonPair,
+  comparisonRows,
   exerciseProgressSummary,
   historyExerciseIds,
   latestRecords,
@@ -47,7 +47,7 @@ function exerciseName(id: string): string {
 function loadLabel(weight: number | null, source: Unit, units: Unit, bodyweight: boolean): string {
   if (bodyweight && (weight === null || weight === 0)) return 'Peso corporal';
   if (weight === null) return 'Sin carga registrada';
-  return `${fmtN(fromKg(toKg(weight, source), units))} ${unitLabel(units)}`;
+  return `${bodyweight ? 'Lastre +' : ''}${fmtN(fromKg(toKg(weight, source), units))} ${unitLabel(units)}`;
 }
 
 function setLabel(set: { weight: number | null; reps: number }, source: Unit, units: Unit, bodyweight: boolean, timed=false) {
@@ -221,36 +221,6 @@ function latestLoggedExercise(list: readonly Session[]): string | null {
   return latest?.id ?? null;
 }
 
-type SetRow = {
-  key: string;
-  set: ExerciseComparisonSet;
-  previous?: ExerciseComparisonSet;
-  latest?: ExerciseComparisonSet;
-  delta?: number;
-};
-
-function comparisonRows({ latest, previous, repsDelta }: ExerciseComparisonPair): SetRow[] {
-  const rows = new Map<string, SetRow>();
-  const add = (sets: ExerciseComparisonSet[], side: 'previous' | 'latest') => {
-    const duplicates = new Map<string, number>();
-    for (const [index, set] of sets.entries()) {
-      const position = `${set.occurrence}:${set.setIndex}`;
-      const ordinal = duplicates.get(position) ?? 0;
-      duplicates.set(position, ordinal + 1);
-      const key = `${position}:${ordinal}`;
-      const row = rows.get(key) ?? { key, set };
-      row[side] = set;
-      if (side === 'latest' && repsDelta) row.delta = repsDelta[index];
-      rows.set(key, row);
-    }
-  };
-  add(previous?.sets ?? [], 'previous');
-  add(latest.sets, 'latest');
-  return [...rows.values()].sort((a, b) =>
-    a.set.occurrence - b.set.occurrence || a.set.setIndex - b.set.setIndex,
-  );
-}
-
 function signed(value: number): string {
   return `${value > 0 ? '+' : value < 0 ? '−' : ''}${fmtN(Math.abs(value), 0)}`;
 }
@@ -280,24 +250,29 @@ function ExerciseComparison({
   );
   const duration = (sets: readonly ExerciseComparisonSet[]) =>
     fmtMmss(sets.reduce((sum, set) => sum + set.reps, 0));
-  const headline =
-    timed && total !== undefined
-      ? `${signed(total)} s`
-      : !previous
-        ? 'Primera sesión'
-        : total === undefined
-          ? 'Sin cambio comparable'
-          : total === 0
-            ? repsDelta?.every((delta) => delta === 0)
-              ? 'Mismas reps'
-              : 'Mismo total de reps'
-            : `${signed(total)} reps`;
+  const rows = comparisonRows({ latest, previous, repsDelta }, bodyweight);
+  const matches = rows.filter(row => row.delta !== undefined).length;
+  const unknown = !bodyweight && rows.some(row => row.latest?.weight === null || row.previous?.weight === null);
+  const changedSets = rows.some(row => !row.previous || !row.latest || row.ambiguous);
+  function comparisonHeadline() {
+    if (!previous) return 'Primera sesión';
+    if (total === undefined) {
+      if (matches) return 'Comparación parcial';
+      if (unknown) return 'Falta la carga';
+      if (changedSets) return 'Series distintas';
+      return bodyweight ? 'Lastre distinto' : 'Carga distinta';
+    }
+    if (timed) return `${signed(total)} s`;
+    if (total) return `${signed(total)} reps`;
+    return repsDelta?.every((delta) => delta === 0) ? 'Mismas reps' : 'Mismo total de reps';
+  }
   const detail = !previous
     ? 'Repite este ejercicio para poder comparar.'
     : repsDelta
       ? uniform && first ? `Misma carga · ${loadLabel(first.weight, latest.unit, units, bodyweight)}` : 'Misma carga por serie'
-      : 'Cambió la carga o las series registradas, o falta un dato de carga.';
-  const rows = comparisonRows({ latest, previous, repsDelta });
+      : matches
+        ? `Series con la misma posición y carga: ${matches} de ${rows.length}. No se comparan los totales.`
+        : 'Para comparar, las series deben coincidir en posición y carga.';
   const repeat = rows.some(({ set }) => set.occurrence > 0);
   const cell = (set: ExerciseComparisonSet | undefined, unit: Unit) => {
     if (!set) return <span aria-label="Sin serie registrada">—</span>;
@@ -319,13 +294,12 @@ function ExerciseComparison({
         <div>
           <div class="pg2-comparison-eyebrow">{alternative ? 'Frente a la última comparable' : previous ? 'Últimas dos sesiones' : 'Última sesión'}</div>
           <div aria-live="polite" aria-atomic="true">
-            <strong class={total !== undefined && total > 0 ? 'pg2-gain' : undefined}>{headline}</strong>
+            <strong class={total !== undefined && total > 0 ? 'pg2-gain' : undefined}>{comparisonHeadline()}</strong>
             <p>{timed && repsDelta ? `en ${latest.sets.length} ${latest.sets.length===1?'serie':'series'}`:detail}</p>
             {timed && repsDelta && uniform && first?.weight ? <p>{detail}</p>:null}
-            {previous && !repsDelta && !comparison.comparable ? <p>No hay una sesión anterior con las mismas cargas y series.</p> : null}
           </div>
         </div>
-        {timed?<div class="pg2-totals"><b>{previous && duration(previous.sets)+' → '}{duration(latest.sets)}</b><p>Tiempo total</p></div>:<span class="pg2-comparison-icon" aria-hidden="true"><Icon name="chart" /></span>}
+        {timed && (!previous || repsDelta) ? <div class="pg2-totals"><b>{previous && duration(previous.sets)+' → '}{duration(latest.sets)}</b><p>Tiempo total</p></div>:<span class="pg2-comparison-icon" aria-hidden="true"><Icon name="chart" /></span>}
       </div>
       <table class="pg2-comparison-series" aria-label={timed?'Segundos por serie':'Repeticiones por serie'}>
         <thead>
@@ -333,7 +307,7 @@ function ExerciseComparison({
             <th scope="col">Serie</th>
             {previous ? <th scope="col">{alternative ? 'Comparable' : 'Anterior'}<time dateTime={previous.date}>{dateLabel(previous.date, 'medium')}</time></th> : null}
             <th scope="col">Última<time dateTime={latest.date}>{dateLabel(latest.date, 'medium')}</time></th>
-            {repsDelta ? <th scope="col">Cambio</th> : null}
+            {matches ? <th scope="col">Cambio</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -345,7 +319,7 @@ function ExerciseComparison({
               </th>
               {previous ? <td>{cell(before, previous.unit)}</td> : null}
               <td class="pg2-comparison-today">{cell(now, latest.unit)}</td>
-              {delta !== undefined ? <td><span class={delta > 0 ? 'pg2-comparison-change pg2-gain' : 'pg2-comparison-change'}>{signed(delta)}{timed?' s':''}</span></td> : null}
+              {delta !== undefined ? <td><span class={delta > 0 ? 'pg2-comparison-change pg2-gain' : 'pg2-comparison-change'}>{signed(delta)}{timed?' s':''}</span></td> : matches ? <td aria-label="Sin comparación">—</td> : null}
             </tr>
           ))}
         </tbody>
@@ -383,7 +357,7 @@ function ExerciseProgress() {
   const recent = useMemo(() => latestLoggedExercise(list), [list]);
   const selected = options.find(({ id }) => id === pickedExercise.value) ??
     options.find(({ id }) => id === recent) ?? options[0];
-  const stats = useMemo(() => selected ? exerciseProgressSummary(list, selected.id,selected.timed) : null, [list, selected]);
+  const stats = useMemo(() => selected ? exerciseProgressSummary(list, selected.id, selected.timed, selected.bodyweight) : null, [list, selected]);
   const comparison = useMemo(
     () => selected ? compareExerciseSessions(list, selected.id, selected.bodyweight) : null,
     [list, selected],
@@ -455,11 +429,9 @@ function ExerciseProgress() {
             <div>
               <h2>Evolución</h2>
               <span>
-                {selected.timed
-                  ? 'Mejor serie de cada sesión'
-                  : repsOnly
-                    ? 'Reps por sesión'
-                    : `1RM estimado · ${unitLabel(units)}`}
+                {repsOnly
+                  ? `${selected.timed ? 'Segundos' : 'Reps'} · Mejor serie${selected.bodyweight || selected.timed ? ' · ' + loadLabel(stats.latest.weight, 'kg', units, selected.bodyweight) : ''}`
+                  : `1RM estimado · ${unitLabel(units)}`}
               </span>
             </div>
             <div class="pg2-comparison-personal">

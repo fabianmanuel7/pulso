@@ -1077,3 +1077,13 @@ describe('plateTarget', () => {
     ).toBe(-1);
   });
 });
+
+it('precarga el peso de cada serie, sin sustituir un hueco por el máximo', () => {
+  const entry = newEntry({ exId: 'press-banca', library: BIBLIOTECA });
+  const sets = [30, null, 20, 25].map((weight) => ({ weight, reps: 9 }));
+  const next = prefill(entry, { ...sugerencia(30), recommendation: { sets } });
+  expect(next.sets.map((s) => s.weight)).toEqual([30, '', 20, 25]);
+  expect(next.sets.map((s) => s.suggested)).toEqual([true, false, true, true]);
+  expect(next.sets.map((s) => s.reps)).toEqual([9, 9, 9, 9]);
+  expect(next.adaptation?.recommended.sets).toEqual(sets);
+});

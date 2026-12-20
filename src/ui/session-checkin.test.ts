@@ -33,3 +33,22 @@ describe('session check-in', () => {
     expect(accepted[0]).not.toBe(item);
   });
 });
+
+it('identifica el par sin enviar el id interno y distingue las cargas previstas por serie', () => {
+  const prompt = sessionCheckInPrompt(
+    { energy: 4, sleepHours: 7, minutes: 45, soreness: '' },
+    [
+      { exId: 'remo', superset: 'coach-privado', weight: 18 },
+      { exId: 'plancha', superset: 'coach-privado' },
+      { exId: 'curl', sets: 2, sourceUnit: 'kg', recommendation: {
+        sets: [{ weight: 9.77, reps: 12 }, { weight: 12, reps: 8 }],
+      } },
+    ],
+    id => id,
+    'lb',
+  );
+  expect(prompt).toContain('superserie A (1/2)');
+  expect(prompt).toContain('superserie A (2/2)');
+  expect(prompt).not.toContain('coach-privado');
+  expect(prompt).toContain('cargas por serie 9.77/12 kg');
+});

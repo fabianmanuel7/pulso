@@ -24,7 +24,7 @@ import { num } from '@/domain/num';
 import { suggestPlateMode } from '@/domain/plates';
 import { restView } from '@/domain/rest';
 import { HOLD_SECONDS_MAX, entryVolume, MAX_SETS, progress as sessionProgress, validSetReps } from '@/domain/session';
-import { supersetGroups } from '@/domain/supersets';
+import { nextInSuperset, supersetGroups } from '@/domain/supersets';
 import { go } from '@/app/router';
 import type { SupersetGroup } from '@/domain/supersets';
 import type { ActiveEntry, ActiveSession, Unit } from '@/domain/types';
@@ -67,6 +67,8 @@ import { HoldTimer } from './HoldTimer';
 import { timedBasis } from './hold-clock';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
+import { LivePair } from './LivePair';
+import { markedForFocus, nextFocusStep } from './workout-focus';
 import { Ring } from './Ring';
 import { RoutinePickerModal } from './RoutinePickerModal';
 import { toast } from './toast';
@@ -344,6 +346,7 @@ function ExName({ name, simple = false }: { name: string; simple?: boolean }) {
 }
 
 function SetRow(props: {
+  onMarked?: () => void;
   entry: ActiveEntry;
   entryIndex: number;
   setIndex: number;
@@ -431,6 +434,7 @@ function SetRow(props: {
           }
           setMissingReps(false);
           toggleSetAt(i, j);
+          if (!set.done && active.peek()?.entries[i]?.sets[j]?.done) props.onMarked?.();
         }}
       >
         <Icon name="check" />
@@ -533,6 +537,7 @@ function CompletionButton({
 }
 
 function EntryCard(props: {
+  onMarked?: () => void;
   sessionId: string;
   entry: ActiveEntry;
   index: number;
@@ -645,6 +650,7 @@ function EntryCard(props: {
     <div
       class={`ex-card${doneSets === en.sets.length ? ' done' : ''}${props.collapsed ? ' collapsed' : ''}${props.simple ? ' simple-ex-card' : ''}`}
       ref={box}
+      data-session-index={i}
     >
       <div class="ex-head">
         <button
@@ -880,6 +886,7 @@ function EntryCard(props: {
           </div>
           {en.sets.map((_set, j) => (
             <SetRow
+              onMarked={props.onMarked}
               key={j}
               entry={en}
               entryIndex={i}
@@ -1111,10 +1118,7 @@ function EntryList(props: {
   const entries = props.session.entries;
   const autoFocus = props.preferred !== null && props.preferred !== undefined && entries[props.preferred]
     ? props.preferred
-    : Math.max(
-    0,
-    entries.findIndex((entry) => entry.sets.some((set) => !set.done || !validSetReps(set.reps))),
-  );
+    : (nextFocusStep(entries)?.entryIndex ?? 0);
   const expandedIndex = expanded === null ? autoFocus : expanded;
   const groups = supersetGroups(entries);
   const byIndex = new Map<number, SupersetGroup>();
@@ -1150,6 +1154,21 @@ function EntryList(props: {
               }
             : undefined
         }
+        onMarked={group ? () => {
+          const live = active.peek();
+          if (!live || live.id !== props.session.id || live.entries[i]?.superset !== group.id) return;
+          const next = nextInSuperset(live.entries, group, markedForFocus);
+          setExpanded(next?.entryIndex ?? null);
+          if (next && next.entryIndex !== i) {
+            requestAnimationFrame(() => {
+              const button = document.querySelector<HTMLButtonElement>(
+                `[data-session-index="${next.entryIndex}"] .ex-head-title`,
+              );
+              button?.focus({ preventScroll: true });
+              button?.scrollIntoView({ block: 'nearest' });
+            });
+          }
+        } : undefined}
         onPlates={props.onPlates}
         onComplete={props.onComplete}
         collapsed={expandedIndex !== i}
@@ -1170,6 +1189,10 @@ function EntryList(props: {
               Superserie {chunk.group.letter} · {chunk.indices.length} ejercicios · descanso al
               cerrar el par
             </div>
+            <LivePair
+              index={chunk.indices.includes(expandedIndex) ? expandedIndex : chunk.indices[0]}
+              onPlates={() => props.onPlates(chunk.indices.includes(expandedIndex) ? expandedIndex : chunk.indices[0])}
+            />
             {chunk.indices.map(card)}
           </div>
         ) : (

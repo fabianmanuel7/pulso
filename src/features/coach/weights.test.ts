@@ -173,7 +173,11 @@ it('una serie pesada aislada o un rango incompleto no autorizan progresar', () =
   const validate = () => validateCoachPayloadWeights(payload, snapshot({ sessions: [s] })).payload;
   s.plan = [{ exId: 'jalon', sets: 3, repMin: 8, repMax: 12 }];
   s.entries[0].sets = [50, 40, 40].map(weight => ({ weight, reps: 12, done: true }));
-  expect(validate()).toEqual({ exercises: [{ exId: 'jalon' }] });
+  const variable = validate() as { exercises: Record<string, unknown>[] };
+  expect(variable.exercises[0]).not.toHaveProperty('weight');
+  expect(variable.exercises[0]).toMatchObject({
+    recommendation: { sets: [{ weight: 50 }, { weight: 40 }, { weight: 40 }] },
+  });
   s.entries[0].sets[0] = { weight: 40, reps: 10, done: true };
   expect(validate()).toEqual({ exercises: [{ exId: 'jalon' }] });
   s.entries[0].sets[0].reps = 12;
@@ -192,4 +196,38 @@ it('en registros libres evita recomendar tres series más pesadas por una sola s
   const item = { exId: 'jalon', sets: 3, repMin: 6, repMax: 8 };
   const out = validateCoachPayloadWeights({ exercises: [{ ...item, weight: 42.5 }] }, snapshot());
   expect(out.payload).toEqual({ exercises: [item] });
+});
+
+it('el límite compartido con el coach permite 12,8 pero evita 12,04 kg por mano', () => {
+  const last = session('press', 12);
+  last.entries[0].sets = Array.from({ length: 4 }, () => ({ weight: 12, reps: 12, done: true }));
+  last.plan = [{ exId: 'press', sets: 4, repMin: 8, repMax: 12 }];
+  const snap = snapshot({ sessions: [last] });
+  snap.settings.plates = [...PLATES_DEFAULT];
+  snap.settings.bars = BARS_DEFAULT;
+  snap.settings.plateModes.press = 'db2';
+  const input = { items: [12.04, 12.8, 14.5].map((weight) => ({ exId: 'press', weight })) };
+  expect(validateCoachPayloadWeights(input, snap).payload).toEqual({
+    items: [{ exId: 'press' }, { exId: 'press', weight: 12.8 }, { exId: 'press' }],
+  });
+});
+
+it('al retomar el entrenamiento respeta el último tiempo y no permite más lastre', () => {
+  const snap = snapshot({
+    exercises: [{ ...bodyweight, id: 'plancha', tags: ['isometrico'] }],
+    sessions: [session('plancha', 5)],
+    todayIso: '2026-12-15',
+  });
+  const item = { exId: 'plancha', weight: 10, sets: 1, repMin: 30, repMax: 60, targetReps: [60] };
+  const result = validateCoachPayloadWeights({ items: [item] }, snap);
+  expect(result.payload).toMatchObject({
+    items: [
+      {
+        targetReps: [8],
+        repMin: 8,
+        recommendation: { sets: [{ weight: 5, reps: 8 }] },
+      },
+    ],
+  });
+  expect(result.warnings).toHaveLength(1);
 });

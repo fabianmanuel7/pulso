@@ -35,6 +35,7 @@ export interface SupersetPosition {
   size: number;
 }
 
+export const COACH_PAIR_PREFIX = 'coach-';
 const LETTERS = 'ABCDEFGH';
 
 function letterFor(index: number): string {
@@ -179,7 +180,8 @@ export function freshSupersetIds<T extends SupersetMember>(
     }
     let j = i + 1;
     while (j < entries.length && (entries[j]?.superset ?? '') === id) j += 1;
-    const next = used.has(id) ? newSupersetId() : id;
+    // El prefijo identifica los pares que deben validarse al editar la carga.
+    const next = used.has(id) ? (id.startsWith(COACH_PAIR_PREFIX) ? COACH_PAIR_PREFIX : '') + newSupersetId() : id;
     used.add(next);
     for (let k = i; k < j; k += 1) {
       const member = entries[k];

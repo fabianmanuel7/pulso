@@ -457,3 +457,5 @@ body.has-dock .v2-main{padding-bottom:calc(26px + 70px)}
 .pair-info {padding: 0 10px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; line-height: 1.45; overflow-wrap:anywhere}
 .pair-info summary {padding: 12px 0; color:var(--accent-text); cursor:pointer; font-weight:650}
 .pair-info p {margin: 0; padding: 5px 0 10px}
+.pair-conflict {display:grid;gap:8px;padding:10px 0;font-size:13px;line-height:1.4}
+.pair-conflict .row {flex-wrap:wrap;gap:6px}

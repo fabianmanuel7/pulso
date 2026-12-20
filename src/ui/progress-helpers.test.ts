@@ -27,6 +27,7 @@ import {
   historyDate,
   historyIndex,
   compareExerciseSessions,
+  comparisonRows,
   currentWeekSummary,
   exerciseProgressSummary,
   lastStimulusRows,
@@ -594,4 +595,40 @@ it('compara segundos y conserva el lastre de la serie más larga sin atribuir un
   expect(compareExerciseSessions(sessions, 'plancha', true)?.repsDelta).toEqual([5, 14]);
   expect(newPrs(last, {})).toEqual([]);
   expect(prsBefore(sessions, '2027-01-01')).toEqual({});
+});
+
+describe('comparación parcial', () => {
+  it('alinea posiciones completadas y no deduce un total si faltan series o cambió la carga', () => {
+    const before = sesion('2026-09-19', [entrada('press', [serie(100, 8), serie(80, 8), serie(60, 5)])], { unit: 'lb' });
+    const now = sesion('2026-09-20', [entrada('press', [serie(45.36, 9), { ...serie(30, 7), setIndex: 2 }])]);
+    const pair = compareExerciseSessions([before, now], 'press')!;
+    expect(pair.repsDelta).toBeNull();
+    expect(comparisonRows(pair, false).map(row => row.delta)).toEqual([1, undefined, undefined]);
+  });
+
+  it('no atribuye cambios a posiciones duplicadas o desconocidas', () => {
+    const before = sesion('2026-09-19', [entrada('press', [serie(20, 8), { ...serie(20, 10), setIndex: 0 }, serie(null, 8)])]);
+    const now = sesion('2026-09-20', [entrada('press', [serie(20, 10), serie(20, 8), serie(null, 9)])]);
+    const pair = compareExerciseSessions([before, now], 'press')!;
+    expect(comparisonRows(pair, false).every(row => row.delta === undefined)).toBe(true);
+  });
+
+  it('separa el lastre del peso corporal en comparaciones y en la evolución', () => {
+    const before = sesion('2026-09-19', [entrada('fondos', [serie(0, 15), serie(10, 5)])]);
+    const now = sesion('2026-09-20', [entrada('fondos', [serie(22.05, 8)])], { unit: 'lb' });
+    const pair = compareExerciseSessions([before, now], 'fondos', true)!;
+    expect(comparisonRows(pair, true).every(row => row.delta === undefined)).toBe(true);
+    const summary = exerciseProgressSummary([now, before], 'fondos', false, true);
+    expect(summary?.repsTrend.map(p => p.reps)).toEqual([5, 8]);
+    expect(summary?.trend).toEqual([]);
+    expect(summary?.best.e1rm).toBe(0);
+  });
+
+  it('no atribuye al lastre tiempos logrados sin él', () => {
+    const before = sesion('2026-09-19', [entrada('plancha', [serie(0, 90), serie(10, 35)])]);
+    const now = sesion('2026-09-20', [entrada('plancha', [serie(10, 40)])]);
+    const summary = exerciseProgressSummary([now, before], 'plancha', true, true);
+    expect(summary?.repsTrend.map(p => p.reps)).toEqual([35, 40]);
+    expect(summary?.best.reps).toBe(40);
+  });
 });

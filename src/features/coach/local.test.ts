@@ -571,3 +571,24 @@ describe('summarizeLocal', () => {
     expect(head).toContain('5 días de entreno');
   });
 });
+
+it('el respaldo local conserva pesos por serie y la fecha de la pausa', () => {
+  const history: Session = {
+    id: 'variable',
+    date: '2026-09-14',
+    startedAt: '2026-09-14T10:00:00Z',
+    unit: 'kg',
+    entries: [
+      { exId: 'press', sets: [25, 30, 27, 20].map((weight) => ({ weight, reps: 9, done: true })) },
+    ],
+  };
+  const plan = localSuggest(
+    params({
+      sessions: [history],
+      exercises: library().filter((ex) => ['pecho', 'core'].includes(ex.group)),
+    }),
+  );
+  const result = plan.exercises.find((ex) => ex.exId === 'press');
+  expect(result?.recommendation?.sets.map((set) => set.weight)).toEqual([25, 30, 27, 20]);
+  expect(result?.targetReps).toEqual([9, 9, 9, 9]);
+});

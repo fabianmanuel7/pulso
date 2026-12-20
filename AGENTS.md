@@ -175,8 +175,10 @@ router (`src/app/router.ts`) guarda `{tab, sub}` en un signal y escucha `hashcha
 más `basis`, `cue`, `notes`, `restSec` y supersets). Al empezar, `buildAdaptiveDecision()` compara
 el snapshot real de la prescripción con sesiones comparables. Propone reps concretas por serie dentro
 del rango; solo sube cuando todas las series llegan al máximo con una carga uniforme y esfuerzo no alto.
-Si los discos activos y el modo se conocen, el salto usa `solvePlates()` y el modo que comparte la
-calculadora; en máquinas, peso corporal o inventario desconocido usa el incremento habitual. Baja tras
+Si los discos activos y el modo se conocen, `nextPlateLoad()` usa `solvePlates()` con un mínimo
+del 1 % acotado a 100–500 g, un máximo del 25 % y preferencia por montajes sencillos cercanos.
+Conserva los pesos por índice en `recommendation.sets` y en la sesión. Pasa `todayIso` para evitar
+subidas tras 14 días sin ese ejercicio. Sin discos usa el incremento habitual cuando corresponda. Baja tras
 dos intentos completos bajo el mínimo a la misma carga y con RPE alto o dificultad reportada. Registra
 el origen de cada salto; tras dos fallos del mismo salto consolida la carga anterior. Reintenta al bajar
 el RPE a iguales carga/reps o después de dos sesiones completas al tope en el origen. El feedback de
@@ -206,6 +208,8 @@ series marcadas, se calcula el RPE medio y el día queda `done` en el calendario
   que ambas cargas se puedan dejar montadas al mismo tiempo. La barra del kit ocupa los dos
   mangos ajustables. El mango de hierro es independiente y comparte el inventario de discos.
   `pair-plates.ts` busca un reparto simultáneo sin cambiar los pesos y `PairInfo.tsx` lo explica.
+  `bars.spareIron` permite reservar el único mango independiente si no se fijó el mango por ejercicio.
+  `state/pairs.ts` comprueba las cargas pendientes al usar Discos y al registrar, sin alterar series hechas.
   Al separar un par, restaura el descanso normal. Respeta las rutinas manuales y la repetición exacta.
 - **Modo súper simple** (`settings.simpleWorkoutMode`, apagado de fábrica): Ajustes → Entrenamiento lo
   guarda por perfil. `App.tsx` aplica la vista focal cuando hay sesión activa en Hoy y `SessionCard.tsx`
@@ -346,8 +350,11 @@ evitan que un borrado resucite. `applySyncedState` **no re-sella** el estado a p
 
 ### PWA
 
-`public/sw.js`: precarga del shell y **network-first con respaldo en caché** (sin hashes de archivo,
-cache-first congelaría versiones). Mismo SW para las notificaciones de descanso. Se registra en producción con HTTPS o localhost. El build va sin sourcemaps porque Pages publica `dist/` entero.
+`public/sw.js` precarga el HTML y los archivos de la compilación con sus hashes de integridad.
+Las vistas secundarias cargan bajo demanda. Espera al cierre de las pestañas antes de activar
+otra versión para mantener disponibles sus módulos sin conexión. Las guías usan red con respaldo
+en caché. El mismo SW gestiona los avisos de descanso. Se registra en producción con HTTPS o localhost.
+El build va sin sourcemaps porque Pages publica `dist/` entero.
 
 ---
 

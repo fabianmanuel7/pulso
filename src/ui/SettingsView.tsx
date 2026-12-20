@@ -508,7 +508,7 @@ function SecEntreno() {
         />
         <SwitchRow
           label="Superseries"
-          hint="El coach y el editor pueden emparejar dos ejercicios: series seguidas y descanso al cerrar el par"
+          hint="El Coach empareja ejercicios que puedas dejar preparados. Descansa al cerrar cada ronda."
           value={st.supersets}
           onChange={(v) => setSettingsPath('supersets', v)}
         />
@@ -961,6 +961,14 @@ function SecDiscos() {
               max={50}
               onChange={(v) => setSettingsPath('bars.mancuerna', v)}
             />
+            {eq.mancuernas_ajustables && (
+              <SwitchRow
+                label="Mango de hierro extra para superseries"
+                hint="Permite preparar una mancuerna junto a la barra o al par del kit. Comparte los mismos discos."
+                value={bars.spareIron === true}
+                onChange={(v) => setSettingsPath('bars.spareIron', v)}
+              />
+            )}
             <NumRow
               label="Mango de hierro (kg)"
               hint="Solo para una mancuerna"

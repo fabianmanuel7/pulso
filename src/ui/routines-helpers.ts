@@ -16,6 +16,7 @@
  */
 
 import { addDays } from '@/domain/dates';
+import { orderForMounts } from '@/features/coach/mounts';
 import {
   firstString,
   normalizeCoachRoutineItem,
@@ -364,7 +365,8 @@ export function generateAuto(
     };
   });
 
-  const items: AutoItem[] = richItems(input, prescribed).map((row) => ({
+  const ordered = orderForMounts(richItems(input, prescribed), input);
+  const items: AutoItem[] = ordered.map((row) => ({
     exId: row.exId,
     name: row.name,
     group: groupLabel(row.group),
@@ -372,7 +374,9 @@ export function generateAuto(
     repMin: row.repMin,
     repMax: row.repMax,
     rest: row.rest,
-    weight: row.weight > 0 ? row.weight : null,
+    // Un peso fijo en la plantilla anularía la progresión por serie al empezar.
+    weight: row.weight > 0 && !row.recommendation?.sets.some(set => set.weight !== row.weight)
+      ? row.weight : null,
     basis: row.basis,
     notes: row.notes,
   }));

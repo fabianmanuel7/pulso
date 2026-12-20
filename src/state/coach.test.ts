@@ -1815,3 +1815,124 @@ it('importa Plancha por segundos sin confundir los formatos de sesión', () => {
     { timed: true, sets: [{ reps: 135 }, { reps: 135 }] },
   ]);
 });
+
+it('reconstruye cada carga y objetivo al aplicar una propuesta excesiva de Gemini tras una pausa', async () => {
+  const exId = pressId();
+  store.rememberPlateMode(exId, 'none');
+  seedSessions([
+    {
+      ...SESION,
+      date: addDays(today(), -14),
+      entries: [
+        { exId, sets: [20, 25, 30].map((weight, i) => ({ weight, reps: 10 - i, done: true })) },
+      ],
+    },
+  ]);
+  const request = {
+    name: NOMBRE,
+    exId,
+    sets: 3,
+    weight: 30,
+    repMin: 8,
+    repMax: 12,
+    targetReps: [12, 9, 12],
+  };
+  const gen = makeGen([res(JSON.stringify({ title: 'Empuje', exercises: [request] }))]);
+  const response = await coach.runCoachTask('suggest', {}, { generateFn: gen });
+  const payload = response.payload as { exercises: Record<string, unknown>[] };
+  expect(payload.exercises[0].weight).toBeUndefined();
+  const { items } = coach.resolveCoachItems(payload.exercises, { gemini: true });
+  const entry = sessionState.startFromPlan(items, { name: 'Empuje' }).entries[0];
+  expect(entry.sets.map((s) => s.weight)).toEqual([20, 25, 30]);
+  expect(entry.sets.map((s) => s.reps)).toEqual([10, 9, 8]);
+  expect(entry.sets.map((s) => s.target)).toEqual([10, 9, 8]);
+  expect(entry.adaptation?.recommended.sets).toEqual([
+    { weight: 20, reps: 10 },
+    { weight: 25, reps: 9 },
+    { weight: 30, reps: 8 },
+  ]);
+  expect(entry.basis).toContain('pausa');
+});
+
+it.each(['ia', 'local'] as const)(
+  'mantiene las cargas por serie del calendario de %s al cambiar de unidad',
+  async (source) => {
+    const { todayPlan } = await import('@/ui/hoy-helpers');
+    const exId = pressId();
+    store.patchSettings({ units: 'lb' });
+    store.rememberPlateMode(exId, 'none');
+    const loads = [20, 25, 30];
+    const targetReps = [10, 9, 8];
+    seedSessions([
+      {
+        ...SESION,
+        unit: 'lb',
+        date: addDays(INICIO_SEMANA, -14),
+        entries: [
+          { exId, sets: loads.map((weight, i) => ({ weight, reps: targetReps[i], done: true })) },
+        ],
+      },
+    ]);
+    const exercise = {
+      exId,
+      name: NOMBRE,
+      sets: 3,
+      repMin: 8,
+      repMax: 12,
+      targetReps,
+      weight: source === 'ia' ? 30 : 20,
+      recommendation: {
+        sets: loads.map((weight, i) => ({
+          weight: source === 'ia' ? 499 : weight,
+          reps: targetReps[i],
+        })),
+      },
+    };
+    coach.applyWeek(
+      {
+        source,
+        days: [{ date: INICIO_SEMANA, type: 'entreno', exercises: [exercise] }],
+      },
+      INICIO_SEMANA,
+    );
+    store.patchSettings({ units: 'kg' });
+    const plan = todayPlan(
+      store.schedule.value[INICIO_SEMANA],
+      store.routines.value,
+      [],
+      INICIO_SEMANA,
+    );
+    const entry = sessionState.startFromPlan(plan.items, { name: 'Plan' }).entries[0];
+    expect(entry.sets.map((set) => set.weight)).toEqual([9.07, 11.34, 13.61]);
+    expect(entry.sets.map((set) => set.target)).toEqual(targetReps);
+    expect(entry.adaptation?.recommended.sets.map((set) => set.weight)).toEqual([
+      9.07, 11.34, 13.61,
+    ]);
+  },
+);
+
+it('guardar una rutina local con cargas variables evita fijar el mínimo', () => {
+  const exId = pressId();
+  store.rememberPlateMode(exId, 'none');
+  const sets = [20, 25, 30].map((weight) => ({ weight, reps: 9, done: true }));
+  seedSessions([{ ...SESION, date: today(), entries: [{ exId, sets }] }]);
+  const { routine } = coach.applySuggestionAsRoutine({
+    source: 'local',
+    title: 'Empuje',
+    exercises: [
+      {
+        exId,
+        name: NOMBRE,
+        sets: 3,
+        repMin: 8,
+        repMax: 12,
+        weight: 20,
+        targetReps: [9, 9, 9],
+        recommendation: { sets },
+      },
+    ],
+  });
+  expect(routine?.items[0].weight).toBeNull();
+  const entry = sessionState.startFromRoutine(routine!.id)!.entries[0];
+  expect(entry.sets.map((set) => set.weight)).toEqual([20, 25, 30]);
+});
