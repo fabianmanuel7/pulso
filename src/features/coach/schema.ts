@@ -35,8 +35,15 @@ const EXERCISE: ResponseSchema = {
     sets: { type: 'INTEGER', description: 'Series del ejercicio' },
     repMin: { type: 'INTEGER', description: 'Mínimo de repeticiones o segundos si es isométrico' },
     repMax: { type: 'INTEGER', description: 'Máximo de repeticiones o segundos si es isométrico' },
-    basis: { type: 'STRING', description: 'Explicación breve del peso y el objetivo de repeticiones.' },
-    targetReps: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'Un objetivo por serie dentro del rango indicado.' },
+    basis: {
+      type: 'STRING',
+      description: 'Explicación breve del peso y el objetivo de repeticiones.',
+    },
+    targetReps: {
+      type: 'ARRAY',
+      items: { type: 'INTEGER' },
+      description: 'Un objetivo por serie dentro del rango indicado.',
+    },
     weight: {
       type: 'NUMBER',
       description:
@@ -54,6 +61,10 @@ const EXERCISE: ResponseSchema = {
     equip: { type: 'STRING', description: 'Clave de material, o "" si es peso corporal' },
     type: { type: 'STRING', description: 'fuerza|cardio|movilidad…; solo para ejercicios nuevos' },
     unilateral: { type: 'BOOLEAN', description: 'true si es a una mano o por lado' },
+    timed: {
+      type: 'BOOLEAN',
+      description: 'true si es isométrico; repMin, repMax y targetReps pasan a segundos',
+    },
     desc: { type: 'STRING', description: 'Una frase corta del ejercicio nuevo' },
   },
   required: ['name', 'sets', 'repMin', 'repMax', 'rest'],

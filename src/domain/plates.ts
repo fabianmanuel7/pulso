@@ -22,7 +22,7 @@
  */
 import { UNILATERAL_RX } from './match';
 import { int, num, round, sum } from './num';
-import { toKg } from './units';
+import { fromKg, toKg } from './units';
 import type { Exercise, BarType, BarWeights, PlateModeKey, PlateStock, Unit } from './types';
 
 /* ---------- normalización del formato (entrada única) ---------- */
@@ -512,4 +512,19 @@ export function plateTone(kg: unknown): string {
 export function plateSummary(res: PlateSolution): string {
   if (!res.perHole.length) return 'solo la barra';
   return res.perHole.map((p) => plateLabel(p.kg, p.srcW, p.srcUnit, p.n)).join(' + ');
+}
+
+/** Escalones manuales, sin el umbral de progresión automática. */
+export function plateSteps(current: number, opts: SolveOpts, compatible: (weight: number) => boolean = () => true) {
+  const spec = modeSpec(opts.mode);
+  if (!spec.places) return [undefined, undefined] as const;
+  const base = handleKgFor(spec, opts);
+  const sums = enumerateSums(capsFor(inventory(opts.plates), spec.key), discLimit(spec, opts));
+  const values = [...sums.keys()]
+    .map((n) => round(fromKg(base + (2 * n) / 1e9, opts.unit ?? 'kg'), 2))
+    .filter((n) => n > 0 && n <= 999)
+    .sort((a, b) => a - b);
+  const up = values.find((n) => n > current && compatible(n));
+  const down = values.reverse().find((n) => n < current && compatible(n));
+  return [down, up] as const;
 }

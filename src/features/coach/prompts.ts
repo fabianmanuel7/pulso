@@ -26,6 +26,7 @@
 import { AI_EXERCISE_SCHEMA } from '@/domain/ai-exercise';
 import { EXERCISE_TYPES, GROUPS, goalLabel } from '@/domain/data';
 import { int } from '@/domain/num';
+import { HOLD_SECONDS_MAX } from '@/domain/prescription';
 import { trunc } from '@/domain/text';
 import { PLAN_RESPONSE_SCHEMA, SUGGEST_RESPONSE_SCHEMA } from './schema';
 import type { BuildRequestOpts, ChatMessage, CoachRequest, CoachTask } from './types';
@@ -41,6 +42,7 @@ export const DEFAULT_SYSTEM = [
   '- Respeta la prioridad muscular, el esfuerzo, el orden pedido y la recuperación. A igualdad de condiciones, agrupa ejercicios que compartan montaje, después los de pocos cambios de discos. Evita alternar barra del kit y mancuernas si exige desmontar.',
   '- Si las series tienen cargas distintas conserva la progresión de cada una. No extiendas la carga máxima o final al resto. Tras 14 días o más sin ese ejercicio, evita aumentar la carga, las reps o la duración al volver.',
   '- Aplica sobrecarga progresiva usando el historial y los récords. Fija un peso objetivo solo cuando los datos lo permitan.',
+  '- Tras una sesión completa sin dificultad, en ejercicios de peso corporal sin lastre propone una repetición adicional en la serie más débil. En isométricos propone hasta 5 s más en una sola serie. Respeta el rango y no añadas lastre automáticamente.',
   '- Tú tomas las decisiones principales del entrenamiento: estrategia, distribución de días y bloques, selección y orden de ejercicios, series, rangos de reps, progresión de carga/reps, cambios y descansos. Decide a partir del objetivo, disponibilidad, MEMORIA DEL COACH, check-in/estado actual y sesiones reales; no delegues esas decisiones en una propuesta previa.',
   '- Antes de programar, contrasta el estado o check-in actual con la memoria y el historial: el estado de hoy define qué es tolerable ahora; la memoria aporta preferencias/límites confirmados; el historial muestra rendimiento y adherencia. Distingue siempre hechos registrados de inferencias.',
   '- Elige una estrategia que cubra el objetivo y los días disponibles, respete recuperación y priorice ejercicios que el usuario puede hacer. Ajusta el bloque (volumen, intensidad, frecuencia y selección) cuando la evidencia o una petición concreta lo justifique; no conserves una estructura por inercia.',
@@ -170,7 +172,7 @@ export const CREATION_INSTRUCTION = [
   '```crear',
   `[${AI_EXERCISE_SCHEMA}]`,
   '```',
-  `Campos: "name" (obligatorio, no repetir ninguno de la lista); "group" (una de: ${GROUPS.map((g) => g.key).join(', ')}); "equip" (una clave simple del EQUIPAMIENTO del usuario, o "" si es peso corporal); "type" (${EXERCISE_TYPES.join('|')}); "sets"/"rest"/"repMin"/"repMax" (por defecto 3/120/8/12); "unilateral" (true si es a una mano o por lado) y "desc" (una frase corta).`,
+  `Campos: "name" (obligatorio, no repetir ninguno de la lista); "group" (una de: ${GROUPS.map((g) => g.key).join(', ')}); "equip" (una clave simple del EQUIPAMIENTO del usuario, o "" si es peso corporal); "type" (${EXERCISE_TYPES.join('|')}); "sets"/"rest"/"repMin"/"repMax" (por defecto 3/120/8/12); "unilateral" (true si es a una mano o por lado); "timed" (true solo para isométricos: repMin/repMax/targetReps son segundos, hasta ${HOLD_SECONDS_MAX}) y "desc" (una frase corta).`,
   'Un ejercicio nuevo se propone SIEMPRE con sus atributos completos: sin grupo y material no se puede crear.',
   'Si el ejercicio que quieres proponer YA está en la lista, NO uses el bloque: nómbralo con su nombre exacto.',
   'El bloque describe la propuesta; la app NO la crea hasta que el usuario lo confirme. Si no hay nada nuevo, no pongas el bloque.',
@@ -338,7 +340,8 @@ export function buildRequest(task: CoachTask, opts: BuildRequestOpts = {}): Coac
      y los nuevos se piden con "isNew":true dentro del propio ejercicio) y en
      analyze no se propone nada. */
   if (opts.routine !== false && task === 'chat') system += `\n\n${ROUTINE_INSTRUCTION}`;
-  if (opts.routine !== false && task === 'chat' && opts.supersets) system += '\n' + supersetLine(opts).join('\n');
+  if (opts.routine !== false && task === 'chat' && opts.supersets)
+    system += '\n' + supersetLine(opts).join('\n');
   if (opts.create !== false && task === 'chat') system += `\n\n${CREATION_INSTRUCTION}`;
   if (opts.importHistory !== false && task === 'chat')
     system += `\n\n${HISTORY_IMPORT_INSTRUCTION}`;

@@ -347,3 +347,52 @@ describe('progresión con material y pausas', () => {
     expect(timed.basis).not.toMatch(/snapshot|adaptativo|reps/);
   });
 });
+
+describe('ejercicios de peso corporal sin lastre', () => {
+  const decide = (history: Session[], extra = {}) =>
+    buildAdaptiveDecision(options(history, { bodyweight: true, ...extra }));
+
+  it('suma una repetición a la última serie más débil y distingue una máquina sin peso anotado', () => {
+    const last = session('2026-09-01', [12, 10, 10, 8], 0, 7);
+    last.entries[0].sets.forEach((s) => { s.weight = null; });
+    expect(buildAdaptiveDecision(options([last])).targetSetIndex).toBeUndefined();
+    for (const plan of [last.plan, undefined]) {
+      const result = decide([{ ...last, plan }]);
+      expect(result.targetReps).toEqual([12, 10, 10, 9]);
+      expect(result.recommendation.sets.every(s => s.weight === null)).toBe(true);
+    }
+    last.entries[0].sets[0].weight = 0;
+    expect(decide([last]).targetSetIndex).toBe(3);
+  });
+
+  it('evita aumentos al volver, con esfuerzo alto, dificultad, falta de tiempo o series omitidas', () => {
+    const last = session('2026-09-01', [12, 10, 10, 8], 0);
+    expect(decide([last], { todayIso: '2026-09-15' }).targetSetIndex).toBeUndefined();
+    expect(decide([{ ...last, partial: true }]).targetSetIndex).toBeUndefined();
+    for (const feedback of ['difficulty', 'time'] as const) {
+      last.entries[0].adaptation = { recommended: { sets: [] }, feedback };
+      expect(decide([last]).targetSetIndex).toBeUndefined();
+    }
+    delete last.entries[0].adaptation;
+    last.entries[0].sets[1].rpe = 9;
+    expect(decide([last]).targetSetIndex).toBeUndefined();
+    last.entries[0].sets.splice(1, 1);
+    expect(decide([last]).targetSetIndex).toBeUndefined();
+  });
+
+  it('respeta el peso corporal indicado tras una sesión con lastre', () => {
+    const last = session('2026-09-01', [12, 10, 10, 8], 5);
+    const result = decide([last], { prescription: { ...prescription, weight: 0 } });
+    expect(result.weightAvailable).toBe(false);
+    expect(result.targetReps).toEqual([8, 8, 8, 8]);
+  });
+
+  it('solo plantea lastre como opción tras dos sesiones al tope y con margen registrado', () => {
+    const history = [1, 4].map(d => session('2026-09-0' + d, [12, 12, 12, 12], 0, 7));
+    const out = decide(history);
+    expect(out.basis).toContain('puedes probar un lastre ligero');
+    expect(out.weightAvailable).toBe(false);
+    history[0].entries[0].sets[0].rpe = null;
+    expect(decide(history).basis).not.toContain('puedes probar');
+  });
+});

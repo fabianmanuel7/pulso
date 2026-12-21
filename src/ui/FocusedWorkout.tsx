@@ -33,6 +33,8 @@ import { HoldTimer } from './HoldTimer';
 import { timedBasis } from './hold-clock';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
+import { WeightSteps } from './WeightSteps';
+import { ApplyPendingWeight } from './ApplyPendingWeight';
 import { LivePair } from './LivePair';
 import { keepManualRestFocus } from './rest-controls-focus';
 import { LiveCoach } from './LiveCoach';
@@ -49,8 +51,6 @@ import {
 import '../styles/workout-focus.css';
 
 const FOCUS_FORM = 'focused-workout-series';
-
-const fmtWeightStep = (value: number, unit: Unit): string => `${inputNum(value)} ${unit}`;
 
 function FocusRest() {
   const state = rest.value;
@@ -195,7 +195,6 @@ function FocusEntry({
   const previous = step.setIndex > 0 ? entry.sets[step.setIndex - 1] : null;
   const last = lastEntry(history.value, entry.exId);
   const lastSet = last?.entry.sets.filter((set) => set.done).at(-1);
-  const weightStep = unit === 'lb' ? 5 : 2.5;
   const exercise = exercises.value.find((item) => item.id === entry.exId);
   const timed = isTimedEntry(entry) || exercise?.tags?.includes('isometrico');
   const repsLabel = timed ? 's' : 'reps';
@@ -389,24 +388,7 @@ function FocusEntry({
             ))}
           </div>
           {(!timed || current.weight !== '') && (
-            <div class="fw-rep-shortcuts fw-weight-shortcuts" role="group" aria-label="Ajustar peso sin teclado">
-              <span>Peso · {fmtWeightStep(weightStep, unit)}</span>
-              {([-weightStep, weightStep] as const).map((delta) => (
-                <button
-                  key={delta}
-                  type="button"
-                  class="btn"
-                  aria-label={`${delta > 0 ? 'Sumar' : 'Restar'} ${fmtWeightStep(weightStep, unit)}`}
-                  onClick={() => {
-                    const live = readLive();
-                    if (!live) return;
-                    editSet(step.entryIndex, step.setIndex, 'weight', Math.max(0, Math.round(((num(live.weight) || 0) + delta) * 100) / 100));
-                  }}
-                >
-                  {delta > 0 ? '+' : '−'}{fmtWeightStep(weightStep, unit)}
-                </button>
-              ))}
-            </div>
+            <WeightSteps index={step.entryIndex} series={step.setIndex} focused guard={() => !!readLive()} />
           )}
           {missingReps ? (
             <div id="focus-reps-error" class="tiny warn fw-cue" role="alert">
@@ -696,6 +678,7 @@ export function FocusedWorkout({
       {options ? (
         <Modal title="Opciones de entrenamiento" onClose={() => setOptions(false)}>
           <div class="col">
+            {step && <ApplyPendingWeight index={step.entryIndex} onClose={() => setOptions(false)} />}
             {step && (
               <button type="button" class="btn" onClick={() => {
                 setOptions(false);

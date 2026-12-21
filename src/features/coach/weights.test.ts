@@ -231,3 +231,28 @@ it('al retomar el entrenamiento respeta el último tiempo y no permite más last
   });
   expect(result.warnings).toHaveLength(1);
 });
+
+it('completa el objetivo de peso corporal si Gemini omite las series y respeta una propuesta más suave', () => {
+  const last = session('dominadas', 0);
+  last.entries[0].sets = [12, 10, 10, 8].map(reps => ({ done: true, weight: null, reps, rpe: 7 }));
+  const item = { exId: 'dominadas', weight: 0, sets: 4, repMin: 8, repMax: 12 };
+  last.plan = [item];
+  const check = (targetReps?: number[]) => validateCoachPayloadWeights(
+    { exercises: [{ ...item, targetReps }] }, snapshot({ sessions: [last] }),
+  ).payload;
+  expect(check()).toMatchObject({ exercises: [{ targetReps: [12, 10, 10, 9] }] });
+  expect(check([12, 12, 12, 12])).toMatchObject({ exercises: [{ targetReps: [12, 10, 10, 9] }] });
+  expect(check([9, 9, 9, 8])).toMatchObject({ exercises: [{ targetReps: [9, 9, 9, 8] }] });
+  last.entries[0].sets[3].rpe = 9;
+  expect(check([12, 12, 12, 12])).toMatchObject({ exercises: [{ targetReps: [12, 10, 10, 8] }] });
+});
+
+it('limita la subida de duración a cinco segundos en una serie de la plancha', () => {
+  const ex = { ...bodyweight, id: 'plancha', tags: ['isometrico'] };
+  const last = session(ex.id, 0);
+  last.entries[0].sets = [45, 35, 30].map(reps => ({ done: true, weight: null, reps }));
+  const item = { exId: ex.id, sets: 3, repMin: 30, repMax: 60, targetReps: [60, 60, 60] };
+  const snap = snapshot({ sessions: [last], exercises: [ex] });
+  expect(validateCoachPayloadWeights({ items: [item] }, snap).payload)
+    .toMatchObject({ items: [{ targetReps: [45, 35, 35] }] });
+});

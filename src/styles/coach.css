@@ -305,3 +305,34 @@
 .coach-suggest .btn {
   min-height: 44px;
 }
+
+.coach-sets {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+.coach-sets > div {
+  display: grid;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text-2);
+}
+.coach-sets span:first-child, .coach-sets span:nth-last-of-type(1) {
+  min-width: 73px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 12px;
+}
+.coach-sets strong {
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 5px 0;
+}
+.coach-sets strong.changed {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}

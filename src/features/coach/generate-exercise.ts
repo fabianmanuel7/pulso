@@ -34,6 +34,7 @@ import type { EquipmentMap } from '@/domain/data';
 import { fmtVol } from '@/domain/format';
 import { UNILATERAL_RX } from '@/domain/match';
 import { norm } from '@/domain/text';
+import { HOLD_SECONDS_MAX } from '@/domain/prescription';
 import type { Exercise, Session } from '@/domain/types';
 
 import { parseJSON } from './parse';
@@ -56,7 +57,8 @@ export const GENERATOR_SYSTEM = [
   '- Responde SOLO con el JSON pedido: sin markdown, sin texto fuera del JSON, sin bloques ```consulta ni ```memoria.',
   `- "group" debe ser EXACTAMENTE uno de: ${GROUP_KEYS}.`,
   '- "equip" vacío (= peso corporal) o UNA clave simple de la lista de material que te paso en la petición (por ejemplo mancuernas_ajustables, barra_olimpica o banco_dominadas); prohíbo compuestos (a&b|c) y todo material que no esté en su inventario.',
-  '- "type" ∈ compuesto | aislado | cardio | movilidad; "sets" 1-12, "rest" 0-600 s, "repMin" y "repMax" 1-100 con repMin <= repMax.',
+  '- "type" ∈ compuesto | aislado | cardio | movilidad; "sets" 1-12, "rest" 0-600 s, "repMin" y "repMax" 1-100 para repeticiones, siempre con repMin <= repMax.',
+  `- "timed" es booleano y true SOLO para una isometría: en ese caso repMin y repMax son segundos enteros (máximo ${HOLD_SECONDS_MAX}); si no, false. Una plancha o sostén de peso corporal usa "equip":"".`,
   '- Si "unilateral" es true, el "name" DEBE contener «unilateral» / «a una mano» / «por brazo» (o «por pierna»); si es false, no lo lleve.',
   '- "desc": UNA frase en español con la clave técnica de la ejecución.',
   '- Nada de ejercicios que lastimen la espalda baja con cargas imposibles; prioriza el material que el usuario tiene activo.',
@@ -302,6 +304,7 @@ export function parseProposals(text: string, ctx: ParseContext): ParseOutcome {
         repMin: raw.repMin as number | undefined,
         repMax: raw.repMax as number | undefined,
         unilateral: raw.unilateral === true || raw.unilateral === 'true',
+        timed: raw.timed === true,
         desc: asText(raw.desc),
       },
       ctx.library,
@@ -338,6 +341,7 @@ export function parseProposals(text: string, ctx: ParseContext): ParseOutcome {
       rest: draft.rest,
       repMin: draft.repMin,
       repMax: draft.repMax,
+      ...(draft.timed ? { timed: true } : {}),
       unilateral: info.unilateral,
       desc: info.desc,
       notes,

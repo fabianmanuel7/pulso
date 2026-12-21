@@ -117,3 +117,18 @@ describe('aprendizaje por perfil', () => {
     expect(learn(history).some((p) => p.title === 'Duración')).toBe(false);
   });
 });
+
+it('aprende de series sin lastre y separa segundos de repeticiones y descansos', () => {
+  const history = [1, 2, 3, 4].map(day => session(day, 6 + day, 0));
+  for (const s of history) for (const set of s.entries[0].sets) set.weight = null;
+  const bw = { ...exercise, bw: true };
+  const compare = (ex: Exercise) => learningPatterns(history, [ex], '2026-09-29');
+  expect(compare(exercise)).toEqual([]);
+  expect(compare(bw)[0].evidence).toContain('subiste repeticiones');
+  for (const s of history) s.entries[0].timed = true;
+  expect(compare(bw)).toEqual([]);
+  const result = compare({ ...bw, tags: ['isometrico'] });
+  expect(result).toHaveLength(1);
+  expect(result[0].evidence).toContain('subiste segundos');
+  expect(result[0].evidence).not.toContain('repeticiones');
+});

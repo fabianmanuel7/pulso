@@ -325,6 +325,14 @@ describe('startSession', () => {
     });
   });
 
+  it('mantiene los objetivos individuales aunque el plan no incluya un snapshot de cargas', () => {
+    const targetReps = [12, 10, 10, 9];
+    const plan = [{ exId: 'press-banca', sets: 4, repMin: 8, repMax: 12, weight: 0, targetReps }];
+    const entry = nuevaSesion({ exIds: undefined, plan }).entries[0];
+    expect(entry.sets.map(s => s.reps)).toEqual(targetReps);
+    expect(entry.sets.map(s => s.target)).toEqual(targetReps);
+  });
+
   it('sin basis en el plan se queda el de la sugerencia y las reps son la media', () => {
     const session = nuevaSesion({
       exIds: undefined,
@@ -418,15 +426,37 @@ describe('editar una serie (el valor se arrastra hacia ABAJO)', () => {
   it('las series ya marcadas no se tocan: esas ya se hicieron', () => {
     const marcada = marcar(base, 0, 1, true)!.session;
     const next = editSetField(marcada, 0, 0, 'weight', 65);
-    expect(next.entries[0]?.sets.map((s) => s.weight)).toEqual([65, 60, 65, 65]);
+    expect(next.entries[0]?.sets.map((s) => s.weight)).toEqual([65, 60, 60, 60]);
   });
 
-  it('el caso fijado: 75/75/60/75 y después 75/80/60/80', () => {
+  it('una serie hecha termina el bloque aunque se vuelva a editar', () => {
     const marcada = marcar(base, 0, 2, true)!.session;
     const primera = editSetField(marcada, 0, 0, 'weight', 75);
-    expect(primera.entries[0]?.sets.map((s) => s.weight)).toEqual([75, 75, 60, 75]);
+    expect(primera.entries[0]?.sets.map((s) => s.weight)).toEqual([75, 75, 60, 60]);
     const segunda = editSetField(primera, 0, 1, 'weight', 80);
-    expect(segunda.entries[0]?.sets.map((s) => s.weight)).toEqual([75, 80, 60, 80]);
+    expect(segunda.entries[0]?.sets.map((s) => s.weight)).toEqual([75, 80, 60, 60]);
+  });
+
+  it('conserva los escalones de una pirámide y compara cada campo por separado', () => {
+    const first = editSetField(base, 0, 0, 'weight', 9.77);
+    const pyramid = editSetField(first, 0, 2, 'weight', 12);
+    const next = editSetField(pyramid, 0, 0, 'weight', 10.54);
+    expect(next.entries[0].sets.map(s => s.weight)).toEqual([10.54, 10.54, 12, 12]);
+    const varied = setSet(next, 0, 1, { reps: '' });
+    const changed = editSetField(setSet(varied, 0, 2, { reps: 6 }), 0, 0, 'reps', 9);
+    expect(changed.entries[0].sets.map(s => s.reps)).toEqual([9, 9, 6, 8]);
+  });
+
+  it('rellena vacíos sin atravesar un cero ni saltar a un bloque igual posterior', () => {
+    const varied = setSet(setSet(base, 0, 1, { weight: '' }), 0, 2, { weight: 0 });
+    expect(editSetField(varied, 0, 0, 'weight', 70).entries[0].sets.map(s => s.weight))
+      .toEqual([70, 70, 0, 60]);
+  });
+
+  it('corregir una serie registrada no modifica la prescripción pendiente', () => {
+    const done = marcar(base, 0, 0, true)!.session;
+    expect(editSetField(done, 0, 0, 'weight', 72).entries[0].sets.map(s => s.weight))
+      .toEqual([72, 60, 60, 60]);
   });
 
   it('nunca toca las series de arriba ni las de otros ejercicios', () => {

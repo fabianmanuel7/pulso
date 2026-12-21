@@ -1,4 +1,4 @@
-import { sessionDate, setKg } from '@/domain/analytics';
+import { isTimedEntry, sessionDate, setKg } from '@/domain/analytics';
 import { addDays, diffDays, iso } from '@/domain/dates';
 import type { Exercise, Session, SessionEntry } from '@/domain/types';
 
@@ -31,14 +31,27 @@ function completion(session: Session): boolean | null {
   return [...targets.values()].every((left) => left <= 0);
 }
 
-function attempt(session: Session, entry: SessionEntry, date: string): Attempt | null {
+function attempt(
+  session: Session,
+  entry: SessionEntry,
+  date: string,
+  ex: Exercise,
+): Attempt | null {
+  const timed = isTimedEntry(entry);
   const plan = session.plan?.find((item) => item.exId === entry.exId);
   if (
     entry.adaptation?.feedback === 'time' ||
     !entry.sets.length ||
     (plan?.sets && plan.sets !== entry.sets.length) ||
     (session.unit !== 'kg' && session.unit !== 'lb') ||
-    entry.sets.some((set) => !set.done || !(set.reps > 0) || !(setKg(set, session.unit) > 0))
+    timed !== !!ex.tags?.includes('isometrico') ||
+    entry.sets.some(
+      (set, i) =>
+        !set.done ||
+        !(set.reps > 0) ||
+        (set.setIndex ?? i) !== i ||
+        (!ex.bw && !timed && !(setKg(set, session.unit) > 0)),
+    )
   )
     return null;
   return {
@@ -96,7 +109,9 @@ export function learningPatterns(
   const history = sessions
     .filter(
       (s) =>
-        !s.demo && s.entries.some((entry) => entry.sets.some((set) => set.done && set.reps > 0)),
+        !s.demo &&
+        s.source !== 'demo' &&
+        s.entries.some((entry) => entry.sets.some((set) => set.done && set.reps > 0)),
     )
     .map((s) => ({ s, date: sessionDate(s) }))
     .filter(({ date }) => date >= since && date <= todayIso && iso(date) === date)
@@ -151,11 +166,12 @@ export function learningPatterns(
       if (s.partial || !entry.sets.some((set) => set.done && set.reps > 0)) continue;
       stat.days.add(date);
       if (entry.adaptation?.feedback === 'difficulty') stat.difficult.add(date);
-      if (ex.bw || ex.tags?.includes('isometrico')) continue;
-      const current = attempt(s, entry, date);
+      const current = attempt(s, entry, date, ex);
       if (!current) continue;
       stat.previous = current;
-      const intervals = gaps(s, entry, current);
+      // El tiempo de ejecución está incluido en el intervalo. En isométricos
+      // una serie más larga parecería un descanso mayor por sí sola.
+      const intervals = isTimedEntry(entry) ? [] : gaps(s, entry, current);
       if (intervals.length) stat.intervals.set(date, intervals);
       if (
         !prev ||
@@ -182,6 +198,7 @@ export function learningPatterns(
   const rows = [...stats].map(([id, stat]) => ({
     ...stat,
     name: catalog.get(id)!.name.slice(0, 48),
+    metric: catalog.get(id)!.tags?.includes('isometrico') ? 'segundos' : 'repeticiones',
   }));
   const progression = rows
     .filter((r) => r.pairs >= 3 && r.reps + r.weight >= 2)
@@ -189,7 +206,7 @@ export function learningPatterns(
   if (progression)
     add(
       'Progresión · ' + progression.name,
-      `En ${progression.pairs} comparaciones, subiste repeticiones con la misma carga en ${progression.reps} y carga sin perder repeticiones en ${progression.weight}.`,
+      `En ${progression.pairs} comparaciones, subiste ${progression.metric} con la misma carga en ${progression.reps} y carga sin perder ${progression.metric} en ${progression.weight}.`,
       progression.pairs,
     );
   const difficulty = rows

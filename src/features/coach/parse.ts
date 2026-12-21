@@ -223,6 +223,7 @@ export function asProposal(value: unknown): AIExerciseProposal | null {
     if (typeof field === 'number' && Number.isFinite(field)) proposal[key] = field;
   }
   if (raw.unilateral === true) proposal.unilateral = true;
+  if (raw.timed === true) proposal.timed = true;
   return proposal;
 }
 

@@ -59,9 +59,19 @@ describe('SUGGEST_RESPONSE_SCHEMA', () => {
        declarados, el constrained decoding se los comería y la propuesta de
        ejercicio nuevo se perdería */
     const props = ex?.properties ?? {};
-    for (const optional of ['isNew', 'group', 'equip', 'type', 'unilateral', 'desc', 'notes']) {
+    for (const optional of [
+      'isNew',
+      'group',
+      'equip',
+      'type',
+      'unilateral',
+      'timed',
+      'desc',
+      'notes',
+    ]) {
       expect(Object.keys(props), `falta ${optional}`).toContain(optional);
     }
+    expect(props.timed?.type).toBe('BOOLEAN');
     expect(props.weight?.type).toBe('NUMBER'); /* 82.5 kg no cabe en INTEGER */
     expect(props.weight?.description).toContain('Omítelo si se desconoce');
   });

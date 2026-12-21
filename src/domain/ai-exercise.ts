@@ -45,6 +45,7 @@ export const AI_EXERCISE_KEYS = [
   'repMin',
   'repMax',
   'unilateral',
+  'timed',
   'desc',
 ] as const;
 
@@ -54,7 +55,7 @@ export const AI_EXERCISE_KEYS = [
  * `{"exercises":[ … ]}`). `json: true` hace que la respuesta sea SOLO ese JSON.
  */
 export const AI_EXERCISE_SCHEMA =
-  '{"name":"Remo con mancuerna a una mano en banco inclinado","group":"espalda","equip":"mancuernas_fijas","type":"compuesto","sets":3,"rest":120,"repMin":8,"repMax":12,"unilateral":true,"desc":"Remo unilateral con el pecho apoyado en un banco inclinado."}';
+  '{"name":"Remo con mancuerna a una mano en banco inclinado","group":"espalda","equip":"mancuernas_fijas","type":"compuesto","sets":3,"rest":120,"repMin":8,"repMax":12,"unilateral":true,"timed":false,"desc":"Remo unilateral con el pecho apoyado en un banco inclinado."}';
 
 /**
  * Lo que el modelo propone para un ejercicio NUEVO. Solo `name` es imprescindible:
@@ -77,6 +78,8 @@ export interface AIExerciseProposal {
   repMax?: number;
   /** true si es a una mano / por lado (también se deduce del nombre) */
   unilateral?: boolean;
+  /** true si repMin/repMax son segundos de isometría, no repeticiones */
+  timed?: boolean;
   /** una frase: se guarda en `Exercise.tips` */
   desc?: string;
 }
@@ -365,8 +368,9 @@ export function proposalToDraft(
     /* defaults del prompt (3/120/8/12): validateDraft clampa y iguala repMax */
     sets: int(input.sets, 3),
     rest: int(input.rest, 120),
-    repMin: int(input.repMin, 8),
-    repMax: int(input.repMax, 12),
+    repMin: int(input.repMin, input.timed === true ? 30 : 8),
+    repMax: int(input.repMax, input.timed === true ? 45 : 12),
+    timed: input.timed === true,
     allowed: true,
   });
   if (!checked.ok) return fail(checked.error);

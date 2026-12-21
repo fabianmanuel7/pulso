@@ -244,6 +244,25 @@ describe('feedback adaptativo del resumen', () => {
 });
 
 describe('series: valores y tope', () => {
+  it('aplicar a pendientes copia solo el peso de la primera pendiente, incluido cero', () => {
+    session.startFromPlan([{ exId: firstId(), sets: 4, weight: 20 }]);
+    session.editSet(0, 0, 'weight', '');
+    expect(session.applyPendingWeight(0)).toBe(false);
+    session.editSet(0, 0, 'weight', 0);
+    session.editSet(0, 1, 'weight', 12);
+    session.editSet(0, 2, 'reps', 5);
+    session.setRpe(0, 3, 8);
+    session.toggleSetAt(0, 1, true);
+    session.stopRestTimer();
+    const before = session.active.value!.entries[0].sets;
+    expect(session.applyPendingWeight(0)).toBe(true);
+    const after = store.readState().active!.entries[0].sets;
+    expect(after.map(s => s.weight)).toEqual([0, 12, 0, 0]);
+    expect(after[1]).toEqual(before[1]);
+    expect(after[2].reps).toBe(5);
+    expect(after[3].rpe).toBe(8);
+  });
+
   it('las reps se acotan al escribir y no se arrastra un valor imposible', () => {
     session.startFromPlan([{ exId: firstId(), sets: 2 }]);
 
@@ -1142,6 +1161,15 @@ describe('superseries del Coach durante la sesión', () => {
       { exId: 'press-de-piso-con-mancuernas', sets: 3, weight: 12, superset: 'coach-live', rest: 90 },
     ]);
   }
+
+  it('aplicar el peso pendiente recupera un montaje compatible de la pareja', () => {
+    pair();
+    session.editSet(0, 1, 'weight', 12.8);
+    expect(session.applyPendingWeight(0)).toBe(true);
+    const saved = store.readState().active!;
+    expect(saved.entries[0].sets.map(set => set.weight)).toEqual([12, 12, 12]);
+    expect(saved.entries.every(entry => entry.superset === 'coach-live')).toBe(true);
+  });
 
   it('reutiliza el par y al elegir otra carga conserva lo registrado y restaura el descanso', () => {
     const live = pair();

@@ -287,11 +287,9 @@ export function ExerciseGenModal({
             const p = item.proposal;
             const bits = [
               p.group ? groupLabel(p.group) : '',
-              p.equip ? equipLabel(p.equip) : 'peso corporal',
+              p.equip ? equipLabel(p.equip) : 'Peso corporal',
               p.unilateral ? 'unilateral' : '',
-              p.type ?? '',
-              `${p.sets ?? 3}×${p.repMin ?? 8}-${p.repMax ?? 12}`,
-              `${p.rest ?? 90} s`,
+              p.timed ? 'Isométrico' : (p.type ?? ''),
             ]
               .filter(Boolean)
               .join(' · ');
@@ -308,6 +306,18 @@ export function ExerciseGenModal({
                   {item.created ? <span class="badge ok">creado</span> : null}
                 </label>
                 <div class="tiny muted exgen-meta">{bits}</div>
+                {p.timed ? (
+                  <div class="exgen-timed-row">
+                    <span class="exgen-timed-duration">
+                      <Icon name="timer" /> {p.sets ?? 3} × {p.repMin ?? 30}–{p.repMax ?? 45} s
+                    </span>
+                    <span class="tiny muted">{p.rest ?? 90} s de descanso</span>
+                  </div>
+                ) : (
+                  <div class="tiny muted exgen-meta">
+                    {p.sets ?? 3}×{p.repMin ?? 8}-{p.repMax ?? 12} · {p.rest ?? 90} s
+                  </div>
+                )}
                 {p.desc ? <div class="exgen-desc">{p.desc}</div> : null}
                 {p.duplicateOf ? (
                   <div class="exgen-warn">

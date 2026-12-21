@@ -83,7 +83,7 @@ describe('señales proactivas de Hoy', () => {
     b.entries[0].sets[1].done = false;
     expect(signals(history)).toEqual([]);
     b.entries[0].sets[1].done = true;
-    for (const extra of [{ bw: true }, { tags: ['isometrico'] }, { allowed: false }])
+    for (const extra of [{ tags: ['isometrico'] }, { allowed: false }])
       expect(signals(history, 'kg', [{ ...bench, ...extra }])).toEqual([]);
     a.entries[0].sets.forEach((set) => (set.rpe = 9));
     c.entries[0].sets.forEach((set) => (set.rpe = 7));
@@ -124,4 +124,28 @@ describe('señales proactivas de Hoy', () => {
     expect(signals(history.slice(1))).toEqual([]);
     expect(signals([...history, session(30)])).toEqual([]);
   });
+});
+
+it('detecta estancamiento y bajadas sin lastre sin contar el cero como descenso', () => {
+  const ex = { ...bench, bw: true };
+  const history = [session(23, 10, 0), session(26, 10, 0), session(29, 10, 0)];
+  const check = () => signals(history, 'kg', [ex]);
+  expect(check()[0].kind).toBe('plateau');
+  expect(check()[0].evidence).toContain('10 reps, 9 reps');
+  history[2].entries[0].sets[1].reps--;
+  expect(check()).toEqual([]);
+  history[1].entries[0].sets[0].reps--;
+  history[2].entries[0].sets[0].reps--;
+  expect(check()[0].kind).toBe('decline');
+  for (const s of history.slice(1)) s.entries[0].sets[1].rpe = 9;
+  expect(check()[0].kind).toBe('deload');
+});
+
+it('expresa una plancha en segundos y descarta muestras medidas en repeticiones', () => {
+  const ex = { ...bench, bw: true, tags: ['isometrico'] };
+  const history = [23, 26, 29].map((d) => session(d, 40, 0));
+  for (const s of history) s.entries[0].timed = true;
+  expect(signals(history, 'kg', [ex])[0].evidence).toContain('40 s, 39 s');
+  history[1].entries[0].timed = false;
+  expect(signals(history, 'kg', [ex])).toEqual([]);
 });

@@ -30,6 +30,8 @@ export interface AdaptiveDecisionOptions {
   unit: Unit;
   increment?: number;
   timed?: boolean;
+  /** La ausencia de peso solo equivale a «sin lastre» si lo confirma la biblioteca. */
+  bodyweight?: boolean;
   plates?: readonly PlateStock[];
   bars?: BarWeights;
   /** Solo se usa si el usuario conoce/guardó un modo para el ejercicio. */
@@ -209,8 +211,9 @@ function indexedDecision(
     return weight == null ? null : round(fromKg(toKg(weight, last.unit), opts.unit), 2);
   };
   const weights = [...recorded.keys()].map(load);
-  const variable =
-    new Set(entry.sets.filter((s) => s.done && s.reps > 0).map((s) => s.weight)).size > 1;
+  const variable = new Set(entry.sets
+    .filter((s) => s.done && s.reps > 0)
+    .map((s) => opts.bodyweight || timed ? s.weight ?? 0 : s.weight)).size > 1;
   const paused = afterBreak(last, opts.todayIso);
   if (!variable && !paused) return null;
   const manual = opts.prescription.weight;
@@ -269,8 +272,10 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
   const timed = !!opts.timed || opts.exId === 'plancha' || !!(recent && isTimedEntry(recent));
   const indexed = last && indexedDecision(opts,last,count,min,max,timed);
   if(indexed)return indexed;
-  if (timed) {
-    return holdDecision(opts, last, count, min, max, startReps);
+  const unweighted = opts.bodyweight && (prescription.weight === 0 ||
+    (prescription.weight == null && !recent?.sets.some(set => set.done && set.reps > 0 && (set.weight ?? 0) > 0)));
+  if (timed || unweighted) {
+    return progressWithoutLoad(opts, history, count, min, max, startReps, timed);
   }
   const attempts = history
     .map((session) => comparable(session, opts.exId, { ...prescription, sets: count, repMin: min, repMax: max }))
@@ -512,15 +517,17 @@ export function buildAdaptiveDecision(opts: AdaptiveDecisionOptions): AdaptiveDe
   };
 }
 
-/** Entrenar por tiempo no conlleva añadir lastre al agotar el rango. */
-function holdDecision(
+/** Progresa en una sola serie y nunca añade lastre automáticamente. */
+function progressWithoutLoad(
   opts: AdaptiveDecisionOptions,
-  session: Session | undefined,
+  history: readonly Session[],
   count: number,
   min: number,
   max: number,
   initial: number,
+  timed: boolean,
 ): AdaptiveDecision {
+  const session = history[0];
   const entry = session?.entries.find(item => item.exId === opts.exId);
   const observed = new Map((entry?.sets ?? [])
     .map((set, i) => [set.setIndex ?? i, set] as const)
@@ -540,16 +547,28 @@ function holdDecision(
     return Math.max(1, Math.min(max, prior ?? (entry ? min : initial)));
   });
   let index: number | undefined;
-  let basis = !observed.size ? 'sin historial de duración' : changed
-    ? 'Carga distinta. Empieza en el mínimo del rango y comprueba el esfuerzo.'
-    : short ? 'Repite la duración de las series registradas. Faltaron series o tiempo.'
-    : difficult ? 'Mantén los segundos y el lastre por el esfuerzo registrado.'
-    : 'Ya alcanzaste el tope de tiempo. Mantén la duración y el lastre.';
-  if (!short && !difficult && !changed && Math.min(...targets) < max) {
-    const low = Math.min(...targets);
+  const unit = timed ? 's' : 'reps';
+  const low = Math.min(...targets);
+  let basis: string;
+  if (!observed.size) {
+    basis = timed ? 'sin historial de duración' : 'sin historial';
+  } else if (changed) {
+    basis = 'Carga distinta. Empieza en el mínimo del rango y comprueba el esfuerzo.';
+  } else if (short) {
+    basis = 'Repite las series registradas. Faltaron series o tiempo.';
+  } else if (difficult) {
+    basis = timed ? 'Mantén los segundos y el lastre por el esfuerzo registrado.'
+      : 'Mantén las repeticiones por el esfuerzo registrado.';
+  } else if (low < max && (timed || low >= min)) {
     index = targets.lastIndexOf(low);
-    targets[index] = Math.min(max, low + 5);
-    basis = `Serie ${index + 1} de ${count}: pasa de ${low} a ${targets[index]} s. Mantén el resto y la misma carga.`;
+    targets[index] = Math.min(max, low + (timed ? 5 : 1));
+    basis = `Serie ${index + 1} de ${count}. Pasa de ${low} a ${targets[index]} ${unit} y mantén el resto.`;
+  } else if (timed) {
+    basis = 'Ya alcanzaste el tope de tiempo. Mantén la duración y el lastre.';
+  } else if (low === max && readyForBallast(opts, history, count, max)) {
+    basis = 'Dos sesiones al tope con margen. Si tienes cómo hacerlo con seguridad, puedes probar un lastre ligero.';
+  } else {
+    basis = 'Mantén las repeticiones sin lastre.';
   }
   return {
     weight, weightAvailable: weight > 0, kg: toKg(weight, opts.unit),
@@ -557,4 +576,19 @@ function holdDecision(
     ...(index !== undefined ? { targetSetIndex: index } : {}),
     recommendation: { sets: targets.map(reps => ({ reps, weight: weight || null })) },
   };
+}
+
+function readyForBallast(
+  opts: AdaptiveDecisionOptions, history: readonly Session[], count: number, max: number,
+): boolean {
+  const [last, previous] = history;
+  if (!previous || sessionDate(last) === sessionDate(previous) ||
+      afterBreak(previous, sessionDate(last))) return false;
+  return [last, previous].every((s) => {
+    const attempt = comparable(s, opts.exId, opts.prescription);
+    if (!attempt || s.partial || attempt.entry.adaptation?.feedback || isTimedEntry(attempt.entry)) return false;
+    const sets = doneSets(attempt);
+    return sets.length === count && sets.every((set, i) =>
+      (set.setIndex ?? i) === i && !set.weight && set.reps >= max && set.rpe != null && set.rpe <= 8);
+  });
 }

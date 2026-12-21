@@ -1,4 +1,4 @@
-import { sessionDate, setKg } from '@/domain/analytics';
+import { isTimedEntry, sessionDate, setKg } from '@/domain/analytics';
 import { GROUPS } from '@/domain/data';
 import { diffDays, iso } from '@/domain/dates';
 import type { Exercise, Session, Settings } from '@/domain/types';
@@ -40,7 +40,7 @@ export function proactiveSignals({
   const groups = new Map<string, Set<string>>();
   const tracks = new Map<string, Sample[]>();
   const history = sessions
-    .filter((s) => !s.demo)
+    .filter((s) => !s.demo && s.source !== 'demo')
     .map((s) => ({ s, date: sessionDate(s) }))
     .filter(
       ({ date }) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= todayIso && iso(date) === date,
@@ -61,15 +61,8 @@ export function proactiveSignals({
           groups.set(group, dates);
         }
       }
-      if (
-        !ex ||
-        !ex.allowed ||
-        ex.bw ||
-        ex.tags?.includes('isometrico') ||
-        ex.type === 'cardio' ||
-        ex.type === 'movilidad'
-      )
-        continue;
+      if (!ex || !ex.allowed || ex.type === 'cardio' || ex.type === 'movilidad') continue;
+      const timed = isTimedEntry(entry);
       const plan = s.plan?.find((item) => item.exId === ex.id);
       const sets = done.map((set) => ({ kg: setKg(set, s.unit), reps: set.reps }));
       const feedback = entry.adaptation?.feedback;
@@ -79,7 +72,9 @@ export function proactiveSignals({
         !sets.length ||
         sets.length !== entry.sets.length ||
         (s.unit !== 'kg' && s.unit !== 'lb') ||
-        sets.some((set) => set.kg <= 0) ||
+        timed !== !!ex.tags?.includes('isometrico') ||
+        done.some((set, i) => (set.setIndex ?? i) !== i) ||
+        (!ex.bw && !timed && sets.some((set) => set.kg <= 0)) ||
         (plan?.sets && sets.length !== plan.sets)
       ) {
         tracks.delete(ex.id);
@@ -150,7 +145,9 @@ export function proactiveSignals({
       );
     const lower = (x: Sample, y: Sample) =>
       x.sets.every(({ kg, reps }, i) => y.sets[i].kg <= kg + 0.05 && y.sets[i].reps <= reps) &&
-      x.sets.some(({ kg, reps }, i) => y.sets[i].kg <= kg * 0.975 || y.sets[i].reps < reps);
+      x.sets.some(
+        ({ kg, reps }, i) => (kg > 0 && y.sets[i].kg <= kg * 0.975) || y.sets[i].reps < reps,
+      );
     const stable =
       same(a, b) &&
       same(b, c) &&
@@ -158,12 +155,16 @@ export function proactiveSignals({
       !(a.effort !== null && c.effort !== null && c.effort < a.effort);
     if (!stable && !(lower(a, b) && lower(b, c))) continue;
     const kind = stable ? 'plateau' : b.hard && c.hard ? 'deload' : 'decline';
-    const name = catalog.get(id)!.name;
+    const ex = catalog.get(id)!;
+    const name = ex.name;
+    const timed = ex.tags?.includes('isometrico');
     const describe = (sample: Sample) =>
       sample.sets
-        .map(
-          (set) => `${prettyWeight(fromKg(set.kg, settings.units), settings.units)} × ${set.reps}`,
-        )
+        .map((set) => {
+          const load =
+            set.kg > 0 ? prettyWeight(fromKg(set.kg, settings.units), settings.units) + ' × ' : '';
+          return load + set.reps + (timed ? ' s' : ex.bw ? ' reps' : '');
+        })
         .join(', ');
     const evidence = stable
       ? `Mismas series en 3 días de entrenamiento (${a.date} a ${c.date}): ${describe(c)}.`

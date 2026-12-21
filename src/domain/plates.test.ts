@@ -13,6 +13,7 @@ import {
   normalizePlates,
   PLATE_MODE_KEYS,
   plateSummary,
+  plateSteps,
   solvePlates,
   suggestPlateMode,
 } from './plates';
@@ -351,5 +352,27 @@ describe('kit ajustable compartido', () => {
       n: 2,
     });
     expect(solvePlates(11, { ...opts, bars, mode: 'db2' }).handleKg).toBe(0);
+  });
+});
+
+describe('escalones manuales', () => {
+  const opts = { plates: PLATES_DEFAULT, bars: BARS_DEFAULT, mode: 'db2' as const };
+
+  it('avanza por cargas reales por mano y admite un valor manual intermedio', () => {
+    expect(plateSteps(9.77, opts)).toEqual([9.54, 10.54]);
+    expect(plateSteps(10, opts)).toEqual([9.77, 10.54]);
+  });
+
+  it('descarta combinaciones incompatibles y desactiva los extremos', () => {
+    expect(plateSteps(9.77, opts, (w) => w === 12)).toEqual([undefined, 12]);
+    expect(plateSteps(0, { ...opts, plates: [] })).toEqual([undefined, undefined]);
+    expect(plateSteps(500, opts)[1]).toBeUndefined();
+    expect(plateSteps(21.54, opts)[1]).toBeUndefined();
+    expect(plateSteps(10, { ...opts, mode: 'none' })).toEqual([undefined, undefined]);
+  });
+
+  it('incorpora el mango de hierro en libras', () => {
+    const bars = { ...BARS_DEFAULT, iron: true, hierro: 1 };
+    expect(plateSteps(0, { ...opts, bars, mode: 'db1', unit: 'lb' })).toEqual([undefined, 2.2]);
   });
 });

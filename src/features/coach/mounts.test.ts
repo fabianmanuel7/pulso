@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '@/domain/defaults';
 import { seedExercises } from '@/domain/seed';
-import { barMount, barType, exerciseBars } from '@/domain/plates';
+import { barMount, barType, exerciseBars, plateSteps } from '@/domain/plates';
 import { localSuggest, localWeek } from './local';
 import {
   orderForMounts,
@@ -259,4 +259,17 @@ describe('equipo disponible y cambios de montaje', () => {
     expect(orderForMounts(orig, context())).toEqual(orig);
     expect(orderForMounts([row, ...group(curl, press)], ctx)).toEqual([row, ...group(curl, press)]);
   });
+});
+
+it('omite escalones que necesitan los discos reservados por la otra mancuerna', () => {
+  const ctx = context();
+  const plates = [2, 3, 4].map((w) => ({ w, unit: 'kg' as const, discs: 4, on: true }));
+  ctx.settings.plates = plates;
+  ctx.settings.bars.iron = true;
+  ctx.settings.bars.hierro = 0;
+  const opts = { mode: 'db2' as const, plates, bars: ctx.settings.bars };
+  const other = { ...one, weight: 6 };
+  expect(plateSteps(4, opts)).toEqual([undefined, 6]);
+  expect(plateSteps(4, opts, (weight) => canPreassemble({ ...curl, weight }, other, ctx)))
+    .toEqual([undefined, 8]);
 });

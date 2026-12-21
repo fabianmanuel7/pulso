@@ -12,8 +12,7 @@
  *
  * Reglas delicadas que NO hay que \"arreglar\" sin querer (fijadas en `session.test.ts`):
  *
- * - El valor se arrastra hacia **ABAJO**: editar la serie N toca las siguientes sin
- *   marcar; nunca las de arriba ni las ya marcadas.
+ * - Una edición solo se extiende a las pendientes contiguas con el mismo valor o vacías.
  * - `''` (vacío) ≠ `0`: sin historial el peso va vacío, para que un ejercicio a peso
  *   corporal no parezca pesar 0 kg.
  * - Al marcar la **última** serie de un ejercicio el descanso solo arranca si queda
@@ -305,7 +304,12 @@ function fromPlanItem(entry: ActiveEntry, item: ResolvedPlanItem, unit: Unit): A
           suggested: !replay && set.weight !== null,
         };
       })
-    : entry.sets.map((set) => ({ ...set, reps: item.reps ?? set.target ?? reps }));
+    : entry.sets.map((set, index) => {
+        const target = item.targetReps?.[index];
+        return target != null && Number.isInteger(target) && target > 0 && target <= entry.repMax
+          ? { ...set, reps: target, target }
+          : { ...set, reps: item.reps ?? set.target ?? reps };
+      });
   return {
     ...entry,
     sets,
@@ -653,11 +657,8 @@ export function nextLabel(session: ActiveSession, entryIndex: number): string {
   return '';
 }
 
-/**
- * Arrastra un cambio hacia ABAJO: editar la serie N lo aplica a las siguientes de
- * ese ejercicio que no estén marcadas. Nunca a las de arriba ni a las ya hechas
- * (esas ya se hicieron). El RPE no se arrastra.
- */
+/** Compara con el valor anterior de la serie editada. Una serie hecha o un
+ * escalón distinto termina el bloque, aunque el valor inicial vuelva más abajo. */
 export function propagateSet(
   session: ActiveSession,
   entryIndex: number,
@@ -666,30 +667,19 @@ export function propagateSet(
   value: number | '',
 ): ActiveSession {
   const entry = session.entries[entryIndex];
-  if (!entry) return session;
-  return {
-    ...session,
-    entries: session.entries.map((en, i) => {
-      if (i !== entryIndex) return en;
-      return {
-        ...en,
-        sets: en.sets.map((set, j) => {
-          if (j <= setIndex || set.done) return set;
-          return field === 'weight' ? { ...set, weight: value } : { ...set, reps: value };
-        }),
-      };
-    }),
-  };
+  const source = entry?.sets[setIndex];
+  if (!source || source.done) return session;
+  const sets = entry.sets.slice();
+  for (let i = setIndex + 1; i < sets.length; i++) {
+    const set = sets[i];
+    if (set.done || (set[field] !== '' && set[field] !== source[field])) break;
+    sets[i] = { ...set, [field]: value };
+  }
+  const entries = session.entries.slice();
+  entries[entryIndex] = { ...entry, sets };
+  return { ...session, entries };
 }
 
-/**
- * Lo que pasa al editar el peso o las reps de una serie: se escribe el valor en esa
- * serie **y** se arrastra hacia abajo.
- *
- * Son dos pasos a propósito (antes los llamaba seguidos desde el mismo handler, y su
- * auto-test lo comprueba con `75/75/60/75`), pero aquí van juntos para que nadie se
- * deje el arrastre: ⚠️ `propagateSet` por sí solo NO escribe la serie editada.
- */
 /** Reps y peso a los que se acota lo que se escribe en una serie. */
 const REPS_MAX = 99;
 export { HOLD_SECONDS_MAX } from './prescription';
@@ -727,8 +717,8 @@ export function editSetField(
       ? { done: false, ts: null, at: now ?? new Date().toISOString() }
       : {}),
   };
-  const written = setSet(session, entryIndex, setIndex, patch);
-  return propagateSet(written, entryIndex, setIndex, field, safe);
+  const propagated = propagateSet(session, entryIndex, setIndex, field, safe);
+  return setSet(propagated, entryIndex, setIndex, patch);
 }
 
 export function setSet(

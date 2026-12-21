@@ -208,6 +208,7 @@ const suggestForStart = (
     } : {}),
     plates: preferred.plates,
     bars: preferred.bars,
+    bodyweight: ex?.bw,
     timed: ex?.tags?.includes('isometrico'),
     ...adaptiveLoadOptions(ex, preferred, equipment.value),
   });
@@ -519,13 +520,30 @@ export function applyPlateWeight(entryIndex: number, weight: number): void {
     if (setIndex < 0) return session;
     if (!livePair(session, entryIndex))
       return setSet(session, entryIndex, setIndex, { weight, suggested: false });
-    const entries = session.entries.slice();
-    entries[entryIndex] = {
-      ...entry,
-      sets: entry.sets.map(set => set.done ? set : { ...set, weight, suggested: false }),
-    };
-    return checkLivePair({ ...session, entries }, entryIndex);
+    return withPendingWeight(session, entryIndex, weight);
   });
+}
+
+function withPendingWeight(session: ActiveSession, index: number, weight: number): ActiveSession {
+  const entries = session.entries.slice();
+  const entry = entries[index];
+  entries[index] = {
+    ...entry,
+    sets: entry.sets.map(set => set.done ? set : { ...set, weight, suggested: false }),
+  };
+  return checkLivePair({ ...session, entries }, index);
+}
+
+/** Acción explícita del menú. Es la única edición manual que unifica escalones. */
+export function applyPendingWeight(index: number): boolean {
+  const current = active.value;
+  const entry = current?.entries[index];
+  const weight = entry?.sets.find(set => !set.done)?.weight;
+  if (!current || !entry || typeof weight !== 'number') return false;
+  const next = withPendingWeight(current, index, weight);
+  if (!setActive(next, current.id)) return false;
+  if (entry.superset && !next.entries[index].superset) notifySplit();
+  return true;
 }
 
 /** El descanso debe proceder de la serie anterior, incluso si dos ejercicios se llaman igual. */

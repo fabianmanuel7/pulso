@@ -304,9 +304,16 @@ describe('parseCreations', () => {
         sets: '2',
         rest: 60,
         unilateral: 'sí',
+        timed: true,
       },
     ]);
-    expect(proposal).toEqual({ name: 'Plancha lateral', equip: 'suelo', type: 'core', rest: 60 });
+    expect(proposal).toEqual({
+      name: 'Plancha lateral',
+      equip: 'suelo',
+      type: 'core',
+      rest: 60,
+      timed: true,
+    });
   });
 });
 

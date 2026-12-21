@@ -188,15 +188,22 @@ En propuestas de Gemini, `weights.ts` limita la subida con la misma decisión ad
 queda vacío**, no 0. La decisión se guarda en `ActiveEntry.adaptation` y no modifica la rutina. Al terminar se guardan solo las
 series marcadas, se calcula el RPE medio y el día queda `done` en el calendario.
 
-- **Editar una serie se propaga hacia abajo** (`propagateSet`): el peso/reps de la serie N se copia a
-  las siguientes sin marcar del mismo ejercicio, nunca a las de arriba ni a las ya hechas. El RPE no
-  se arrastra.
+- **Edición por bloques**. `propagateSet` compara cada campo con su valor anterior. Copia el cambio
+  a las siguientes series pendientes con el mismo valor o vacío y se detiene al encontrar una
+  serie marcada o distinta. El RPE no se copia. «Aplicar a pendientes» copia explícitamente el
+  peso de la primera pendiente a todas las pendientes del ejercicio.
+- **Atajos de peso**. `WeightSteps` usa `plateSteps` para recorrer cargas montables según el inventario
+  y la unidad de la sesión. En parejas del Coach valida las dos cargas con `livePair` y actualiza
+  todas las pendientes del ejercicio. La edición manual sigue disponible.
+- **Peso corporal**. Usa `Exercise.bw` para distinguir las series sin lastre de máquinas con peso
+  sin anotar. Progresa una repetición en la última serie más débil. Un lastre nuevo solo se
+  sugiere como opción después de dos sesiones completas al tope con RPE registrado de hasta 8.
 - **`basis`**: cada entrada explica la sugerencia a partir de sus series («Repite 25 kg. Alcanzaste al menos
   10 reps en 1 de 4 series previstas»), una repetición anterior, o la falta de historial. Se muestra bajo
   el nombre del ejercicio en el detalle de la recomendación. Evita duplicar el texto en la tarjeta.
 - **Series por tiempo**. El campo `reps` guarda segundos en ejercicios isométricos. Usa `isTimedEntry`
   para reconocerlos incluso en Plancha antigua. En ejercicios nuevos, la etiqueta `isometrico`
-  fija la unidad. Respeta `HOLD_SECONDS_MAX` y progresa hasta 5 s en una serie por sesión. Conserva el lastre editable y evita tratar segundos
+  fija la unidad. El generador y el chat de Gemini usan `timed: true` al crearlos. Respeta `HOLD_SECONDS_MAX` y progresa hasta 5 s en una serie por sesión. Conserva el lastre editable y evita tratar segundos
   como repeticiones en volumen y 1RM. `ui/hold-session.ts` conserva el reloj en memoria entre vistas
   y respeta los ajustes de sonido y vibración. Terminar la cuenta no marca la serie.
 - **Repetir exacto**: repetir desde Hoy o Progreso reconstruye series una por una con sus pesos y reps;

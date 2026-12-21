@@ -84,6 +84,22 @@
   overflow-wrap: anywhere;
 }
 
+.exgen-timed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.exgen-timed-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-text);
+  font-weight: 650;
+}
+
 .exgen-desc {
   font-size: 13px;
   line-height: 1.45;

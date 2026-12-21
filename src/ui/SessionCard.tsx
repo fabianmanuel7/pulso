@@ -67,6 +67,8 @@ import { HoldTimer } from './HoldTimer';
 import { timedBasis } from './hold-clock';
 import { Modal } from './Modal';
 import { PlatesModal } from './PlatesModal';
+import { WeightSteps } from './WeightSteps';
+import { ApplyPendingWeight } from './ApplyPendingWeight';
 import { LivePair } from './LivePair';
 import { markedForFocus, nextFocusStep } from './workout-focus';
 import { Ring } from './Ring';
@@ -364,7 +366,6 @@ function SetRow(props: {
   if (!set) return null;
   const showRpe = settingsSignal.value.showRpe;
   const timed = props.timed;
-  const weightStep = unit === 'lb' ? 5 : 2.5;
   const readValue = (event: Event): string => (event.currentTarget as HTMLInputElement).value;
   return (
     <>
@@ -458,15 +459,7 @@ function SetRow(props: {
         <span class="set-reps-error tiny warn" role="alert">Escribe al menos {timed ? 'un segundo' : 'una repetición'} para marcar la serie.</span>
       ) : null}
     </div>
-    {props.pending && !locked && (!timed || set.weight !== '') ? <div class="set-weight-nudge" role="group" aria-label={`Ajustar peso de la serie ${j + 1}`}>
-      <span>Serie {j+1}</span>
-      {([-weightStep, weightStep] as const).map((delta) => (
-        <button type="button" class="btn sm quiet" key={delta} aria-label={`${delta > 0 ? 'Sumar' : 'Restar'} ${weightStep} ${unit} a la serie ${j + 1}`} onClick={() => {
-          const next = Math.max(0, Math.round(((num(set.weight) || 0) + delta) * 100) / 100);
-          editSet(i, j, 'weight', next);
-        }}>{delta > 0 ? '+' : '−'}{weightStep} {unit}</button>
-      ))}
-    </div> : null}
+    {props.pending && !locked && (!timed || set.weight !== '') ? <WeightSteps index={i} series={j} /> : null}
     </>
   );
 }
@@ -729,6 +722,10 @@ function EntryCard(props: {
                 menuButton.current?.focus();
               }}
             >
+              <ApplyPendingWeight index={i} onClose={() => {
+                setMenuOpen(false);
+                menuButton.current?.focus();
+              }} />
               {props.simple ? (
                 <button
                   type="button"

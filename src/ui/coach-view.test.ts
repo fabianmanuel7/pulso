@@ -388,4 +388,11 @@ describe('línea de atributos (`creationSummary`)', () => {
     expect(draft.ok).toBe(false);
     expect(creationSummary(NUEVA, draft)).toBe('unilateral');
   });
+
+  it('una creación timed muestra isométrico y segundos en la prescripción', () => {
+    const proposal = { name: 'Plancha de palanca larga', group: 'core', equip: '', timed: true, sets: 3, repMin: 30, repMax: 45, rest: 60 };
+    const draft = proposalToDraft(proposal, [], {});
+    expect(draft.ok).toBe(true);
+    expect(creationSummary(proposal, draft)).toBe('Core · Peso corporal · Isométrico · 3 × 30–45 s · 60 s de descanso');
+  });
 });

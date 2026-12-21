@@ -913,3 +913,12 @@
   padding: 9px 0;
   cursor: pointer;
 }
+
+.set-weight-nudge .btn.plate-step,
+.fw-weight-shortcuts .btn.plate-step {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-text) 28%, transparent);
+  padding-inline: 7px;
+  white-space: nowrap;
+}

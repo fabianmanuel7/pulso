@@ -16,6 +16,8 @@ import { AI_EXERCISE_KEYS, AI_EXERCISE_SCHEMA, proposalToDraft } from './ai-exer
 import type { AIExerciseProposal, ProposalDraftResult } from './ai-exercise';
 import { EXERCISE_TYPES, GROUPS, equipmentKeys } from './data';
 import type { EquipmentMap } from './data';
+import { HOLD_SECONDS_MAX } from './prescription';
+import { draftFrom, toExercise } from './exercise-draft';
 import { slug } from './text';
 import type { Exercise } from './types';
 
@@ -133,6 +135,45 @@ describe('propuesta válida', () => {
     );
 
     expect(result.info.unilateral).toBe(true);
+  });
+
+  it('conserva el booleano timed y valida su rango como segundos', () => {
+    const result = draftOf(
+      proposalToDraft(
+        {
+          name: 'Plancha con brazos extendidos',
+          group: 'core',
+          equip: '',
+          timed: true,
+          repMin: 30,
+          repMax: HOLD_SECONDS_MAX + 80,
+        },
+        [],
+        material(),
+      ),
+    );
+    expect(result.draft).toMatchObject({
+      timed: true,
+      equip: '',
+      repMin: 30,
+      repMax: HOLD_SECONDS_MAX,
+    });
+    const saved = toExercise(result.draft, { taken: [] });
+    expect(saved.ok && saved.value).toMatchObject({ bw: true, tags: ['isometrico'] });
+    if (saved.ok)
+      expect(draftFrom(saved.value)).toMatchObject({
+        timed: true,
+        repMin: 30,
+        repMax: HOLD_SECONDS_MAX,
+      });
+  });
+
+  it('los ejercicios sin timed conservan el rango de repeticiones y no guardan la bandera', () => {
+    const result = draftOf(
+      proposalToDraft({ name: 'Flexiones diamante', repMin: 8, repMax: 12 }, [], material()),
+    );
+    expect(result.draft).not.toHaveProperty('timed');
+    expect(result.draft).toMatchObject({ repMin: 8, repMax: 12 });
   });
 });
 

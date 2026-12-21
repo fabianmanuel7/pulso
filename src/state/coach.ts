@@ -294,7 +294,7 @@ function dayIsoOf(value: unknown): string {
  */
 export function resolveCoachItems(
   list: unknown,
-  opts: { preserveAdaptive?: boolean; gemini?: boolean; todayIso?: string } = {},
+  opts: { preserveAdaptive?: boolean; legacyTargets?: boolean; gemini?: boolean; todayIso?: string } = {},
 ): {
   items: CoachResolvedItem[];
   unresolved: UnresolvedName[];
@@ -396,7 +396,7 @@ export function resolveCoachItems(
     };
     // Solo el planificador local puede conservar un objetivo por debajo del
     // rango tras registrar dificultad. El rango de la rutina no cambia.
-    const targetReps = opts.preserveAdaptive && Array.isArray(raw.targetReps) && raw.targetReps.length === normalized.prescription.sets
+    const targetReps = (opts.preserveAdaptive || opts.legacyTargets) && Array.isArray(raw.targetReps) && raw.targetReps.length === normalized.prescription.sets
       ? raw.targetReps.map((value) => Number(value))
       : [];
     if (
@@ -404,7 +404,7 @@ export function resolveCoachItems(
       targetReps.every(
         (reps) =>
           Number.isFinite(reps) &&
-          Math.round(reps) >= 1 &&
+          Math.round(reps) >= (opts.preserveAdaptive ? 1 : normalized.prescription.repMin) &&
           Math.round(reps) <= normalized.prescription.repMax,
       )
     ) {

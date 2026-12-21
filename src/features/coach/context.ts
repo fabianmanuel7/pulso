@@ -525,6 +525,7 @@ export function buildContext(params: BuildContextParams): string {
             increment: settings.increment,
             plates: settings.plates,
             bars: settings.bars,
+            bodyweight: exercise?.bw,
             timed: exercise?.tags?.includes('isometrico'),
             ...adaptiveLoadOptions(exercise, settings, equipment),
           });

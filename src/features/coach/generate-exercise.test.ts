@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { AI_EXERCISE_SCHEMA } from '@/domain/ai-exercise';
+import { AI_EXERCISE_SCHEMA, proposalToDraft } from '@/domain/ai-exercise';
 import { GROUPS, equipmentKeys } from '@/domain/data';
 import type { Exercise, Session } from '@/domain/types';
 
@@ -302,6 +302,32 @@ describe('parseProposals', () => {
     expect(out.proposals).toHaveLength(1);
     expect(out.proposals[0].equip).toBe('');
     expect(out.proposals[0].notes.join(' ')).toContain('Material «teletransportador» desconocido');
+  });
+
+  it('conserva timed en un isométrico sin lastre y lo convierte a segundos', () => {
+    const out = parseProposals(
+      wrap({
+        exercises: [
+          {
+            name: 'Plancha de palanca larga',
+            group: 'core',
+            equip: '',
+            type: 'aislado',
+            sets: 3,
+            repMin: 30,
+            repMax: 45,
+            rest: 60,
+            timed: true,
+            desc: 'Mantén la cadera alineada con los hombros.',
+          },
+        ],
+      }),
+      parseCtx(),
+    );
+    expect(out.proposals).toHaveLength(1);
+    expect(out.proposals[0]).toMatchObject({ timed: true, equip: '', repMin: 30, repMax: 45 });
+    const converted = proposalToDraft(out.proposals[0], [], {});
+    expect(converted.ok && converted.draft).toMatchObject({ timed: true, repMin: 30, repMax: 45 });
   });
 
   it('material que NO se tiene activo → issue y FUERA (no se propone)', () => {

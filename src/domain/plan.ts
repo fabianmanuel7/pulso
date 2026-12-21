@@ -304,6 +304,7 @@ function defaultSuggest(input: PlanInput): SuggestFn {
       ...(inc > 0 ? { increment: inc } : {}),
       plates: input.settings.plates,
       bars: input.settings.bars,
+      bodyweight: ex?.bw,
       timed: ex?.tags?.includes('isometrico'),
       ...adaptiveLoadOptions(ex, input.settings, input.equipment),
     });

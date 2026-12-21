@@ -121,6 +121,15 @@ pantalla completa y funciona offline).
 - **Modo súper simple** (_Ajustes → Entrenamiento_). Destaca la serie que toca, deja peso, repeticiones y el
   botón de registro a mano y mantiene visible el progreso. **Ver rutina** abre la vista completa sin
   perder lo registrado ni cambiar el ajuste. El modo se guarda por perfil y viene apagado de fábrica.
+- **Ajustar el peso**. Las flechas muestran las cargas que puedes montar con tus discos, por mano si
+  usas dos mancuernas. En una superserie del Coach tienen en cuenta el otro montaje. También puedes
+  escribir el peso a mano.
+- **Editar series**. Al cambiar un valor, las series siguientes lo heredan hasta encontrar otra cifra
+  o una serie ya hecha. Usa **⋯ → Aplicar a pendientes** para copiar el peso de la primera serie
+  pendiente a todas las que faltan de ese ejercicio.
+- **Peso corporal**. Si completas las series dentro del rango sin dificultad, Pulso puede añadir una
+  repetición en la serie más débil. El Coach muestra la última sesión y el objetivo por serie cuando
+  la carga y el número de series coinciden. Gemini también puede crear ejercicios por tiempo.
 - **Series por tiempo**. Al crear un ejercicio personalizado, elige **Segundos (isométrico)** para medirlo como Plancha.
   Puedes registrar hasta 3600 segundos y editar el lastre. Pulso puede sugerir hasta 5 segundos más en
   una serie sin aumentar el lastre. El reloj de la serie

@@ -46,6 +46,7 @@ interface ExerciseHistory {
   paused: boolean;
   positions: Map<number, { weight: number; reps: number }>;
   variable: boolean;
+  timed: boolean;
   ceiling?: number;
   plan?: NonNullable<Session['plan']>[number];
   count: number;
@@ -114,6 +115,7 @@ function histories(snap: CoachWeightSnapshot): Map<string, ExerciseHistory> {
       // Un último registro sin carga también invalida el ancla antigua.
       out.set(entry.exId, {
         commonWeight,
+        timed: isTimedEntry(entry),
         failed,
         variable,
         paused,
@@ -138,6 +140,7 @@ function adaptiveCeiling(exercise: Exercise, snap: CoachWeightSnapshot, evidence
     exId: exercise.id,
     unit: settings.units,
     prescription: { sets: plan.sets, repMin: plan.repMin, repMax: plan.repMax },
+    bodyweight: exercise.bw,
     timed: exercise.tags?.includes('isometrico'),
     increment: settings.increment,
     plates: settings.plates,
@@ -240,7 +243,63 @@ function validateWeight(
 export function coachSeriesLimits(snap: CoachWeightSnapshot, history = histories(snap)) {
   return (exercise: Exercise, proposal: Record<string, unknown>) => {
     const evidence = history.get(exercise.id);
-    if (!evidence || (!evidence.paused && !evidence.variable)) return null;
+    if (!evidence) return null;
+    if (!evidence.paused && !evidence.variable) {
+      // Sin cambio de carga ni de receta, se puede acotar la propuesta de
+      // Gemini por serie. Se respetan sus objetivos más suaves.
+      const timed = !!exercise.tags?.includes('isometrico');
+      const { sets, repMin, repMax } = proposal;
+      if (
+        (!timed && (!exercise.bw || evidence.commonWeight > 0)) ||
+        evidence.timed !== timed ||
+        typeof sets !== 'number' ||
+        !Number.isInteger(sets) ||
+        sets < 1 ||
+        sets > 12 ||
+        typeof repMin !== 'number' ||
+        typeof repMax !== 'number' ||
+        !Number.isInteger(repMin) ||
+        !Number.isInteger(repMax) ||
+        repMin < 1 ||
+        repMax < repMin ||
+        sets !== evidence.count ||
+        evidence.positions.size !== sets ||
+        (evidence.plan &&
+          (sets !== evidence.plan.sets ||
+            repMin !== evidence.plan.repMin ||
+            repMax !== evidence.plan.repMax)) ||
+        (proposal.weight ?? 0) !== round(evidence.commonWeight, 2)
+      )
+        return null;
+      const decision = buildAdaptiveDecision({
+        todayIso: snap.todayIso,
+        sessions: snap.sessions,
+        exId: exercise.id,
+        unit: snap.settings.units,
+        bodyweight: exercise.bw,
+        timed,
+        prescription: { sets, repMin, repMax },
+      });
+      const requested = proposal.targetReps;
+      const valid =
+        Array.isArray(requested) &&
+        requested.length === sets &&
+        requested.every((n) => Number.isInteger(n) && n >= repMin && n <= repMax);
+      const targetReps = decision.targetReps.map((cap, i) =>
+        valid ? Math.min(cap, Number(requested[i])) : cap,
+      );
+      if (valid && targetReps.every((n, i) => requested[i] === n)) return null;
+      const weight = typeof proposal.weight === 'number' ? proposal.weight : null;
+      return {
+        sets,
+        repMin: Math.min(repMin, ...targetReps),
+        targetReps,
+        recommendation: { sets: targetReps.map((reps) => ({ weight, reps })) },
+        basis: targetReps.every((n, i) => n === decision.targetReps[i])
+          ? decision.basis
+          : 'Objetivos ajustados a tus últimas series con la misma carga.',
+      };
+    }
     const requestedSets = typeof proposal.sets === 'number' ? proposal.sets : exercise.sets;
     const count = Math.min(12, Math.max(1, Math.trunc(requestedSets)));
     // Las series omitidas no desplazan las que sí tienen un índice guardado.

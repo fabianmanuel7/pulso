@@ -325,6 +325,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Peso sugerido y progresión',
     paras: [
       'Pulso usa el peso de cada serie de tu última sesión. Tras 14 días sin hacer ese ejercicio, propone retomar sin subir. Si llegaste al máximo de reps en todas las series con el mismo peso y sin esfuerzo alto, busca el siguiente peso que puedas montar. Si aún te faltan reps, puede sugerir una más en la serie más corta.',
+      'Sin lastre, Pulso puede proponer una repetición más en una sola serie. Para isométricos, puede añadir hasta 5 segundos. En el Coach, compara «Última vez» y «Objetivo» si coinciden las series y la carga.',
       'Tras dos intentos completos por debajo del mínimo y con esfuerzo alto, puede bajar un escalón. Un salto que resulte difícil puede consolidar la carga anterior. La sugerencia no cambia la rutina; puedes editarla para esta sesión.',
     ],
     see: ['glossary.1rm', 'opt.increment', 'entreno.drag'],
@@ -334,8 +335,8 @@ export const HELP: Record<HelpId, HelpTopic> = {
     section: 'entreno',
     title: 'Copiar un peso a las series siguientes',
     paras: [
-      'Cuando cambias el peso de una serie, ese valor se copia a las series de abajo del mismo ejercicio que estén vacías o sin marcar.',
-      'Nunca sube ni toca las series ya marcadas. El RPE no se copia, y un hueco en blanco no es un cero: sigue esperando su dato.',
+      'Al editar el peso, las repeticiones o los segundos, el cambio se copia a las series siguientes que tenían el mismo valor o estaban vacías. Se detiene al encontrar un valor distinto o una serie hecha.',
+      'Para igualar los pesos, abre ⋯ y elige «Aplicar a pendientes». Se copia el peso de la primera serie pendiente a las demás sin tocar las completadas. El RPE nunca se copia.',
     ],
     see: ['entreno.suggested', 'glossary.rpe'],
   },
@@ -356,7 +357,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     title: 'Cómo montar los discos',
     paras: [
       'Con dos mancuernas, indica lo que levantas en cada mano. El dibujo repite la carga en los cuatro extremos. Para una barra, indica el peso total.',
-      'Pulso busca la combinación más cercana con tus discos de kg y lb. Usa − y + para recorrer otros pesos. «Usar» cambia la primera serie pendiente. En una superserie del Coach con ambos ejercicios pendientes cambia todas las series que faltan de ese ejercicio.',
+      'Las flechas de la serie muestran los pesos que puedes montar. Puedes escribir otro peso a mano. En «Discos», Pulso busca la combinación más cercana con tus discos de kg y lb. «Usar» cambia la primera serie pendiente. En una superserie del Coach con ambos ejercicios pendientes cambia todas las series que faltan de ese ejercicio.',
       'En «Barra», elige «Automático» para ver dónde van los discos según el ejercicio y la carga. Los interiores van junto al conector y los exteriores junto a los cierres. Puedes fijar el reparto para ese ejercicio.',
     ],
     see: ['opt.plates', 'opt.material'],

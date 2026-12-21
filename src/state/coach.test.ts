@@ -851,6 +851,9 @@ describe('applySuggestionAsRoutine', () => {
     const untrusted = coach.resolveCoachItems(proposed ? [proposed] : []);
     expect(untrusted.items[0]?.recommendation).toBeUndefined();
     expect(untrusted.items[0]?.targetReps).toBeUndefined();
+    const legacy = coach.resolveCoachItems(proposed ? [proposed] : [], { legacyTargets: true });
+    expect(legacy.items[0]?.targetReps).toEqual(targetReps);
+    expect(legacy.items[0]?.recommendation).toBeUndefined();
 
     const resolved = coach.resolveCoachItems(proposed ? [proposed] : [], {
       preserveAdaptive: true,

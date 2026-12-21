@@ -47,6 +47,7 @@ import { equipLabel, findExerciseByName, groupLabel } from '@/domain/data';
 import { fmtN } from '@/domain/format';
 import { unresolvedNames } from '@/domain/match';
 import { int, round } from '@/domain/num';
+import { CoachSetComparison } from './CoachSetComparison';
 import { ProposalPair } from './PairInfo';
 import { supersetGroups } from '@/domain/supersets';
 import { norm } from '@/domain/text';
@@ -336,13 +337,18 @@ export function creationButtons(status?: CreationState['status']): CreationButto
 export function creationSummary(proposal: AIExerciseProposal, draft: ProposalDraftResult): string {
   const value = draft.ok ? draft.draft : null;
   const unilateral = draft.ok ? draft.info.unilateral : proposal.unilateral === true;
+  const timed = draft.ok ? draft.draft.timed === true : proposal.timed === true;
   const bits = [
     value ? groupLabel(value.group) : '',
-    value ? (value.equip ? equipLabel(value.equip) : 'peso corporal') : '',
+    value ? (value.equip ? equipLabel(value.equip) : 'Peso corporal') : '',
     unilateral ? 'unilateral' : '',
-    value?.type ?? '',
-    value ? `${value.sets}×${value.repMin}-${value.repMax}` : '',
-    value ? `${value.rest} s` : '',
+    timed ? 'Isométrico' : value?.type ?? '',
+    value
+      ? timed
+        ? `${value.sets} × ${value.repMin}–${value.repMax} s`
+        : `${value.sets}×${value.repMin}-${value.repMax}`
+      : '',
+    value ? (timed ? `${value.rest} s de descanso` : `${value.rest} s`) : '',
   ];
   return bits.filter(Boolean).join(' · ');
 }
@@ -554,7 +560,7 @@ function renderMd(text: string): ComponentChildren[] {
 type ApplyKind = 'start' | 'routine' | 'plan' | 'sessions';
 
 /** Una línea de la tarjeta: día del plan (título · tipo) o ejercicio (nombre · prescripción). */
-function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb'): ComponentChildren {
+function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb', timestamp?: string): ComponentChildren {
   if (!isPlain(item)) return null;
   const title = asText(item.title) || asText(item.name) || asText(item.exercise);
   if (isPlan) {
@@ -583,6 +589,7 @@ function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb'): Component
   const ex =
     exercises.value.find((e) => e.id === item.exId) ?? findExerciseByName(exercises.value, title);
   const caption = ex && loadCaption(ex);
+  const unweighted = ex?.bw && !weight && !variable;
   return (
     <>
       {ex && (
@@ -597,8 +604,8 @@ function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb'): Component
         <strong>{title || ex?.name || 'Ejercicio'}</strong>
         {sets && repMin ? (
           <div class="tiny muted">
-            {sets} × {repMin}–{repMax || repMin}
-            {ex?.tags?.includes('isometrico') ? ' s' : ''}
+            {unweighted && 'Sin lastre · '}{sets} × {repMin}–{repMax || repMin}
+            {ex?.tags?.includes('isometrico') ? ' s' : ex?.bw ? ' reps' : ''}
           </div>
         ) : null}
         {variable && (
@@ -608,7 +615,7 @@ function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb'): Component
           </div>
         )}
       </div>
-      {!variable && weight !== null && (
+      {!variable && !unweighted && weight !== null && (
         <div class="coach-load">
           <strong>
             {fmtN(weight)} {unit}
@@ -616,12 +623,17 @@ function cardLine(item: unknown, isPlan: boolean, unit?: 'kg' | 'lb'): Component
           {caption && <div class="tiny muted">{caption}</div>}
         </div>
       )}
+      {timestamp && ex && !variable && (
+        <CoachSetComparison exercise={ex} targets={item.targetReps} count={sets}
+          weight={weight} unit={unit} timestamp={timestamp} />
+      )}
     </>
   );
 }
 
 /** Resumen del JSON de `suggest`/`plan` con su botón de «Aplicar». */
 function PayloadCard({
+  timestamp,
   explanation,
   payload,
   task,
@@ -629,6 +641,7 @@ function PayloadCard({
   index,
   onApply,
 }: {
+  timestamp?: string;
   explanation?: string;
   payload: unknown;
   task?: CoachTask;
@@ -696,7 +709,7 @@ function PayloadCard({
         <>
           <div class="h2">{title}</div>
           <span class="tiny muted">
-            {exercises.length} ejercicios
+            {exercises.length} {exercises.length === 1 ? 'ejercicio' : 'ejercicios'}
             {exercises.every((item) => isPlain(item) && int(item.sets, 0) > 0) &&
               ` · ${exercises.reduce<number>((sum, item) => sum + (isPlain(item) ? int(item.sets, 0) : 0), 0)} series`}
           </span>
@@ -724,7 +737,7 @@ function PayloadCard({
                   SS {pair.letter} · {pair.position}/{pair.size}
                 </span>
               ) : null}
-              {isSessions ? sessionLine(item) : cardLine(item, isPlan, unit)}
+              {isSessions ? sessionLine(item) : cardLine(item, isPlan, unit, isSuggestion && !started ? timestamp : undefined)}
             </li>
           );
         })}
@@ -851,7 +864,7 @@ function Bubble({
         </details>
       ) : null}
       {!fold && <div class="msg ai">{renderMd(line.text)}</div>}
-      <PayloadCard explanation={fold?line.text:undefined} payload={line.payload} task={line.task} unit={line.unit} index={index} onApply={onApply} />
+      <PayloadCard timestamp={line.ts} explanation={fold?line.text:undefined} payload={line.payload} task={line.task} unit={line.unit} index={index} onApply={onApply} />
       <CreationCard line={line} index={index} onAction={onCreate} />
       {line.consulted && line.consulted.length ? (
         <div class="coach-meta tiny muted">consultó: {line.consulted.join(' · ')}</div>
@@ -1423,6 +1436,7 @@ export function CoachView() {
       });
       const { items, unresolved } = resolveCoachItems(kept, {
         preserveAdaptive: line.origin === 'local',
+        legacyTargets: line.origin === undefined,
         gemini: line.origin === 'model',
       });
       const keptPayload = {
